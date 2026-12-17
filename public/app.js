@@ -78,12 +78,16 @@
   const infoLine = (it) => it.info.map(esc).join(' · ');
   const short = (n) => { const parts = n.split(' '); return parts.length > 1 && n.length > 12 ? parts.slice(1).join(' ') : n; };
   const isHost = () => S.hostId === S.me;
+  const initials = (n) => n.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  // Fotoğraf yoksa ya da yüklenemezse baş harfler gösterilir.
+  const face = (it, cls = 'face') =>
+    `<span class="${cls}" data-ini="${esc(initials(it.name))}">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async">` : esc(initials(it.name))}</span>`;
   const ready = (ids) => S.players.map((p) => `<span class="chip ${p.ready ? '' : 'out'}">${dot(p)}${esc(p.name)} ${p.ready ? '✓' : '…'}</span>`).join('');
 
   function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '' } = {}) {
     return `<button class="li ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
-      <span class="pos">${esc(it.slot)}</span>
-      <span class="nm">${esc(it.name)}<small>${infoLine(it)}${extra}</small></span>
+      ${face(it)}
+      <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(it.slot)}</span> ${infoLine(it)}${extra}</small></span>
       <span class="rt">${rt(it, boost)}</span></button>`;
   }
 
@@ -95,7 +99,7 @@
       const i = (used[key] = (used[key] || 0) + 1) - 1;
       const r = p.roster.filter((x) => x.slot === key)[i];
       if (!r) return `<div class="pc empty"><b>${esc(slotOf(key)?.label || key)}</b>&nbsp;</div>`;
-      return `<div class="pc ${prot.has(r.id) ? 'prot' : ''}"><b>${esc(short(r.name))}</b>
+      return `<div class="pc ${prot.has(r.id) ? 'prot' : ''}">${face(r, 'face sm')}<b>${esc(short(r.name))}</b>
         <div class="r">${rt(r, r.boost)}${r.boost ? '<span class="boost">↑</span>' : ''}</div>$${r.price}${r.via === 'wheel' ? ' · çark' : r.via === 'trade' ? ' · takas' : r.via === 'joker' ? ' · iade' : ''}</div>`;
     };
     if (!lay) return `<div class="list">${p.roster.map((r) => itemRow(r, { boost: r.boost })).join('')}</div>`;
@@ -237,9 +241,12 @@
 
     return `${header(`${esc(slot.label)} <small class="muted">· ${myNeed > 0 ? `${myNeed} eksik` : 'tamam'}</small>`)}
       <div class="card">
-        <span class="pos">${esc(slot.label)}</span>
-        <div class="name">${esc(a.item.name)}</div>
-        <div class="info">${infoLine(a.item)}</div>
+        <div class="cardtop">
+          ${face(a.item, 'photo')}
+          <div><span class="pos">${esc(slot.label)}</span>
+          <div class="name">${esc(a.item.name)}</div>
+          <div class="info">${infoLine(a.item)}</div></div>
+        </div>
         <div class="bidline"><div><small style="color:var(--muted)">${leader ? esc(leader.name) : 'Henüz teklif yok'}</small><div class="num">$${a.high}</div></div></div>
         <div class="rating">${rt(a.item)}</div>
         ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : ''}
@@ -378,7 +385,7 @@
     const winner = pl(a.result.pid);
     ov.hidden = false;
     if (c.length === 1) {
-      ov.innerHTML = `<div><h2>Pas hakkı bitti</h2><p>Kimse teklif vermedi.</p><div class="winner">${esc(winner.name)}</div><p>${esc(a.item.name)} bedavaya ona gidiyor.</p></div>`;
+      ov.innerHTML = `<div>${face(a.item, 'photo mid')}<h2>Pas hakkı bitti</h2><p>Kimse teklif vermedi.</p><div class="winner">${esc(winner.name)}</div><p>${esc(a.item.name)} bedavaya ona gidiyor.</p></div>`;
       setTimeout(() => { if (spunFor === a.n) ov.hidden = true; }, 3000);
       return;
     }
@@ -391,13 +398,18 @@
     }).join('');
     const wi = c.findIndex((p) => p.id === winner.id);
     const target = 360 * 6 - ((wi + 0.5) * seg) + (Math.random() - 0.5) * seg * 0.6;
-    ov.innerHTML = `<div><h2>Çarkıfelek</h2><p>${esc(a.item.name)} kimseye gitmedi. Pas hakkı bitenler arasında çevriliyor…</p>
+    ov.innerHTML = `<div>${face(a.item, 'photo mid')}<h2>Çarkıfelek</h2><p>${esc(a.item.name)} kimseye gitmedi. Pas hakkı bitenler arasında çevriliyor…</p>
       <div class="wheelwrap"><div class="pointer"></div><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${labels}</div></div>
       <div class="winner" id="wwin"></div></div>`;
     requestAnimationFrame(() => requestAnimationFrame(() => { const w = $('#wheel'); if (w) w.style.transform = `rotate(${target}deg)`; }));
     setTimeout(() => { const el = $('#wwin'); if (el && spunFor === a.n) el.textContent = `${winner.name} aldı!`; if (navigator.vibrate) navigator.vibrate(150); }, 5100);
     setTimeout(() => { if (spunFor === a.n) ov.hidden = true; }, 7600);
   }
+
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (img.tagName === 'IMG' && img.parentElement?.dataset.ini) img.parentElement.textContent = img.parentElement.dataset.ini;
+  }, true);
 
   // ---------- zamanlayıcı ----------
   function tick() {

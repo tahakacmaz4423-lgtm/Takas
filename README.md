@@ -50,8 +50,24 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4 da olur)
 
 ## Veritabanı ve yeni kategoriler
 
-`data/categories/futbol.json` içinde mevkilere göre ~290 aktif futbolcu var: `[isim, kulüp, ülke, reyting]`.
-Reytingler yaklaşıktır (EA FC tarzı). Kulüpler transferlerle değişmiş olabilir, dosyadan düzeltebilirsin.
+`data/categories/futbol.json` içinde mevkilere göre 298 aktif futbolcu var: `[isim, kulüp, ülke, reyting]`.
+
+- **Sezon 2026-27**: Kulüpler Aralık 2026 itibarıyla Wikipedia'daki güncel kulüplere göre (yaz 2026 transferleri dahil,
+  ör. Salah → Trabzonspor, Leão → Galatasaray, Lukaku → Fenerbahçe). Serbest oyuncular "Serbest" yazar.
+- **Reytingler**: Üst düzey oyuncular EA FC 27 çıkış reytingleri (ör. Mbappé ve Haaland 91, Yamal, Kane, Dembélé 90).
+  Diğerleri buna göre ayarlanmış yaklaşık değerler. İstediğin reytingi dosyadan düzeltebilirsin.
+- **Fotoğraflar**: `images` alanında, Wikimedia Commons'taki serbest lisanslı fotoğraflara linkler.
+  Fotoğrafı olmayan oyuncuda baş harfler gösterilir.
+
+Oyuncu ekleyince ya da değiştirince fotoğrafları bulmak için:
+
+```bash
+node scripts/fetch-images.js futbol          # sadece fotoğrafı eksik olanları arar
+node scripts/fetch-images.js futbol --all    # hepsini yeniden arar
+```
+
+Adı başka biriyle karışan oyuncular (ör. "Fred") için dosyadaki `wikiTitles` alanına
+`"Fred": "Fred (footballer, born 1993)"` gibi Wikipedia sayfa başlığını yaz.
 
 Yeni kategori (ör. basketbolcular, arabalar) eklemek için aynı formatta yeni bir JSON dosyası koy:
 
