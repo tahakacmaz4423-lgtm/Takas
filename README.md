@@ -109,3 +109,14 @@ Yeni kategori (ör. basketbolcular, arabalar) eklemek için aynı formatta yeni 
 
 Sunucu yeniden başlayınca kategori oda kurma ekranında seçilebilir. `layout` yoksa kadro liste olarak gösterilir.
 Her mevki için, o mevkideki oyuncu sayısının en az 6 katı kayıt olması önerilir.
+
+## Claude sayfası (artifact) sürümü
+
+Sunucusuz sürüm: oyun motoru tarayıcıda çalışır, oda sahibinin telefonu "sunucu" olur.
+
+```bash
+node scripts/build-artifact.js --img <fotoğraf-klasörü>   # dist/artifact/index.html + img/
+```
+
+- **Tek başına dene**: botlarla oyun (herkes oynayabilir).
+- **Arkadaşlarla**: oda sahibi "Oda kur" der, kodu paylaşır; arkadaşlar aynı sayfada kodu girer. Sayfanın arkadaşlarla *Contributor* (düzenleyebilir) olarak paylaşılması gerekir. Oda sahibinin ekranı açık kalmalı.

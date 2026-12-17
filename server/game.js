@@ -87,7 +87,7 @@ function cleanName(name) {
   return n;
 }
 
-function addPlayer(room, name) {
+function addPlayer(room, name, id) {
   name = cleanName(name);
   if (room.phase !== 'lobby') fail('Oyun başladı, artık katılınamaz.');
   if (room.players.length >= MAX_PLAYERS) fail('Oda dolu (en fazla 4 kişi).');
@@ -95,7 +95,7 @@ function addPlayer(room, name) {
     fail('Bu isim odada zaten var.');
   const used = room.players.map((p) => p.color);
   const p = {
-    id: crypto.randomUUID().slice(0, 8),
+    id: id || crypto.randomUUID().slice(0, 8),
     token: crypto.randomBytes(16).toString('hex'),
     name,
     color: COLORS.find((c) => !used.includes(c)),
@@ -106,7 +106,7 @@ function addPlayer(room, name) {
   return p;
 }
 
-function createRoom(name, categoryId) {
+function createRoom(name, categoryId, id) {
   if (!getCategory(categoryId)) fail('Kategori bulunamadı.');
   const room = {
     code: newCode(),
@@ -118,7 +118,7 @@ function createRoom(name, categoryId) {
     createdAt: Date.now(),
   };
   resetGame(room);
-  const p = addPlayer(room, name);
+  const p = addPlayer(room, name, id);
   room.hostId = p.id;
   rooms.set(room.code, room);
   changed(room);
@@ -147,10 +147,10 @@ function resetGame(room) {
   }
 }
 
-function joinRoom(code, name) {
+function joinRoom(code, name, id) {
   const room = rooms.get(String(code || '').toUpperCase().trim());
   if (!room) fail('Oda bulunamadı. Kodu kontrol et.');
-  const p = addPlayer(room, name);
+  const p = addPlayer(room, name, id);
   changed(room);
   return { room, p };
 }

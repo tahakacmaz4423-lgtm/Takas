@@ -11,6 +11,9 @@
   };
 
   const socket = io({ reconnectionDelayMax: 3000 });
+  // Bağlantı katmanının ek özellikleri (Claude sayfası sürümünde botlar, canlı oda notu vb.).
+  const F = socket.features || {};
+  const inviteLink = (code) => (F.noLink ? '' : `${location.origin}/#${code}`);
   let S = null; // sunucudan gelen durum
   let offset = 0; // sunucu saati farkı
   let session = store.get('takas.session');
@@ -146,8 +149,14 @@
         <label for="code">Oda koduyla katıl</label>
         <div class="row"><input id="code" maxlength="4" value="${esc(hashCode)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.2em;font-weight:700"><button id="join" class="gold" style="flex:none">Katıl</button></div>
       </div>
+      ${F.note ? `<p class="muted" style="font-size:14px">${esc(F.note)}</p>` : ''}
+      ${F.bots ? `<div class="panel">
+        <h3>Tek başına dene</h3>
+        <p class="muted" style="font-size:14px">Botlara karşı oyna, kuralları öğren.</p>
+        <div class="row"><select id="botn" style="flex:1">${[1, 2, 3].map((n) => `<option value="${n}" ${n === 2 ? 'selected' : ''}>${n} bot</option>`).join('')}</select><button id="bots" class="gold" style="flex:1">Botlarla başla</button></div>
+      </div>` : ''}
       <div class="panel">
-        <h3>Yeni oda kur</h3>
+        <h3>${F.bots ? 'Arkadaşlarla oda kur' : 'Yeni oda kur'}</h3>
         <label for="cat">Kategori</label>
         <select id="cat">${(categories.length ? categories : [{ id: 'futbol', name: 'Futbolcular' }]).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.size ? ` (${c.size} kayıt)` : ''}</option>`).join('')}</select>
         <div class="sp"></div>
@@ -155,19 +164,20 @@
       </div>`;
     const getName = () => { const n = $('#name').value.trim(); if (!n) { toast('Önce adını yaz.'); return null; } store.set('takas.name', n); return n; };
     $('#create').onclick = () => { const n = getName(); if (n) socket.emit('create', { name: n, categoryId: $('#cat').value }, (r) => r.ok || toast(r.error)); };
+    if ($('#bots')) $('#bots').onclick = () => { const n = getName(); if (n) socket.emit('bots', { name: n, count: Number($('#botn').value) }, (r) => r.ok || toast(r.error)); };
     $('#join').onclick = () => { const n = getName(); const c = $('#code').value.trim(); if (!n) return; if (c.length !== 4) return toast('4 harfli oda kodunu yaz.'); socket.emit('join', { name: n, code: c }, (r) => r.ok || toast(r.error)); };
   }
 
   function renderLobby() {
-    const link = `${location.origin}/#${S.code}`;
+    const link = inviteLink(S.code);
     const n = S.players.length;
     return `
       <div class="top"><span class="stagechip">${esc(S.category.name)}</span><button class="ghost" data-act="leave" style="min-height:40px">Ayrıl</button></div>
       <div class="panel" style="text-align:center">
         <p class="muted" style="margin:0">Oda kodu</p>
         <div class="code">${esc(S.code)}</div>
-        <p class="muted" style="font-size:14px;word-break:break-all">${esc(link)}</p>
-        <button class="gold" id="share">Davet linkini paylaş</button>
+        <p class="muted" style="font-size:14px;word-break:break-all">${link ? esc(link) : 'Arkadaşın bu sayfayı açıp bu kodu girsin.'}</p>
+        <button class="gold" id="share">${link ? 'Davet linkini paylaş' : 'Kodu kopyala'}</button>
       </div>
       <div class="panel"><h3>Oyuncular (${n}/4)</h3>
         <div class="list">${S.players.map((p) => `<div class="li">${dot(p)}<span class="nm">${esc(p.name)}${p.id === S.hostId ? ' <span class="badge">oda sahibi</span>' : ''}${p.id === S.me ? ' <span class="badge ok">sen</span>' : ''}</span><small class="muted">${p.online ? 'bağlı' : 'çevrimdışı'}</small></div>`).join('')}</div>
@@ -430,7 +440,8 @@
     if (!b || b.disabled) return;
     const d = b.dataset;
     if (b.id === 'share') {
-      const link = `${location.origin}/#${S.code}`;
+      const link = inviteLink(S.code);
+      if (!link) { navigator.clipboard?.writeText(S.code).then(() => toast('Kod kopyalandı'), () => toast(S.code)); return; }
       if (navigator.share) navigator.share({ title: 'Takas', text: `Oda kodu: ${S.code}`, url: link }).catch(() => {});
       else navigator.clipboard?.writeText(link).then(() => toast('Link kopyalandı'), () => toast(link));
       return;
