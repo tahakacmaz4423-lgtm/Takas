@@ -12,6 +12,8 @@
 //   Kulüpler DK 2.5 · Uluslar Ligi 2.5 · Konferans Ligi 2 · Golden Boy/Kopa 2
 //   Kupa 1.5 · Kıtalararası 1.5 · Lig kupası 1 · 2. lig 0.8 · Süper kupa 0.5 · gençlik 0.3
 //   Diğer bireysel ödüller 0.15 (en fazla 6)
+// Oynayarak kazanma: her kupa, oyuncunun o takımda sezon başına oynadığı maçla çarpılır
+//   (kulüpte sezonda 26+ lig maçı, milli takımda yılda 7+ maç = tam puan; altı (oran)^1.5, en az %20).
 // Oynayarak geçen kariyer: her lig maçı 0.012, her A milli maç 0.05 puan.
 // Reyting = 68 + 5.96 × (ln(1 + puan) − 0.8), 66-99 arasına sınırlanır.
 const fs = require('fs');
@@ -99,15 +101,72 @@ function classify(comp,individual){
   if(/cup|copa|coppa|pokal|coupe|taça|beker|kupa|trophy|fa cup|dfb/.test(c))return ['Kupa',1.5];
   return ['diğer',0.5];
 }
-function honours(t){
+// Oynama katsayısı: kupa, oyuncunun o takımda sezon başına oynadığı maça göre çarpılır.
+// Kulüp: sezon başına 26+ lig maçı = tam puan (1.0), daha azı (oran)^1.5, en az 0.2.
+// Milli takım: yılda 7+ A milli maç = tam puan, daha azı (oran)^1.5, en az 0.2.
+const NOW = 2026.5; // 2026-27 sezonunun ortası
+const CLUB_FULL = 26;
+const NAT_FULL = 7;
+const MIN_FACTOR = 0.2;
+const POWER = 1.5; // 1'den büyük: az oynamanın cezası oranından daha sert
+const clamp = (x) => Math.max(MIN_FACTOR, Math.min(1, x) ** POWER);
+const key = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/\(.*?\)|→|\bloan\b/g, ' ')
+  .replace(/\b(fc|cf|afc|sc|ac|as|ssc|sl|ss|club|de|futbol|football|calcio|1\.|sv|vfl|rc|ogc|losc|tsg|rb|cd|ud|sd|rcd|ca)\b/g, ' ')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+function span(y) {
+  const m = (y || '').match(/((?:19|20)\d{2})\s*(?:[–-]\s*((?:19|20)\d{2})?)?/);
+  if (!m) return 1;
+  const a = +m[1];
+  const open = /[–-]\s*$/.test(y.replace(/<.*$/, '').trim()) || (/[–-]/.test(y) && !m[2]);
+  const b = m[2] ? +m[2] : open ? NOW : a + 0.5;
+  return Math.max(0.5, b - a);
+}
+function apps(t){
+  const ib=t.slice(t.indexOf('{{Infobox'),t.indexOf('{{Infobox')+12000);
+  const get=(re)=>{const o={};for(const m of ib.matchAll(re))o[m[1]]=m[2].replace(/<!--.*?-->|<ref.*$/g,'').replace(/\{\{[^}]*\}\}/g,'').replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g,'$1').replace(/\[\[([^\]]*)\]\]/g,'$1').trim();return o;};
+  const clubs=get(/\|\s*clubs(\d+)\s*=\s*([^\n]*)/g),caps=get(/\|\s*caps(\d+)\s*=\s*([^\n]*)/g),years=get(/\|\s*years(\d+)\s*=\s*([^\n]*)/g);
+  let club=0;const per={};
+  for(const [k,name] of Object.entries(clubs)){
+    if(/reserve|\b[BC]$|\bII\b|castilla|under-2|U2\d|U19|academy|primavera|jong |youth|atletic|atlètic|futuro|next pro/i.test(name))continue;
+    const n=parseInt(caps[k])||0;club+=n;
+    const c=key(name);if(!c)continue;
+    per[c]=per[c]||{apps:0,seasons:0};per[c].apps+=n;per[c].seasons+=span(years[k]);
+  }
+  const teams=get(/\|\s*national_team(\d+)\s*=\s*([^\n]*)/g),ncaps=get(/\|\s*national_caps(\d+)\s*=\s*([^\n]*)/g),nyears=get(/\|\s*national_years(\d+)\s*=\s*([^\n]*)/g);
+  let nat=0;const natPer={};
+  for(const [k,v] of Object.entries(ncaps)){const tm=teams[k]||'';if(/under|U-?\d\d|olympic|\bB\b|youth/i.test(tm))continue;const n=parseInt(v)||0;nat+=n;natPer[key(tm)]={apps:n,seasons:span(nyears[k])};}
+  const clubFactor={},natFactor={};
+  for(const [c,v] of Object.entries(per))clubFactor[c]=clamp(v.apps/v.seasons/CLUB_FULL);
+  for(const [c,v] of Object.entries(natPer))natFactor[c]=clamp(v.apps/v.seasons/NAT_FULL);
+  return {club,nat,clubFactor,natFactor};
+}
+// Başarılar bölümündeki takım başlığını (ör. "Real Madrid", "Spain") infobox'taki takımla eşleştirir.
+function factorFor(heading,a){
+  const h=key(heading);if(!h)return null;
+  const all=[...Object.entries(a.clubFactor),...Object.entries(a.natFactor)];
+  const exact=all.find(([c])=>c===h);if(exact)return exact[1];
+  // En uzun ortak isim kazanır (ör. "Barcelona" başlığı "Barcelona C" yerine "Barcelona"yla eşleşsin).
+  const part=all.filter(([c])=>(c.length>3&&h.includes(c))||(h.length>3&&c.includes(h))).sort((x,y)=>Math.abs(x[0].length-h.length)-Math.abs(y[0].length-h.length));
+  if(part.length)return part[0][1];
+  if(process.env.DEBUG_HEADINGS&&!/^(honours|individual|international|club|orders|records|decorations)/i.test(heading))console.error('eşleşmedi:',heading,'|',Object.keys(a.clubFactor).join(','));
+  return null;
+}
+function honours(t,a){
   const i=t.search(/\n==\s*Honou?rs\s*==/);
-  if(i<0)return {items:{},score:0};
+  if(i<0)return {items:{},score:0,raw:0};
   let sec=t.slice(i+1);const j=sec.slice(5).search(/\n==[^=]/);if(j>=0)sec=sec.slice(0,j+5);
   sec=strip(sec);
-  let individual=false;const items={};let score=0,indiv=0;
+  let individual=false,factor=1;const items={};let score=0,rawScore=0,indiv=0;
   for(const line of sec.split('\n')){
     const l=line.trim();
-    if(/^===?.*===?$/.test(l)||(/^[A-Z][^*:]{2,40}$/.test(l)&&!l.startsWith('*'))){individual=/individual|personal|orders|award/i.test(l);continue;}
+    if(/^===?.*===?$/.test(l)||(/^[A-Z][^*:]{2,40}$/.test(l)&&!l.startsWith('*'))){
+      const head=l.replace(/=/g,'').trim();
+      individual=/individual|personal|orders|award|records/i.test(head);
+      const f=factorFor(head,a);
+      factor=f!=null?f:1; // eşleşmeyen başlık (gençlik takımı vb.): tam puan
+      continue;
+    }
     if(!l.startsWith('*'))continue;
     let body=l.replace(/^\*+\s*/,'');
     const k=body.indexOf(':');if(k<0)continue;
@@ -118,19 +177,12 @@ function honours(t){
     const n=(yrs.match(YEAR)||[]).length;if(!n)continue;
     const [name,pts]=classify(comp,individual);
     if(name==='bireysel'){indiv+=n*pts;continue;}
-    items[name]=(items[name]||0)+n;score+=n*pts;
+    items[name]=(items[name]||0)+n;
+    const f=individual?1:factor;
+    score+=n*pts*f;rawScore+=n*pts;
   }
-  score+=Math.min(indiv,6);
-  return {items,score};
-}
-function apps(t){
-  const ib=t.slice(t.indexOf('{{Infobox'),t.indexOf('{{Infobox')+12000);
-  const get=(re)=>{const o={};for(const m of ib.matchAll(re))o[m[1]]=m[2].replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g,'$1').replace(/\[\[([^\]]*)\]\]/g,'$1').trim();return o;};
-  const clubs=get(/\|\s*clubs(\d+)\s*=\s*([^\n]*)/g),caps=get(/\|\s*caps(\d+)\s*=\s*([^\n]*)/g);
-  let club=0;for(const [k,v] of Object.entries(caps)){const name=clubs[k]||'';if(/reserve|\bB\]|\bB\|| B$|\bII\b|castilla|under-2|U2\d|U19|academy|primavera|jong |youth|atlètic|futuro|next pro/i.test(name))continue;const n=parseInt(v);if(n)club+=n;}
-  const teams=get(/\|\s*national_team(\d+)\s*=\s*([^\n]*)/g),ncaps=get(/\|\s*national_caps(\d+)\s*=\s*([^\n]*)/g);
-  let nat=0;for(const [k,v] of Object.entries(ncaps)){const tm=teams[k]||'';if(/under|U-?\d\d|olympic|\bB\b|youth/i.test(tm))continue;const n=parseInt(v);if(n)nat+=n;}
-  return {club,nat};
+  score+=Math.min(indiv,6);rawScore+=Math.min(indiv,6);
+  return {items,score,raw:rawScore};
 }
 
 const rate = (x) => Math.max(66, Math.min(99, Math.round(68 + 5.96 * (Math.log(1 + x) - 0.8))));
@@ -159,18 +211,18 @@ function summary(items, club, nat) {
     for (const row of list) {
       const t = W[row[0]] || '';
       if (!t) { console.log(`Sayfa bulunamadı, reyting değişmedi: ${row[0]}`); continue; }
-      const h = honours(t);
       const a = apps(t);
+      const h = honours(t, a);
       const total = h.score + a.club * 0.012 + a.nat * 0.05;
       const r = rate(total);
-      rows.push([row[0], row.at(-1), r, total]);
+      rows.push([row[0], row.at(-1), r, total, h.raw - h.score]);
       row[row.length - 1] = r;
       raw.careers[row[0]] = summary(h.items, a.club, a.nat);
     }
     list.sort((x, y) => y.at(-1) - x.at(-1));
   }
   rows.sort((a, b) => b[3] - a[3]);
-  for (const [n, old, r, t] of rows) console.log(`${String(r).padStart(3)} (önce ${old})  ${t.toFixed(1).padStart(6)}  ${n}  —  ${raw.careers[n]}`);
+  for (const [n, old, r, t, cut] of rows) console.log(`${String(r).padStart(3)} (önce ${old})  ${t.toFixed(1).padStart(6)}${cut > 0.05 ? ` (oynamadığı için −${cut.toFixed(1)})` : ''}  ${n}  —  ${raw.careers[n]}`);
   if (dry) return;
   const text = JSON.stringify(raw, null, 2)
     .replace(/\[\s*\n\s*("(?:[^"\\]|\\.)*",\s*\n\s*)+-?\d+\s*\n\s*\]/g, (m) => JSON.stringify(JSON.parse(m)).replace(/","/g, '", "').replace(/",(-?\d)/, '", $1'))

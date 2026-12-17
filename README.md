@@ -69,6 +69,12 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4 da olur)
 | Top 5 lig şampiyonluğu | 5 | Lig kupası 1, süper kupa 0.5 | |
 | Her lig maçı | 0.012 | Her A milli maç | 0.05 |
 
+**Oynayarak kazanma katsayısı:** Kupa puanı, oyuncunun kupayı kazandığı takımda ne kadar oynadığıyla çarpılır.
+Kulüpte sezon başına 26+ lig maçı, milli takımda yılda 7+ maç tam puan alır. Daha az oynayan için katsayı
+(oran)^1.5 olur, en az %20. Yani sezonda 13 maç oynayan (oran 0.5) kupa puanının %35'ini alır.
+Bireysel ödüller (Ballon d'Or vb.) çarpılmaz. Örnek: yedekken 2 Şampiyonlar Ligi kazanan Kepa 86'dan 82'ye,
+Brahim Díaz 87'den 82'ye indi; hep oynayarak kazanan Messi, Kimmich, Rodri yerinde kaldı.
+
 Reytingleri yeniden hesaplamak için (ör. sezon ortasında yeni kupalar eklenince):
 
 ```bash
