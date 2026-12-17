@@ -1,0 +1,66 @@
+// Kategori veritabanı: data/categories/*.json dosyalarını yükler.
+// Yeni kategori eklemek için aynı formatta yeni bir JSON dosyası koymak yeterli.
+const fs = require('fs');
+const path = require('path');
+
+const DIR = path.join(__dirname, '..', 'data', 'categories');
+const categories = new Map();
+
+function slug(s) {
+  return s
+    .toLocaleLowerCase('tr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ı/g, 'i')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function load() {
+  categories.clear();
+  for (const file of fs.readdirSync(DIR).filter((f) => f.endsWith('.json'))) {
+    const raw = JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8'));
+    const items = [];
+    const byId = {};
+    for (const slot of raw.slots) {
+      const list = raw.items[slot.key] || [];
+      for (const row of list) {
+        const [name, ...rest] = row;
+        const rating = rest.pop();
+        const id = `${slot.key}-${slug(name)}`;
+        if (byId[id]) throw new Error(`${file}: tekrar eden kayıt ${id}`);
+        const item = { id, name, slot: slot.key, rating, info: rest };
+        items.push(item);
+        byId[id] = item;
+      }
+      const need = slot.count * 6;
+      if (list.length < need) {
+        console.warn(`Uyarı: ${file} ${slot.key} için ${list.length} kayıt var, en az ${need} önerilir.`);
+      }
+    }
+    categories.set(raw.id, {
+      id: raw.id,
+      name: raw.name,
+      description: raw.description || '',
+      fields: raw.fields || [],
+      ratingLabel: raw.ratingLabel || 'Reyting',
+      slots: raw.slots,
+      layout: raw.layout || null,
+      items,
+      byId,
+    });
+  }
+}
+
+load();
+
+module.exports = {
+  getCategory: (id) => categories.get(id),
+  listCategories: () =>
+    [...categories.values()].map((c) => ({
+      id: c.id,
+      name: c.name,
+      description: c.description,
+      size: c.items.length,
+    })),
+};

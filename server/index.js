@@ -1,0 +1,112 @@
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const express = require('express');
+const { Server } = require('socket.io');
+const game = require('./game');
+const { listCategories } = require('./db');
+
+const PORT = process.env.PORT || 3000;
+const app = express();
+app.use(express.static(path.join(__dirname, '..', 'public')));
+app.get('/api/categories', (_req, res) => res.json(listCategories()));
+app.get('/healthz', (_req, res) => res.send('ok'));
+
+const server = http.createServer(app);
+// Mobil veride bağlantı sık kopar: uzun ping süreleri ve otomatik yeniden bağlanma.
+const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000 });
+
+const conns = new Map(); // oda kodu -> Set<socket>
+
+function online(code) {
+  return new Set([...(conns.get(code) || [])].map((s) => s.data.pid));
+}
+
+function broadcast(room) {
+  const set = conns.get(room.code);
+  if (!set) return;
+  const on = online(room.code);
+  for (const s of set) s.emit('state', game.view(room, s.data.pid, on));
+}
+game.setOnChange(broadcast);
+
+function attach(socket, room, p) {
+  detach(socket);
+  socket.data.code = room.code;
+  socket.data.pid = p.id;
+  if (!conns.has(room.code)) conns.set(room.code, new Set());
+  conns.get(room.code).add(socket);
+  socket.emit('joined', { code: room.code, token: p.token, pid: p.id });
+  broadcast(room);
+}
+
+function detach(socket) {
+  const code = socket.data.code;
+  if (!code) return;
+  conns.get(code)?.delete(socket);
+  socket.data.code = null;
+  const room = game.rooms.get(code);
+  if (room) broadcast(room);
+}
+
+io.on('connection', (socket) => {
+  const handle = (fn) => (payload, ack) => {
+    try {
+      fn(payload || {});
+      if (typeof ack === 'function') ack({ ok: true });
+    } catch (e) {
+      if (!(e instanceof game.GameError)) console.error(e);
+      const msg = e instanceof game.GameError ? e.message : 'Bir hata oldu.';
+      if (typeof ack === 'function') ack({ ok: false, error: msg });
+      else socket.emit('toast', msg);
+    }
+  };
+
+  socket.on('categories', (_p, ack) => typeof ack === 'function' && ack(listCategories()));
+
+  socket.on(
+    'create',
+    handle(({ name, categoryId }) => {
+      const { room, p } = game.createRoom(name, categoryId || 'futbol');
+      attach(socket, room, p);
+    }),
+  );
+
+  socket.on(
+    'join',
+    handle(({ code, name }) => {
+      const { room, p } = game.joinRoom(code, name);
+      attach(socket, room, p);
+    }),
+  );
+
+  socket.on('resume', ({ code, token } = {}, ack) => {
+    const r = game.resume(code, token);
+    if (r) attach(socket, r.room, r.p);
+    if (typeof ack === 'function') ack({ ok: !!r });
+  });
+
+  socket.on(
+    'act',
+    handle(({ type, ...payload }) => {
+      const room = game.rooms.get(socket.data.code);
+      const p = room?.players.find((x) => x.id === socket.data.pid);
+      if (!room || !p) throw new game.GameError('Odaya bağlı değilsin.');
+      game.act(room, p, type, payload);
+      if (type === 'leave') {
+        detach(socket);
+        socket.emit('left');
+      }
+    }),
+  );
+
+  socket.on('disconnect', () => detach(socket));
+});
+
+game.loadSaved();
+server.listen(PORT, () => {
+  console.log(`\nTakas oyunu çalışıyor: http://localhost:${PORT}`);
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) console.log(`  Ağdaki adres: http://${a.address}:${PORT}`);
+  }
+});

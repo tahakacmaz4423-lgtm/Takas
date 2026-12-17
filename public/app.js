@@ -1,0 +1,471 @@
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const app = $('#app');
+  const esc = (v) =>
+    String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const store = {
+    get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+    del: (k) => { try { localStorage.removeItem(k); } catch {} },
+  };
+
+  const socket = io({ reconnectionDelayMax: 3000 });
+  let S = null; // sunucudan gelen durum
+  let offset = 0; // sunucu saati farkı
+  let session = store.get('takas.session');
+  let draft = 1;
+  let rosterTab = null;
+  let protectSel = new Set();
+  let tradeSel = {};
+  let jokerSel = { boost: null, reroll: null };
+  let lastPhase = null;
+  let lastAuction = null;
+  let spunFor = null;
+  let lastLeader = null;
+  let categories = [];
+
+  // ---------- bağlantı ----------
+  socket.on('connect', () => {
+    $('#net').hidden = true;
+    socket.emit('categories', {}, (c) => { categories = c || []; if (!S) render(); });
+    if (session) {
+      socket.emit('resume', session, (r) => {
+        if (!r.ok) { session = null; store.del('takas.session'); S = null; render(); }
+      });
+    } else render();
+  });
+  socket.on('disconnect', () => { $('#net').hidden = false; });
+  socket.on('joined', (s) => { session = { code: s.code, token: s.token }; store.set('takas.session', session); });
+  socket.on('left', () => { session = null; S = null; store.del('takas.session'); render(); });
+  socket.on('toast', toast);
+  socket.on('state', (st) => {
+    offset = st.now - Date.now();
+    const prev = S;
+    S = st;
+    if (prev && prev.auction && st.auction && prev.auction.n === st.auction.n &&
+        prev.auction.bidder === S.me && st.auction.bidder !== S.me && navigator.vibrate) navigator.vibrate([80, 40, 80]);
+    if (S.phase !== lastPhase) { protectSel = new Set(); tradeSel = {}; jokerSel = { boost: null, reroll: null }; lastPhase = S.phase; window.scrollTo(0, 0); }
+    render();
+  });
+
+  function send(type, payload = {}) {
+    return new Promise((res) => {
+      socket.emit('act', { type, ...payload }, (r) => {
+        if (r && !r.ok) toast(r.error);
+        res(r && r.ok);
+      });
+    });
+  }
+
+  let toastT;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => (t.hidden = true), 2600);
+  }
+
+  // ---------- yardımcılar ----------
+  const me = () => S.players.find((p) => p.id === S.me);
+  const pl = (id) => S.players.find((p) => p.id === id);
+  const slotOf = (key) => S.category.slots.find((s) => s.key === key);
+  const curSlot = () => S.category.slots[S.stageIndex];
+  const dot = (p) => `<span class="dot" style="background:${esc(p.color)}"></span>`;
+  const pname = (id) => { const p = pl(id); return p ? `${dot(p)} ${esc(p.name)}` : '?'; };
+  const rt = (it, boost = 0) => (it.rating == null ? '?' : it.rating + (boost || 0));
+  const infoLine = (it) => it.info.map(esc).join(' · ');
+  const short = (n) => { const parts = n.split(' '); return parts.length > 1 && n.length > 12 ? parts.slice(1).join(' ') : n; };
+  const isHost = () => S.hostId === S.me;
+  const ready = (ids) => S.players.map((p) => `<span class="chip ${p.ready ? '' : 'out'}">${dot(p)}${esc(p.name)} ${p.ready ? '✓' : '…'}</span>`).join('');
+
+  function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '' } = {}) {
+    return `<button class="li ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
+      <span class="pos">${esc(it.slot)}</span>
+      <span class="nm">${esc(it.name)}<small>${infoLine(it)}${extra}</small></span>
+      <span class="rt">${rt(it, boost)}</span></button>`;
+  }
+
+  function pitch(p) {
+    const lay = S.category.layout;
+    const used = {};
+    const prot = new Set(p.protected || []);
+    const cell = (key) => {
+      const i = (used[key] = (used[key] || 0) + 1) - 1;
+      const r = p.roster.filter((x) => x.slot === key)[i];
+      if (!r) return `<div class="pc empty"><b>${esc(slotOf(key)?.label || key)}</b>&nbsp;</div>`;
+      return `<div class="pc ${prot.has(r.id) ? 'prot' : ''}"><b>${esc(short(r.name))}</b>
+        <div class="r">${rt(r, r.boost)}${r.boost ? '<span class="boost">↑</span>' : ''}</div>$${r.price}${r.via === 'wheel' ? ' · çark' : r.via === 'trade' ? ' · takas' : r.via === 'joker' ? ' · iade' : ''}</div>`;
+    };
+    if (!lay) return `<div class="list">${p.roster.map((r) => itemRow(r, { boost: r.boost })).join('')}</div>`;
+    return `<div class="pitch">${lay.map((row) => `<div class="prow">${row.map(cell).join('')}</div>`).join('')}</div>`;
+  }
+
+  function rosters() {
+    if (!rosterTab || !pl(rosterTab)) rosterTab = S.me;
+    const p = pl(rosterTab);
+    const avgKnown = p.roster.filter((r) => r.rating != null);
+    return `<div class="panel"><h3>Kadrolar</h3>
+      <div class="tabs">${S.players.map((x) => `<button data-tab="${esc(x.id)}" class="${x.id === rosterTab ? 'on' : ''}">${dot(x)} ${esc(x.name)}</button>`).join('')}</div>
+      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/11 oyuncu · kalan $${p.budget}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}</p>
+      ${pitch(p)}</div>`;
+  }
+
+  function steps() {
+    const total = S.category.slots.length;
+    const after = !['auction', 'reveal'].includes(S.phase);
+    return `<div class="steps">${S.category.slots.map((s, i) => `<i class="${after || i < S.stageIndex ? 'done' : i === S.stageIndex ? 'cur' : ''}" title="${esc(s.label)}"></i>`).join('')}<i class="${after ? 'cur' : ''}"></i></div>`;
+  }
+
+  // ---------- ekranlar ----------
+  function render() {
+    if (!S) return renderHome();
+    const fn = { lobby: renderLobby, auction: renderAuction, reveal: renderReveal, protect: renderProtect, trade: renderTrade, tradeResult: renderTradeResult, joker: renderJoker, jokerResult: renderJokerResult, final: renderFinal }[S.phase];
+    app.innerHTML = fn();
+    syncWheel();
+  }
+
+  function renderHome() {
+    const name = store.get('takas.name') || '';
+    const hashCode = (location.hash || '').slice(1).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    app.innerHTML = `
+      <div class="hero">
+        <svg class="ball" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#f6f7f2"/><polygon points="50,30 68,43 61,64 39,64 32,43" fill="#0b1f17"/><g stroke="#0b1f17" stroke-width="3" fill="none"><path d="M50 30V8M68 43l20-8M61 64l13 18M39 64 26 82M32 43l-20-8"/></g></svg>
+        <h1>TAK<span>AS</span></h1>
+        <p class="muted">Arkadaşlarla açık artırma kadro oyunu. Herkes kendi telefonundan.</p>
+      </div>
+      <div class="panel">
+        <label for="name">Adın</label>
+        <input id="name" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="ör. Taha">
+        <div class="sp"></div>
+        <label for="code">Oda koduyla katıl</label>
+        <div class="row"><input id="code" maxlength="4" value="${esc(hashCode)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.2em;font-weight:700"><button id="join" class="gold" style="flex:none">Katıl</button></div>
+      </div>
+      <div class="panel">
+        <h3>Yeni oda kur</h3>
+        <label for="cat">Kategori</label>
+        <select id="cat">${(categories.length ? categories : [{ id: 'futbol', name: 'Futbolcular' }]).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.size ? ` (${c.size} kayıt)` : ''}</option>`).join('')}</select>
+        <div class="sp"></div>
+        <button id="create" class="primary wide bigbtn">Oda kur</button>
+      </div>`;
+    const getName = () => { const n = $('#name').value.trim(); if (!n) { toast('Önce adını yaz.'); return null; } store.set('takas.name', n); return n; };
+    $('#create').onclick = () => { const n = getName(); if (n) socket.emit('create', { name: n, categoryId: $('#cat').value }, (r) => r.ok || toast(r.error)); };
+    $('#join').onclick = () => { const n = getName(); const c = $('#code').value.trim(); if (!n) return; if (c.length !== 4) return toast('4 harfli oda kodunu yaz.'); socket.emit('join', { name: n, code: c }, (r) => r.ok || toast(r.error)); };
+  }
+
+  function renderLobby() {
+    const link = `${location.origin}/#${S.code}`;
+    const n = S.players.length;
+    return `
+      <div class="top"><span class="stagechip">${esc(S.category.name)}</span><button class="ghost" data-act="leave" style="min-height:40px">Ayrıl</button></div>
+      <div class="panel" style="text-align:center">
+        <p class="muted" style="margin:0">Oda kodu</p>
+        <div class="code">${esc(S.code)}</div>
+        <p class="muted" style="font-size:14px;word-break:break-all">${esc(link)}</p>
+        <button class="gold" id="share">Davet linkini paylaş</button>
+      </div>
+      <div class="panel"><h3>Oyuncular (${n}/4)</h3>
+        <div class="list">${S.players.map((p) => `<div class="li">${dot(p)}<span class="nm">${esc(p.name)}${p.id === S.hostId ? ' <span class="badge">oda sahibi</span>' : ''}${p.id === S.me ? ' <span class="badge ok">sen</span>' : ''}</span><small class="muted">${p.online ? 'bağlı' : 'çevrimdışı'}</small></div>`).join('')}</div>
+      </div>
+      <div class="panel"><h3>Ayarlar</h3>
+        <div class="grid2">
+          <div><label for="budget">Kişi başı bütçe</label><select id="budget" ${isHost() ? '' : 'disabled'}>${[50, 100, 150, 200].map((v) => `<option ${v === S.settings.budget ? 'selected' : ''} value="${v}">$${v}</option>`).join('')}</select></div>
+          <div><label for="bidtime">Teklif süresi</label><select id="bidtime" ${isHost() ? '' : 'disabled'}>${[6, 8, 10, 15, 20].map((v) => `<option ${v === S.settings.bidTime ? 'selected' : ''} value="${v}">${v} sn</option>`).join('')}</select></div>
+        </div>
+      </div>
+      <div class="panel"><h3>Kurallar</h3><ul class="rules">
+        <li>Mevki mevki gidilir: ${S.category.slots.map((s) => `${esc(s.label)} ${s.count}`).join(', ')}.</li>
+        <li>Rastgele bir oyuncu açık artırmaya çıkar. Reytingi o mevki bitince açıklanır.</li>
+        <li>Her mevkide, o mevkinin oyuncu sayısı kadar pas hakkın var (stoper için 2).</li>
+        <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, oyuncu bedavaya ona gider.</li>
+        <li>11'ler dolunca herkes ${Math.min(n, 5)} oyuncusunu gizlice korur, sonra her rakipten aynı mevkide bir oyuncu takas etmeye çalışır. Korunan oyuncuyu istersen hakkın yanar.</li>
+        <li>En son jokerler: bir oyuncuna +10 reyting, bir oyuncunu iade edip rastgele yenisini al.</li>
+        <li>En yüksek reyting ortalaması kazanır.</li></ul></div>
+      ${isHost() ? `<button class="primary wide bigbtn" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'En az 2 kişi gerekli' : 'Oyunu başlat'}</button>` : '<p class="muted" style="text-align:center">Oda sahibinin başlatması bekleniyor…</p>'}`;
+  }
+
+  function header(extra = '') {
+    const m = me();
+    const passes = S.passes[S.me];
+    return `<div class="top"><div><div class="stagechip">${extra}</div><small class="muted">Oda ${esc(S.code)}</small></div>
+      <div class="stats"><div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/11</b><small>kadro</small></div></div></div>${steps()}`;
+  }
+
+  function renderAuction() {
+    const a = S.auction;
+    const slot = curSlot();
+    const m = me();
+    const myNeed = slot.count - m.roster.filter((r) => r.slot === slot.key).length;
+    if (!a) return header(esc(slot.label)) + '<p>Hazırlanıyor…</p>';
+    if (lastAuction !== a.n) { lastAuction = a.n; draft = 1; }
+    if (draft <= a.high) draft = a.high + 1;
+    if (draft > m.budget) draft = m.budget;
+    const st = a.status[S.me];
+    const leader = a.bidder && pl(a.bidder);
+    const passes = S.passes[S.me] || 0;
+    const chipText = { in: '', passed: 'pas', withdrew: 'çekildi', refused: 'istemiyor' };
+    const chips = S.players.map((p) => {
+      const s = a.status[p.id];
+      if (!s) return `<span class="chip out">${dot(p)}${esc(p.name)} · tamam</span>`;
+      if (a.bidder === p.id) return `<span class="chip lead">${dot(p)}${esc(p.name)} · $${a.high}</span>`;
+      return `<span class="chip ${s === 'in' ? '' : 'out'}">${dot(p)}${esc(p.name)}${chipText[s] ? ' · ' + chipText[s] : ''}</span>`;
+    }).join('');
+
+    let banner = '';
+    if (a.state === 'sold') banner = `<div class="banner sold">SATILDI · ${esc(pl(a.result.pid).name)} · $${a.result.price}</div>`;
+    else if (a.state === 'discarded') banner = '<div class="banner gone">Kimse istemedi, oyuncu geri gitti</div>';
+    else if (a.state === 'wheel' || a.state === 'given') banner = `<div class="banner gone">Çark: ${a.state === 'given' ? esc(pl(a.result.pid).name) + ' aldı (bedava)' : 'dönüyor…'}</div>`;
+
+    let controls = '';
+    if (a.state === 'bidding') {
+      if (!st) controls = `<p class="muted" style="text-align:center">Bu mevkiyi tamamladın, diğerlerini izliyorsun.</p>`;
+      else if (st !== 'in') controls = `<p class="muted" style="text-align:center">Bu oyuncudan çekildin.</p>`;
+      else if (a.bidder === S.me) controls = `<div class="banner sold">En yüksek teklif sende: $${a.high}</div>`;
+      else {
+        const canBid = m.budget > a.high;
+        const passLabel = a.high > 0 ? 'Çekil' : passes > 0 ? `Pas geç (${passes} hakkın var)` : 'İstemiyorum (pas hakkın yok, çarka girersin)';
+        controls = `<div class="controls">
+          ${canBid ? `<button class="gold bigbtn" data-bid="${a.high + 1}">Hızlı teklif: $${a.high + 1}</button>
+          <div class="stepper"><button class="ghost" data-draft="-1">−</button><div class="num">$${draft}</div><button class="ghost" data-draft="1">+</button></div>
+          <div class="grid4"><button class="ghost" data-draft="5">+5</button><button class="ghost" data-draft="10">+10</button><button class="ghost" data-draft="25">+25</button><button class="ghost" data-draft="max">Hepsi</button></div>
+          <button class="primary bigbtn" data-bid="${draft}">Teklif ver: $${draft}</button>` : '<p class="muted" style="text-align:center">Bütçen bu teklifi geçmeye yetmiyor.</p>'}
+          <button class="ghost" data-act="pass">${passLabel}</button></div>`;
+      }
+    }
+    const feed = a.bids.length ? `<div class="feed">${a.bids.slice().reverse().map((b) => `${esc(pl(b.pid)?.name)} $${b.amount}`).join(' · ')}</div>` : '';
+
+    return `${header(`${esc(slot.label)} <small class="muted">· ${myNeed > 0 ? `${myNeed} eksik` : 'tamam'}</small>`)}
+      <div class="card">
+        <span class="pos">${esc(slot.label)}</span>
+        <div class="name">${esc(a.item.name)}</div>
+        <div class="info">${infoLine(a.item)}</div>
+        <div class="bidline"><div><small style="color:var(--muted)">${leader ? esc(leader.name) : 'Henüz teklif yok'}</small><div class="num">$${a.high}</div></div></div>
+        <div class="rating">${rt(a.item)}</div>
+        ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : ''}
+        ${banner}
+      </div>
+      <div class="chips">${chips}</div>
+      ${feed}
+      <div class="sp"></div>
+      ${controls}
+      ${rosters()}`;
+  }
+
+  function renderReveal() {
+    const slot = slotOf(S.stage.slot);
+    const res = S.stage.results;
+    const byPlayer = S.players.map((p) => {
+      const got = res.filter((r) => r.type !== 'discarded' && r.pid === p.id);
+      return `<div class="panel" style="margin:8px 0"><h3>${dot(p)} ${esc(p.name)}</h3><div class="list">${got
+        .map((r) => itemRow(r.item, { extra: ` · ${r.type === 'wheel' ? 'çarktan bedava' : '$' + r.price}` }))
+        .join('') || '<p class="muted">—</p>'}</div></div>`;
+    }).join('');
+    const gone = res.filter((r) => r.type === 'discarded');
+    return `${header(esc(slot.label) + ' bitti')}
+      <h2>${esc(slot.label)} reytingleri açıklandı</h2>
+      ${byPlayer}
+      ${gone.length ? `<div class="panel"><h3>Kimsenin almadıkları</h3><div class="list">${gone.map((r) => itemRow(r.item)).join('')}</div></div>` : ''}
+      <button class="primary wide bigbtn" data-act="next">${S.stageIndex + 1 < S.category.slots.length ? `Sıradaki: ${esc(S.category.slots[S.stageIndex + 1].label)}` : 'Koruma aşamasına geç'}</button>
+      ${rosters()}`;
+  }
+
+  function renderProtect() {
+    const m = me();
+    const n = S.protectCount;
+    const done = m.protected;
+    if (done && !protectSel.size) protectSel = new Set(done);
+    return `${header('Koruma')}
+      <h2>${n} oyuncunu korumaya al</h2>
+      <p class="muted">Korumalar gizli. Rakipler korunan oyuncunu takas etmeye çalışırsa hakları yanar.</p>
+      <div class="chips">${ready()}</div>
+      <div class="list">${m.roster.map((r) => itemRow(r, { sel: protectSel.has(r.id), attr: `data-prot="${esc(r.id)}"` })).join('')}</div>
+      <div class="sp"></div>
+      <button class="primary wide bigbtn" data-act="protect" ${protectSel.size !== n ? 'disabled' : ''}>${done ? 'Güncelle' : 'Korumayı onayla'} (${protectSel.size}/${n})</button>
+      ${done ? '<p class="muted" style="text-align:center">Gönderildi. Diğerleri bekleniyor, istersen değiştirebilirsin.</p>' : ''}`;
+  }
+
+  function renderTrade() {
+    const m = me();
+    const prot = new Set(m.protected || []);
+    if (S.myTrade && !Object.keys(tradeSel).length && !tradeSel._init) {
+      tradeSel = { _init: true };
+      for (const t of S.myTrade) tradeSel[t.target] = { take: t.take, give: t.give };
+    }
+    const sections = S.players.filter((p) => p.id !== S.me).map((p) => {
+      const sel = tradeSel[p.id] || {};
+      const takeItem = p.roster.find((r) => r.id === sel.take);
+      const gives = takeItem ? m.roster.filter((r) => r.slot === takeItem.slot) : [];
+      const usedGives = new Set(Object.entries(tradeSel).filter(([k, v]) => k !== p.id && k !== '_init' && v && v.give).map(([, v]) => v.give));
+      return `<div class="panel"><h3>${dot(p)} ${esc(p.name)}'den al</h3>
+        <div class="list">${p.roster.map((r) => itemRow(r, { sel: sel.take === r.id, attr: `data-take="${esc(p.id)}|${esc(r.id)}"` })).join('')}</div>
+        ${takeItem ? `<label>Karşılığında vereceğin ${esc(slotOf(takeItem.slot).label)}</label>
+        <div class="list">${gives.map((r) => itemRow(r, { sel: sel.give === r.id, dis: prot.has(r.id) || usedGives.has(r.id), extra: prot.has(r.id) ? ' · korumada' : usedGives.has(r.id) ? ' · başka takasta' : '', attr: `data-give="${esc(p.id)}|${esc(r.id)}"` })).join('')}</div>
+        <div class="sp"></div><button class="ghost wide" data-clear="${esc(p.id)}">Bu rakipten alma</button>` : '<p class="muted" style="margin-top:8px">Almak istediğin oyuncuya dokun ya da boş bırak.</p>'}</div>`;
+    }).join('');
+    const list = Object.entries(tradeSel).filter(([k, v]) => k !== '_init' && v && v.take && v.give).map(([target, v]) => ({ target, ...v }));
+    const incomplete = Object.entries(tradeSel).some(([k, v]) => k !== '_init' && v && v.take && !v.give);
+    return `${header('Takas')}
+      <h2>Her rakipten bir takas hakkın var</h2>
+      <p class="muted">Aynı mevkiden bir oyuncu verip bir oyuncu alırsın. Seçtiğin oyuncu korumadaysa hakkın yanar. Kendi korumadakilerini veremezsin.</p>
+      <div class="chips">${ready()}</div>
+      ${sections}
+      <button class="primary wide bigbtn" data-act="trade" ${incomplete ? 'disabled' : ''}>${S.myTrade ? 'Güncelle' : 'Takasları gönder'} (${list.length})</button>
+      ${S.myTrade ? '<p class="muted" style="text-align:center">Gönderildi. Diğerleri bekleniyor.</p>' : ''}
+      ${rosters()}`;
+  }
+
+  function renderTradeResult() {
+    const label = { done: '<span class="badge ok">gerçekleşti</span>', burned: '<span class="badge burn">yandı · korumadaydı</span>', conflict: '<span class="badge">iptal · çakıştı</span>' };
+    const rows = S.tradeResults.map((t) => `<div class="panel" style="margin:8px 0">
+      <p>${pname(t.from)} → ${pname(t.target)} ${label[t.result]}</p>
+      <div class="list">${itemRow(t.take, { extra: ' · alınmak istendi' })}${itemRow(t.give, { extra: ' · verilecekti' })}</div></div>`).join('');
+    return `${header('Takas sonuçları')}
+      <h2>Takaslar açıklandı</h2>
+      ${rows || '<p class="muted">Kimse takas yapmadı.</p>'}
+      <div class="panel"><h3>Korunanlar</h3>${S.players.map((p) => `<p>${dot(p)} <b>${esc(p.name)}</b>: ${(p.protected || []).map((id) => esc(p.roster.find((r) => r.id === id)?.name || '—')).join(', ')}</p>`).join('')}</div>
+      <button class="primary wide bigbtn" data-act="next">Jokerlere geç</button>
+      ${rosters()}`;
+  }
+
+  function renderJoker() {
+    const m = me();
+    if (S.myJoker && !jokerSel._init) jokerSel = { ...S.myJoker, _init: true };
+    const sec = (key, title, desc) => `<div class="panel"><h3>${title}</h3><p class="muted">${desc}</p>
+      <div class="list">${m.roster.map((r) => itemRow(r, { sel: jokerSel[key] === r.id, dis: jokerSel[key === 'boost' ? 'reroll' : 'boost'] === r.id, attr: `data-joker="${key}|${esc(r.id)}"` })).join('')}</div></div>`;
+    return `${header('Jokerler')}
+      <h2>Son hamle: jokerlerin</h2>
+      <p class="muted">İkisi de isteğe bağlı. Seçimi kaldırmak için tekrar dokun.</p>
+      <div class="chips">${ready()}</div>
+      ${sec('boost', '+10 reyting', 'Seçtiğin oyuncunun reytingi 10 artar.')}
+      ${sec('reroll', 'Ücretsiz iade', 'Seçtiğin oyuncu gider, yerine aynı mevkiden rastgele biri gelir. İyi de olabilir, kötü de.')}
+      <button class="primary wide bigbtn" data-act="joker">${S.myJoker ? 'Güncelle' : 'Jokerleri onayla'}</button>
+      ${S.myJoker ? '<p class="muted" style="text-align:center">Gönderildi. Diğerleri bekleniyor.</p>' : ''}`;
+  }
+
+  function renderJokerResult() {
+    const rows = S.jokerResults.map((j) => {
+      if (j.type === 'boost') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge ok">+${j.amount} reyting</span></p>${itemRow(j.item, { boost: j.amount })}</div>`;
+      if (j.type === 'reroll') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge">iade</span></p><div class="list">${itemRow(j.old, { extra: ' · gitti' })}${itemRow(j.item, { extra: ' · geldi' })}</div></div>`;
+      return `<div class="panel"><p>${pname(j.pid)}: iade için havuzda oyuncu kalmadı.</p></div>`;
+    }).join('');
+    return `${header('Joker sonuçları')}<h2>Jokerler açıklandı</h2>${rows || '<p class="muted">Kimse joker kullanmadı.</p>'}
+      <button class="primary wide bigbtn" data-act="next">Sonuçları gör</button>${rosters()}`;
+  }
+
+  function renderFinal() {
+    const sc = S.scores;
+    return `${header('Final')}
+      <h2>${esc(pl(sc[0].pid).name)} kazandı</h2>
+      <p class="muted">Sıralama 11 oyuncunun reyting ortalamasına göre (jokerler dahil). Eşitlikte kalan bütçe kazanır.</p>
+      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>harcanan $${s.spent} · kalan $${s.budget}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
+      ${isHost() ? '<button class="primary wide bigbtn" data-act="restart">Yeni oyun (aynı oda)</button>' : '<p class="muted" style="text-align:center">Yeni oyunu oda sahibi başlatabilir.</p>'}
+      <div class="sp"></div><button class="ghost wide" id="quit">Odadan çık</button>
+      ${rosters()}`;
+  }
+
+  // ---------- çark ----------
+  function syncWheel() {
+    const ov = $('#overlay');
+    const a = S && S.phase === 'auction' && S.auction;
+    if (!a || !['wheel', 'given'].includes(a.state)) {
+      if (!ov.hidden && spunFor !== null) { ov.hidden = true; ov.innerHTML = ''; }
+      return;
+    }
+    if (spunFor === a.n) return;
+    spunFor = a.n;
+    const c = a.result.candidates.map(pl);
+    const winner = pl(a.result.pid);
+    ov.hidden = false;
+    if (c.length === 1) {
+      ov.innerHTML = `<div><h2>Pas hakkı bitti</h2><p>Kimse teklif vermedi.</p><div class="winner">${esc(winner.name)}</div><p>${esc(a.item.name)} bedavaya ona gidiyor.</p></div>`;
+      setTimeout(() => { if (spunFor === a.n) ov.hidden = true; }, 3000);
+      return;
+    }
+    const k = c.length;
+    const seg = 360 / k;
+    const grad = c.map((p, i) => `${p.color} ${i * seg}deg ${(i + 1) * seg}deg`).join(',');
+    const labels = c.map((p, i) => {
+      const ang = (i + 0.5) * seg - 90;
+      return `<span style="transform:rotate(${ang}deg) translate(28px,-50%)">${esc(p.name)}</span>`;
+    }).join('');
+    const wi = c.findIndex((p) => p.id === winner.id);
+    const target = 360 * 6 - ((wi + 0.5) * seg) + (Math.random() - 0.5) * seg * 0.6;
+    ov.innerHTML = `<div><h2>Çarkıfelek</h2><p>${esc(a.item.name)} kimseye gitmedi. Pas hakkı bitenler arasında çevriliyor…</p>
+      <div class="wheelwrap"><div class="pointer"></div><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${labels}</div></div>
+      <div class="winner" id="wwin"></div></div>`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { const w = $('#wheel'); if (w) w.style.transform = `rotate(${target}deg)`; }));
+    setTimeout(() => { const el = $('#wwin'); if (el && spunFor === a.n) el.textContent = `${winner.name} aldı!`; if (navigator.vibrate) navigator.vibrate(150); }, 5100);
+    setTimeout(() => { if (spunFor === a.n) ov.hidden = true; }, 7600);
+  }
+
+  // ---------- zamanlayıcı ----------
+  function tick() {
+    const bar = $('#tbar');
+    if (bar && S && S.auction && S.auction.state === 'bidding') {
+      const left = S.auction.deadline - (Date.now() + offset);
+      const full = S.auction.bids.length ? S.settings.bidTime * 1000 : S.settings.bidTime * 1000 + 6000;
+      bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / full))})`;
+      bar.style.background = left < 3000 ? '#d9230f' : '';
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // ---------- tıklamalar ----------
+  app.addEventListener('click', (e) => {
+    const b = e.target.closest('button, [data-tab]');
+    if (!b || b.disabled) return;
+    const d = b.dataset;
+    if (b.id === 'share') {
+      const link = `${location.origin}/#${S.code}`;
+      if (navigator.share) navigator.share({ title: 'Takas', text: `Oda kodu: ${S.code}`, url: link }).catch(() => {});
+      else navigator.clipboard?.writeText(link).then(() => toast('Link kopyalandı'), () => toast(link));
+      return;
+    }
+    if (b.id === 'quit') { session = null; S = null; store.del('takas.session'); location.hash = ''; render(); return; }
+    if (d.tab) { rosterTab = d.tab; render(); return; }
+    if (d.draft) {
+      const m = me();
+      draft = d.draft === 'max' ? m.budget : Math.max(S.auction.high + 1, Math.min(m.budget, draft + Number(d.draft)));
+      render();
+      return;
+    }
+    if (d.bid) { send('bid', { amount: Number(d.bid) }); return; }
+    if (d.prot) {
+      if (protectSel.has(d.prot)) protectSel.delete(d.prot);
+      else if (protectSel.size < S.protectCount) protectSel.add(d.prot);
+      else toast(`En fazla ${S.protectCount} oyuncu.`);
+      render();
+      return;
+    }
+    if (d.take) {
+      const [pid, id] = d.take.split('|');
+      tradeSel[pid] = tradeSel[pid]?.take === id ? null : { take: id, give: null };
+      render();
+      return;
+    }
+    if (d.give) { const [pid, id] = d.give.split('|'); tradeSel[pid].give = id; render(); return; }
+    if (d.clear) { tradeSel[d.clear] = null; render(); return; }
+    if (d.joker) {
+      const [key, id] = d.joker.split('|');
+      jokerSel[key] = jokerSel[key] === id ? null : id;
+      render();
+      return;
+    }
+    if (d.act) {
+      const t = d.act;
+      if (t === 'protect') send('protect', { ids: [...protectSel] });
+      else if (t === 'trade') send('trade', { list: Object.entries(tradeSel).filter(([k, v]) => k !== '_init' && v && v.take && v.give).map(([target, v]) => ({ target, take: v.take, give: v.give })) });
+      else if (t === 'joker') send('joker', { boost: jokerSel.boost, reroll: jokerSel.reroll });
+      else send(t);
+    }
+  });
+
+  app.addEventListener('change', (e) => {
+    if (e.target.id === 'budget') send('settings', { budget: Number(e.target.value) });
+    if (e.target.id === 'bidtime') send('settings', { bidTime: Number(e.target.value) });
+  });
+
+  render();
+})();
