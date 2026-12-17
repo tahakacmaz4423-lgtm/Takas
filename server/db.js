@@ -29,7 +29,7 @@ function load() {
         const rating = rest.pop();
         const id = `${slot.key}-${slug(name)}`;
         if (byId[id]) throw new Error(`${file}: tekrar eden kayıt ${id}`);
-        const item = { id, name, slot: slot.key, rating, info: rest, image: raw.images?.[name] || null };
+        const item = { id, name, slot: slot.key, rating, info: rest, image: raw.images?.[name] || null, career: raw.careers?.[name] || null };
         items.push(item);
         byId[id] = item;
       }

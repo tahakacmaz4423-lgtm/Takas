@@ -1,0 +1,181 @@
+// Kariyer reytingi: her oyuncunun Wikipedia sayfasındaki "Honours" (başarılar) bölümünden
+// kazandığı kupaları, infobox'tan kulüp lig maçı ve A milli maç sayısını okur, bir kariyer puanı
+// hesaplar ve bunu 66-99 arası reytinge çevirir. Sonuç kategori dosyasına yazılır.
+//
+// Kullanım:  node scripts/career-ratings.js futbol        (hesaplar ve dosyaya yazar)
+//            node scripts/career-ratings.js futbol --dry  (sadece listeyi gösterir)
+//
+// Puanlar (kazanılan her kupa için):
+//   Dünya Kupası 15 · Ballon d'Or 12 · Şampiyonlar Ligi 9 · Avrupa/Kıta şampiyonası 7
+//   FIFA The Best 6 · Top 5 lig şampiyonluğu 5 · DK Altın Top 4 · Yashin 4 · Avrupa Ligi 3.5
+//   Altın Ayakkabı 3 · Olimpiyat 3 · Kıta ŞL (Libertadores vb.) 3 · Diğer lig 2.5
+//   Kulüpler DK 2.5 · Uluslar Ligi 2.5 · Konferans Ligi 2 · Golden Boy/Kopa 2
+//   Kupa 1.5 · Kıtalararası 1.5 · Lig kupası 1 · 2. lig 0.8 · Süper kupa 0.5 · gençlik 0.3
+//   Diğer bireysel ödüller 0.15 (en fazla 6)
+// Oynayarak geçen kariyer: her lig maçı 0.012, her A milli maç 0.05 puan.
+// Reyting = 68 + 5.96 × (ln(1 + puan) − 0.8), 66-99 arasına sınırlanır.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const id = process.argv[2] || 'futbol';
+const dry = process.argv.includes('--dry');
+const file = path.join(__dirname, '..', 'data', 'categories', `${id}.json`);
+const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+const CACHE = path.join(os.tmpdir(), `takas-wikitext-${id}.json`);
+const UA = 'TakasGame/1.0 (player career lookup script)';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function download() {
+  const cache = fs.existsSync(CACHE) ? JSON.parse(fs.readFileSync(CACHE, 'utf8')) : {};
+  const names = Object.values(raw.items).flat().map((r) => r[0]).filter((n) => !cache[n]);
+  const title = (n) => raw.wikiTitles?.[n] || n;
+  for (let i = 0; i < names.length; i += 8) {
+    const part = names.slice(i, i + 8);
+    const url = 'https://en.wikipedia.org/w/api.php?' + new URLSearchParams({
+      action: 'query', format: 'json', formatversion: '2', redirects: '1',
+      prop: 'revisions', rvprop: 'content', rvslots: 'main', titles: part.map(title).join('|'),
+    });
+    let j = null;
+    for (let k = 0; k < 25 && !j; k++) {
+      try {
+        const t = await (await fetch(url, { headers: { 'User-Agent': UA } })).text();
+        if (t.startsWith('{')) j = JSON.parse(t);
+      } catch {}
+      if (!j) await sleep(3000 + k * 1500);
+    }
+    if (!j) throw new Error('Wikipedia yanıt vermedi, biraz sonra tekrar dene.');
+    const norm = Object.fromEntries((j.query.normalized || []).map((x) => [x.from, x.to]));
+    const red = Object.fromEntries((j.query.redirects || []).map((x) => [x.from, x.to]));
+    const pages = Object.fromEntries(j.query.pages.map((p) => [p.title, p]));
+    for (const n of part) {
+      let t = title(n);
+      t = red[norm[t] || t] || norm[t] || t;
+      cache[n] = pages[t]?.revisions?.[0]?.slots?.main?.content || '';
+    }
+    fs.writeFileSync(CACHE, JSON.stringify(cache));
+    console.log(`indirildi ${i + part.length}/${names.length}`);
+    await sleep(1200);
+  }
+  return cache;
+}
+
+function strip(t){
+  t=t.replace(/<ref[^>]*\/>/g,'').replace(/<ref[\s\S]*?<\/ref>/g,'').replace(/<!--[\s\S]*?-->/g,'');
+  let prev;do{prev=t;t=t.replace(/\{\{[^{}]*\}\}/g,'');}while(t!==prev);
+  t=t.replace(/\[\[(?:File|Image):[^\n]*\n/g,'\n');
+  t=t.replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g,'$1').replace(/\[\[([^\]]*)\]\]/g,'$1');
+  return t.replace(/'''?/g,'');
+}
+const YEAR=/\b(?:19|20)\d{2}(?:[–-]\d{2,4})?\b/g;
+const TOP5=['premier league','la liga','serie a','bundesliga','ligue 1'];
+function classify(comp,individual){
+  const c=comp.toLowerCase().replace(/\s+/g,' ').trim();
+  if(individual){
+    if(/(the best fifa men's player|fifa world player of the year)/.test(c))return ['FIFA The Best',6];
+    if(/ballon d'or/.test(c)&&!/dream team|team|best young|kopa|yashin|gerd/.test(c))return ['Ballon d\'Or',12];
+    if(/yashin/.test(c))return ['Yashin',4];
+    if(/european golden shoe/.test(c))return ['Altın Ayakkabı',3];
+    if(/world cup golden ball/.test(c)&&!/club/.test(c))return ['DK Altın Top',4];
+    if(/golden boy|kopa/.test(c))return ['Golden Boy/Kopa',2];
+    return ['bireysel',0.15];
+  }
+  if(/under-|\bu-?\d\d\b|youth|junior|reserve|\bb team|primavera|uefa youth|next gen|toulon|maurice revello|premier league 2|professional development|fa youth/.test(c))return ['genç',0.3];
+  if(/club world cup/.test(c))return ['Kulüpler DK',2.5];
+  if(/intercontinental/.test(c))return ['Kıtalararası',1.5];
+  if(/fifa world cup|^world cup$/.test(c))return ['Dünya Kupası',15];
+  if(/olympic/.test(c))return ['Olimpiyat',3];
+  if(/european championship|^uefa euro|^euro \d|copa américa|copa america|africa cup of nations|afc asian cup|gold cup/.test(c))return ['Kıta kupası',7];
+  if(/nations league|finalissima|cup of champions|confederations cup/.test(c))return ['Uluslar Ligi vb.',2.5];
+  if(/uefa champions league|european cup/.test(c))return ['Şampiyonlar Ligi',9];
+  if(/copa libertadores|caf champions|afc champions/.test(c))return ['Kıta ŞL',3];
+  if(/europa league|uefa cup/.test(c))return ['Avrupa Ligi',3.5];
+  if(/conference league/.test(c))return ['Konferans Ligi',2];
+  if(/super ?cup|supercopa|supercoppa|supercup|community shield|trophée des champions|super kupa|charity shield|supertaça|johan cruyff shield|recopa/.test(c))return ['Süper kupa',0.5];
+  if(/league cup|efl cup|carabao|coupe de la ligue|taça da liga/.test(c))return ['Lig kupası',1];
+  if(TOP5.includes(c))return ['Top 5 lig',5];
+  if(/championship|2\. bundesliga|segunda|serie b|ligue 2|1\. lig|second division|eerste divisie|liga 2/.test(c))return ['2. lig',0.8];
+  if(/eredivisie|primeira liga|süper lig|super lig|saudi pro|pro league|premiership|mls|major league soccer|super league|ekstraklasa|superliga|campeonato|brasileiro|primera división|liga mx|league|liga|serie|division|bundesliga|allsvenskan|eliteserien|j1|k league|1\. hnl/.test(c))return ['Diğer lig',2.5];
+  if(/cup|copa|coppa|pokal|coupe|taça|beker|kupa|trophy|fa cup|dfb/.test(c))return ['Kupa',1.5];
+  return ['diğer',0.5];
+}
+function honours(t){
+  const i=t.search(/\n==\s*Honou?rs\s*==/);
+  if(i<0)return {items:{},score:0};
+  let sec=t.slice(i+1);const j=sec.slice(5).search(/\n==[^=]/);if(j>=0)sec=sec.slice(0,j+5);
+  sec=strip(sec);
+  let individual=false;const items={};let score=0,indiv=0;
+  for(const line of sec.split('\n')){
+    const l=line.trim();
+    if(/^===?.*===?$/.test(l)||(/^[A-Z][^*:]{2,40}$/.test(l)&&!l.startsWith('*'))){individual=/individual|personal|orders|award/i.test(l);continue;}
+    if(!l.startsWith('*'))continue;
+    let body=l.replace(/^\*+\s*/,'');
+    const k=body.indexOf(':');if(k<0)continue;
+    let comp=body.slice(0,k);let yrs=body.slice(k+1);
+    if(/runner|third place|second place|finalist|silver|bronze|3rd|2nd|nomin|shortlist|candidate/i.test(comp))continue;
+    if(/\b\d+(st|nd|rd|th)\b/.test(yrs))continue; // sıralama (ör. 26th), kazanılmış ödül değil
+    yrs=yrs.split(/[;(]?\s*(?:runner|third place|second place|finalist|silver|bronze)/i)[0];
+    const n=(yrs.match(YEAR)||[]).length;if(!n)continue;
+    const [name,pts]=classify(comp,individual);
+    if(name==='bireysel'){indiv+=n*pts;continue;}
+    items[name]=(items[name]||0)+n;score+=n*pts;
+  }
+  score+=Math.min(indiv,6);
+  return {items,score};
+}
+function apps(t){
+  const ib=t.slice(t.indexOf('{{Infobox'),t.indexOf('{{Infobox')+12000);
+  const get=(re)=>{const o={};for(const m of ib.matchAll(re))o[m[1]]=m[2].replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g,'$1').replace(/\[\[([^\]]*)\]\]/g,'$1').trim();return o;};
+  const clubs=get(/\|\s*clubs(\d+)\s*=\s*([^\n]*)/g),caps=get(/\|\s*caps(\d+)\s*=\s*([^\n]*)/g);
+  let club=0;for(const [k,v] of Object.entries(caps)){const name=clubs[k]||'';if(/reserve|\bB\]|\bB\|| B$|\bII\b|castilla|under-2|U2\d|U19|academy|primavera|jong |youth|atlètic|futuro|next pro/i.test(name))continue;const n=parseInt(v);if(n)club+=n;}
+  const teams=get(/\|\s*national_team(\d+)\s*=\s*([^\n]*)/g),ncaps=get(/\|\s*national_caps(\d+)\s*=\s*([^\n]*)/g);
+  let nat=0;for(const [k,v] of Object.entries(ncaps)){const tm=teams[k]||'';if(/under|U-?\d\d|olympic|\bB\b|youth/i.test(tm))continue;const n=parseInt(v);if(n)nat+=n;}
+  return {club,nat};
+}
+
+const rate = (x) => Math.max(66, Math.min(99, Math.round(68 + 5.96 * (Math.log(1 + x) - 0.8))));
+
+// Oyunda gösterilen kısa kariyer özeti.
+function summary(items, club, nat) {
+  const n = (k) => items[k] || 0;
+  const parts = [
+    [n('Dünya Kupası'), 'Dünya Kupası'],
+    [n("Ballon d'Or"), "Ballon d'Or"],
+    [n('Kıta kupası'), 'Kıta şampiyonluğu'],
+    [n('Şampiyonlar Ligi'), 'Şampiyonlar Ligi'],
+    [n('Avrupa Ligi') + n('Kıta ŞL') + n('Konferans Ligi'), 'Avrupa/kıta kupası'],
+    [n('Top 5 lig') + n('Diğer lig'), 'lig şampiyonluğu'],
+    [n('Kupa') + n('Lig kupası'), 'kupa'],
+  ].filter(([c]) => c > 0).slice(0, 4).map(([c, t]) => `${c} ${t}`);
+  parts.push(`${nat} milli maç`, `${club} lig maçı`);
+  return parts.join(' · ');
+}
+
+(async () => {
+  const W = await download();
+  const rows = [];
+  raw.careers = {};
+  for (const list of Object.values(raw.items)) {
+    for (const row of list) {
+      const t = W[row[0]] || '';
+      if (!t) { console.log(`Sayfa bulunamadı, reyting değişmedi: ${row[0]}`); continue; }
+      const h = honours(t);
+      const a = apps(t);
+      const total = h.score + a.club * 0.012 + a.nat * 0.05;
+      const r = rate(total);
+      rows.push([row[0], row.at(-1), r, total]);
+      row[row.length - 1] = r;
+      raw.careers[row[0]] = summary(h.items, a.club, a.nat);
+    }
+    list.sort((x, y) => y.at(-1) - x.at(-1));
+  }
+  rows.sort((a, b) => b[3] - a[3]);
+  for (const [n, old, r, t] of rows) console.log(`${String(r).padStart(3)} (önce ${old})  ${t.toFixed(1).padStart(6)}  ${n}  —  ${raw.careers[n]}`);
+  if (dry) return;
+  const text = JSON.stringify(raw, null, 2)
+    .replace(/\[\s*\n\s*("(?:[^"\\]|\\.)*",\s*\n\s*)+-?\d+\s*\n\s*\]/g, (m) => JSON.stringify(JSON.parse(m)).replace(/","/g, '", "').replace(/",(-?\d)/, '", $1'))
+    .replace(/\{\s*\n\s*"key": ("[^"]+"),\s*\n\s*"label": ("[^"]+"),\s*\n\s*"count": (\d+)\s*\n\s*\}/g, '{ "key": $1, "label": $2, "count": $3 }')
+    .replace(/\[\s*\n\s*((?:"[A-Z]{2}",?\s*\n\s*)+)\]/g, (m) => JSON.stringify(JSON.parse(m)).replace(/,/g, ', '));
+  fs.writeFileSync(file, text + '\n');
+  console.log(`\n${rows.length} oyuncunun reytingi ${path.relative(process.cwd(), file)} dosyasına yazıldı.`);
+})();

@@ -87,7 +87,7 @@
   function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '' } = {}) {
     return `<button class="li ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
       ${face(it)}
-      <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(it.slot)}</span> ${infoLine(it)}${extra}</small></span>
+      <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career ? `<small class="car">${esc(it.career)}</small>` : ''}</span>
       <span class="rt">${rt(it, boost)}</span></button>`;
   }
 

@@ -54,8 +54,27 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4 da olur)
 
 - **Sezon 2026-27**: Kulüpler Aralık 2026 itibarıyla Wikipedia'daki güncel kulüplere göre (yaz 2026 transferleri dahil,
   ör. Salah → Trabzonspor, Leão → Galatasaray, Lukaku → Fenerbahçe). Serbest oyuncular "Serbest" yazar.
-- **Reytingler**: Üst düzey oyuncular EA FC 27 çıkış reytingleri (ör. Mbappé ve Haaland 91, Yamal, Kane, Dembélé 90).
-  Diğerleri buna göre ayarlanmış yaklaşık değerler. İstediğin reytingi dosyadan düzeltebilirsin.
+- **Reytingler kariyere göre**: EA FC kullanılmıyor. Her oyuncunun Wikipedia'daki başarılar listesinden kazandığı
+  kupalar ve ödüller, ayrıca oynadığı lig ve A milli maçlar sayılıp bir kariyer puanı çıkarılır, puan 66-99 arası reytinge çevrilir.
+  Örnekler: Messi 98, Ronaldo 96, Benzema 93, Carvajal ve Casemiro 91 (6 ve 5 Şampiyonlar Ligi), Yamal 87.
+  Oyunda reyting açıklanınca oyuncunun kariyer özeti de görünür (ör. "1 Dünya Kupası · 8 Ballon d'Or · …").
+
+| Başarı | Puan | Başarı | Puan |
+|---|---|---|---|
+| Dünya Kupası | 15 | Avrupa Ligi | 3.5 |
+| Ballon d'Or | 12 | Altın Ayakkabı, Olimpiyat | 3 |
+| Şampiyonlar Ligi | 9 | Diğer lig şampiyonluğu, Uluslar Ligi | 2.5 |
+| Avrupa Şampiyonası / Copa América vb. | 7 | Konferans Ligi, Golden Boy | 2 |
+| FIFA The Best | 6 | Ulusal kupa | 1.5 |
+| Top 5 lig şampiyonluğu | 5 | Lig kupası 1, süper kupa 0.5 | |
+| Her lig maçı | 0.012 | Her A milli maç | 0.05 |
+
+Reytingleri yeniden hesaplamak için (ör. sezon ortasında yeni kupalar eklenince):
+
+```bash
+node scripts/career-ratings.js futbol --dry   # sadece listeyi gösterir
+node scripts/career-ratings.js futbol         # dosyaya yazar
+```
 - **Fotoğraflar**: `images` alanında, Wikimedia Commons'taki serbest lisanslı fotoğraflara linkler.
   Fotoğrafı olmayan oyuncuda baş harfler gösterilir.
 

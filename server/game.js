@@ -487,7 +487,7 @@ function view(room, pid, connected) {
   const item = (id) => {
     const it = c.byId[id];
     const open = late || room.revealedSlots.includes(it.slot);
-    return { id, name: it.name, slot: it.slot, info: it.info, image: it.image, rating: open ? it.rating : null };
+    return { id, name: it.name, slot: it.slot, info: it.info, image: it.image, rating: open ? it.rating : null, career: open ? it.career : null };
   };
   const a = room.auction;
   const showProtect = ['tradeResult', 'joker', 'jokerResult', 'final'].includes(room.phase);
