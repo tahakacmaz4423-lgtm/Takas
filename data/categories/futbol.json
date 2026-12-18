@@ -9,335 +9,2214 @@
   ],
   "ratingLabel": "Reyting",
   "slots": [
-    { "key": "GK", "label": "Kaleci", "count": 1 },
-    { "key": "CB", "label": "Stoper", "count": 2 },
-    { "key": "LB", "label": "Sol bek", "count": 1 },
-    { "key": "RB", "label": "Sağ bek", "count": 1 },
-    { "key": "CM", "label": "Orta saha", "count": 3 },
-    { "key": "LW", "label": "Sol kanat", "count": 1 },
-    { "key": "RW", "label": "Sağ kanat", "count": 1 },
-    { "key": "ST", "label": "Santrfor", "count": 1 }
+    {
+      "key": "GK",
+      "label": "Kaleci",
+      "count": 1
+    },
+    {
+      "key": "CB",
+      "label": "Stoper",
+      "count": 2
+    },
+    {
+      "key": "LB",
+      "label": "Sol bek",
+      "count": 1
+    },
+    {
+      "key": "RB",
+      "label": "Sağ bek",
+      "count": 1
+    },
+    {
+      "key": "CM",
+      "label": "Orta saha",
+      "count": 3
+    },
+    {
+      "key": "LW",
+      "label": "Sol kanat",
+      "count": 1
+    },
+    {
+      "key": "RW",
+      "label": "Sağ kanat",
+      "count": 1
+    },
+    {
+      "key": "ST",
+      "label": "Santrfor",
+      "count": 1
+    }
   ],
   "layout": [
-    ["LW", "ST", "RW"],
-    ["CM", "CM", "CM"],
-    ["LB", "CB", "CB", "RB"],
-    ["GK"]
+    [
+      "LW",
+      "ST",
+      "RW"
+    ],
+    [
+      "CM",
+      "CM",
+      "CM"
+    ],
+    [
+      "LB",
+      "CB",
+      "CB",
+      "RB"
+    ],
+    [
+      "GK"
+    ]
   ],
   "items": {
     "GK": [
-      ["Thibaut Courtois", "Real Madrid", "Belçika", 90],
-      ["Ederson", "Fenerbahçe", "Brezilya", 88],
-      ["Marc-André ter Stegen", "Ajax", "Almanya", 88],
-      ["Gianluigi Donnarumma", "Manchester City", "İtalya", 88],
-      ["Alisson Becker", "Liverpool", "Brezilya", 88],
-      ["Emiliano Martínez", "Chelsea", "Arjantin", 88],
-      ["Yann Sommer", "Club Brugge", "İsviçre", 85],
-      ["Unai Simón", "Athletic Bilbao", "İspanya", 85],
-      ["Jan Oblak", "Atlético Madrid", "Slovenya", 84],
-      ["Diogo Costa", "Porto", "Portekiz", 83],
-      ["Kepa Arrizabalaga", "Arsenal", "İspanya", 82],
-      ["David Raya", "Arsenal", "İspanya", 82],
-      ["André Onana", "Trabzonspor", "Kamerun", 82],
-      ["Mike Maignan", "Milan", "Fransa", 81],
-      ["Joan García", "Barcelona", "İspanya", 80],
-      ["Guglielmo Vicario", "Juventus", "İtalya", 79],
-      ["Jordan Pickford", "Everton", "İngiltere", 79],
-      ["Álex Remiro", "Real Sociedad", "İspanya", 78],
-      ["Uğurcan Çakır", "Galatasaray", "Türkiye", 78],
-      ["Mert Günok", "Fenerbahçe", "Türkiye", 77],
-      ["Filip Jørgensen", "Strasbourg", "Danimarka", 77],
-      ["Dean Henderson", "Crystal Palace", "İngiltere", 77],
-      ["Lucas Chevalier", "PSG", "Fransa", 76],
-      ["Bernd Leno", "Fulham", "Almanya", 76],
-      ["Nick Pope", "Newcastle", "İngiltere", 76],
-      ["Robert Sánchez", "Como", "İspanya", 76],
-      ["Altay Bayındır", "Celta Vigo", "Türkiye", 74],
-      ["Gregor Kobel", "Borussia Dortmund", "İsviçre", 74],
-      ["Giorgi Mamardashvili", "Liverpool", "Gürcistan", 74],
-      ["Brice Samba", "Rennes", "Fransa", 74],
-      ["Ersin Destanoğlu", "Al Jazira", "Türkiye", 73],
-      ["Bart Verbruggen", "Brighton", "Hollanda", 72],
-      ["Mile Svilar", "Roma", "Sırbistan", 71],
-      ["Muhammed Şengezer", "Başakşehir", "Türkiye", 70]
+      [
+        "Thibaut Courtois",
+        "Real Madrid",
+        "Belçika",
+        90
+      ],
+      [
+        "Ederson",
+        "Fenerbahçe",
+        "Brezilya",
+        88
+      ],
+      [
+        "Marc-André ter Stegen",
+        "Ajax",
+        "Almanya",
+        88
+      ],
+      [
+        "Gianluigi Donnarumma",
+        "Manchester City",
+        "İtalya",
+        88
+      ],
+      [
+        "Alisson Becker",
+        "Liverpool",
+        "Brezilya",
+        88
+      ],
+      [
+        "Emiliano Martínez",
+        "Chelsea",
+        "Arjantin",
+        88
+      ],
+      [
+        "Yann Sommer",
+        "Club Brugge",
+        "İsviçre",
+        85
+      ],
+      [
+        "Unai Simón",
+        "Athletic Bilbao",
+        "İspanya",
+        85
+      ],
+      [
+        "Jan Oblak",
+        "Atlético Madrid",
+        "Slovenya",
+        84
+      ],
+      [
+        "Diogo Costa",
+        "Porto",
+        "Portekiz",
+        83
+      ],
+      [
+        "Kepa Arrizabalaga",
+        "Arsenal",
+        "İspanya",
+        82
+      ],
+      [
+        "David Raya",
+        "Arsenal",
+        "İspanya",
+        82
+      ],
+      [
+        "André Onana",
+        "Trabzonspor",
+        "Kamerun",
+        82
+      ],
+      [
+        "Mike Maignan",
+        "Milan",
+        "Fransa",
+        81
+      ],
+      [
+        "Joan García",
+        "Barcelona",
+        "İspanya",
+        80
+      ],
+      [
+        "Guglielmo Vicario",
+        "Juventus",
+        "İtalya",
+        79
+      ],
+      [
+        "Jordan Pickford",
+        "Everton",
+        "İngiltere",
+        79
+      ],
+      [
+        "Álex Remiro",
+        "Real Sociedad",
+        "İspanya",
+        78
+      ],
+      [
+        "Uğurcan Çakır",
+        "Galatasaray",
+        "Türkiye",
+        78
+      ],
+      [
+        "Mert Günok",
+        "Fenerbahçe",
+        "Türkiye",
+        77
+      ],
+      [
+        "Filip Jørgensen",
+        "Strasbourg",
+        "Danimarka",
+        77
+      ],
+      [
+        "Dean Henderson",
+        "Crystal Palace",
+        "İngiltere",
+        77
+      ],
+      [
+        "Lucas Chevalier",
+        "PSG",
+        "Fransa",
+        76
+      ],
+      [
+        "Bernd Leno",
+        "Fulham",
+        "Almanya",
+        76
+      ],
+      [
+        "Nick Pope",
+        "Newcastle",
+        "İngiltere",
+        76
+      ],
+      [
+        "Robert Sánchez",
+        "Como",
+        "İspanya",
+        76
+      ],
+      [
+        "Altay Bayındır",
+        "Celta Vigo",
+        "Türkiye",
+        74
+      ],
+      [
+        "Gregor Kobel",
+        "Borussia Dortmund",
+        "İsviçre",
+        74
+      ],
+      [
+        "Giorgi Mamardashvili",
+        "Liverpool",
+        "Gürcistan",
+        74
+      ],
+      [
+        "Brice Samba",
+        "Rennes",
+        "Fransa",
+        74
+      ],
+      [
+        "Ersin Destanoğlu",
+        "Al Jazira",
+        "Türkiye",
+        73
+      ],
+      [
+        "Bart Verbruggen",
+        "Brighton",
+        "Hollanda",
+        72
+      ],
+      [
+        "Mile Svilar",
+        "Roma",
+        "Sırbistan",
+        71
+      ],
+      [
+        "Muhammed Şengezer",
+        "Başakşehir",
+        "Türkiye",
+        70
+      ],
+      [
+        "Iker Casillas",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Gianluigi Buffon",
+        "Efsane",
+        "İtalya",
+        85
+      ],
+      [
+        "Petr Čech",
+        "Efsane",
+        "Çekya",
+        85
+      ],
+      [
+        "Manuel Neuer",
+        "Efsane",
+        "Almanya",
+        85
+      ],
+      [
+        "Volkan Demirel",
+        "Efsane",
+        "Türkiye",
+        85
+      ]
     ],
     "CB": [
-      ["Marquinhos", "PSG", "Brezilya", 92],
-      ["Virgil van Dijk", "Liverpool", "Hollanda", 87],
-      ["Rúben Dias", "Manchester City", "Portekiz", 87],
-      ["Antonio Rüdiger", "Real Madrid", "Almanya", 87],
-      ["Willian Pacho", "PSG", "Ekvador", 86],
-      ["Cristian Romero", "Atlético Madrid", "Arjantin", 86],
-      ["John Stones", "Inter", "İngiltere", 85],
-      ["Pau Cubarsí", "Barcelona", "İspanya", 85],
-      ["Éder Militão", "Real Madrid", "Brezilya", 84],
-      ["Alessandro Bastoni", "Inter", "İtalya", 84],
-      ["Stefan Savić", "Trabzonspor", "Karadağ", 84],
-      ["Dayot Upamecano", "Bayern Münih", "Fransa", 84],
-      ["Kim Min-jae", "Bayern Münih", "Güney Kore", 84],
-      ["Milan Škriniar", "Fenerbahçe", "Slovakya", 83],
-      ["Matthijs de Ligt", "Manchester United", "Hollanda", 83],
-      ["Joško Gvardiol", "Manchester City", "Hırvatistan", 82],
-      ["Jonathan Tah", "Bayern Münih", "Almanya", 82],
-      ["Davinson Sánchez", "Galatasaray", "Kolombiya", 81],
-      ["Abdülkerim Bardakcı", "Galatasaray", "Türkiye", 81],
-      ["Kaan Ayhan", "Galatasaray", "Türkiye", 81],
-      ["Ronald Araújo", "Liverpool", "Uruguay", 80],
-      ["Robin Le Normand", "Atlético Madrid", "İspanya", 80],
-      ["Harry Maguire", "Manchester United", "İngiltere", 80],
-      ["Merih Demiral", "Al-Ahli", "Türkiye", 79],
-      ["Gabriel Magalhães", "Arsenal", "Brezilya", 79],
-      ["Ibrahima Konaté", "Real Madrid", "Fransa", 78],
-      ["Wilfried Singo", "Galatasaray", "Fildişi Sahili", 78],
-      ["Micky van de Ven", "Tottenham", "Hollanda", 78],
-      ["Fikayo Tomori", "Milan", "İngiltere", 78],
-      ["William Saliba", "Arsenal", "Fransa", 77],
-      ["Clément Lenglet", "Benfica", "Fransa", 77],
-      ["Marc Guéhi", "Manchester City", "İngiltere", 77],
-      ["Sven Botman", "Newcastle", "Hollanda", 77],
-      ["Riccardo Calafiori", "Arsenal", "İtalya", 76],
-      ["Alessandro Buongiorno", "Napoli", "İtalya", 76],
-      ["Çağlar Söyüncü", "Çorum", "Türkiye", 76],
-      ["Ozan Kabak", "Hoffenheim", "Türkiye", 74],
-      ["Gleison Bremer", "Juventus", "Brezilya", 74],
-      ["Nico Schlotterbeck", "Borussia Dortmund", "Almanya", 74],
-      ["Waldemar Anton", "Borussia Dortmund", "Almanya", 74],
-      ["Levi Colwill", "Chelsea", "İngiltere", 73],
-      ["Felix Uduokhai", "Union Berlin", "Almanya", 71],
-      ["Dean Huijsen", "Real Madrid", "İspanya", 70],
-      ["Emirhan Topçu", "Beşiktaş", "Türkiye", 70],
-      ["Leny Yoro", "Manchester United", "Fransa", 69]
+      [
+        "Marquinhos",
+        "PSG",
+        "Brezilya",
+        92
+      ],
+      [
+        "Virgil van Dijk",
+        "Liverpool",
+        "Hollanda",
+        87
+      ],
+      [
+        "Rúben Dias",
+        "Manchester City",
+        "Portekiz",
+        87
+      ],
+      [
+        "Antonio Rüdiger",
+        "Real Madrid",
+        "Almanya",
+        87
+      ],
+      [
+        "Willian Pacho",
+        "PSG",
+        "Ekvador",
+        86
+      ],
+      [
+        "Cristian Romero",
+        "Atlético Madrid",
+        "Arjantin",
+        86
+      ],
+      [
+        "John Stones",
+        "Inter",
+        "İngiltere",
+        85
+      ],
+      [
+        "Pau Cubarsí",
+        "Barcelona",
+        "İspanya",
+        85
+      ],
+      [
+        "Éder Militão",
+        "Real Madrid",
+        "Brezilya",
+        84
+      ],
+      [
+        "Alessandro Bastoni",
+        "Inter",
+        "İtalya",
+        84
+      ],
+      [
+        "Stefan Savić",
+        "Trabzonspor",
+        "Karadağ",
+        84
+      ],
+      [
+        "Dayot Upamecano",
+        "Bayern Münih",
+        "Fransa",
+        84
+      ],
+      [
+        "Kim Min-jae",
+        "Bayern Münih",
+        "Güney Kore",
+        84
+      ],
+      [
+        "Milan Škriniar",
+        "Fenerbahçe",
+        "Slovakya",
+        83
+      ],
+      [
+        "Matthijs de Ligt",
+        "Manchester United",
+        "Hollanda",
+        83
+      ],
+      [
+        "Joško Gvardiol",
+        "Manchester City",
+        "Hırvatistan",
+        82
+      ],
+      [
+        "Jonathan Tah",
+        "Bayern Münih",
+        "Almanya",
+        82
+      ],
+      [
+        "Davinson Sánchez",
+        "Galatasaray",
+        "Kolombiya",
+        81
+      ],
+      [
+        "Abdülkerim Bardakcı",
+        "Galatasaray",
+        "Türkiye",
+        81
+      ],
+      [
+        "Kaan Ayhan",
+        "Galatasaray",
+        "Türkiye",
+        81
+      ],
+      [
+        "Ronald Araújo",
+        "Liverpool",
+        "Uruguay",
+        80
+      ],
+      [
+        "Robin Le Normand",
+        "Atlético Madrid",
+        "İspanya",
+        80
+      ],
+      [
+        "Harry Maguire",
+        "Manchester United",
+        "İngiltere",
+        80
+      ],
+      [
+        "Merih Demiral",
+        "Al-Ahli",
+        "Türkiye",
+        79
+      ],
+      [
+        "Gabriel Magalhães",
+        "Arsenal",
+        "Brezilya",
+        79
+      ],
+      [
+        "Ibrahima Konaté",
+        "Real Madrid",
+        "Fransa",
+        78
+      ],
+      [
+        "Wilfried Singo",
+        "Galatasaray",
+        "Fildişi Sahili",
+        78
+      ],
+      [
+        "Micky van de Ven",
+        "Tottenham",
+        "Hollanda",
+        78
+      ],
+      [
+        "Fikayo Tomori",
+        "Milan",
+        "İngiltere",
+        78
+      ],
+      [
+        "William Saliba",
+        "Arsenal",
+        "Fransa",
+        77
+      ],
+      [
+        "Clément Lenglet",
+        "Benfica",
+        "Fransa",
+        77
+      ],
+      [
+        "Marc Guéhi",
+        "Manchester City",
+        "İngiltere",
+        77
+      ],
+      [
+        "Sven Botman",
+        "Newcastle",
+        "Hollanda",
+        77
+      ],
+      [
+        "Riccardo Calafiori",
+        "Arsenal",
+        "İtalya",
+        76
+      ],
+      [
+        "Alessandro Buongiorno",
+        "Napoli",
+        "İtalya",
+        76
+      ],
+      [
+        "Çağlar Söyüncü",
+        "Çorum",
+        "Türkiye",
+        76
+      ],
+      [
+        "Ozan Kabak",
+        "Hoffenheim",
+        "Türkiye",
+        74
+      ],
+      [
+        "Gleison Bremer",
+        "Juventus",
+        "Brezilya",
+        74
+      ],
+      [
+        "Nico Schlotterbeck",
+        "Borussia Dortmund",
+        "Almanya",
+        74
+      ],
+      [
+        "Waldemar Anton",
+        "Borussia Dortmund",
+        "Almanya",
+        74
+      ],
+      [
+        "Levi Colwill",
+        "Chelsea",
+        "İngiltere",
+        73
+      ],
+      [
+        "Felix Uduokhai",
+        "Union Berlin",
+        "Almanya",
+        71
+      ],
+      [
+        "Dean Huijsen",
+        "Real Madrid",
+        "İspanya",
+        70
+      ],
+      [
+        "Emirhan Topçu",
+        "Beşiktaş",
+        "Türkiye",
+        70
+      ],
+      [
+        "Leny Yoro",
+        "Manchester United",
+        "Fransa",
+        69
+      ],
+      [
+        "Sergio Ramos",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Gerard Piqué",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Giorgio Chiellini",
+        "Efsane",
+        "İtalya",
+        85
+      ],
+      [
+        "Raphaël Varane",
+        "Efsane",
+        "Fransa",
+        85
+      ],
+      [
+        "Mats Hummels",
+        "Efsane",
+        "Almanya",
+        85
+      ],
+      [
+        "Pepe",
+        "Efsane",
+        "Portekiz",
+        85
+      ],
+      [
+        "Vincent Kompany",
+        "Efsane",
+        "Belçika",
+        85
+      ],
+      [
+        "John Terry",
+        "Efsane",
+        "İngiltere",
+        85
+      ],
+      [
+        "Thiago Silva",
+        "Efsane",
+        "Brezilya",
+        85
+      ],
+      [
+        "Nemanja Vidić",
+        "Efsane",
+        "Sırbistan",
+        85
+      ]
     ],
     "LB": [
-      ["Nuno Mendes", "PSG", "Portekiz", 88],
-      ["Alphonso Davies", "Bayern Münih", "Kanada", 88],
-      ["Nicolás Tagliafico", "Lyon", "Arjantin", 87],
-      ["Alejandro Grimaldo", "Atlético Madrid", "İspanya", 85],
-      ["Andrew Robertson", "Tottenham", "İskoçya", 85],
-      ["Nathan Aké", "Fenerbahçe", "Hollanda", 84],
-      ["Marc Cucurella", "Real Madrid", "İspanya", 84],
-      ["Raphaël Guerreiro", "Serbest", "Portekiz", 84],
-      ["Lucas Digne", "PSG", "Fransa", 83],
-      ["Ferland Mendy", "Real Madrid", "Fransa", 83],
-      ["Theo Hernández", "Al-Hilal", "Fransa", 81],
-      ["Leonardo Spinazzola", "Napoli", "İtalya", 81],
-      ["Federico Dimarco", "Inter", "İtalya", 80],
-      ["Alejandro Balde", "Barcelona", "İspanya", 80],
-      ["Piero Hincapié", "Arsenal", "Ekvador", 80],
-      ["Mathías Olivera", "Napoli", "Uruguay", 80],
-      ["Pervis Estupiñán", "Milan", "Ekvador", 79],
-      ["Ian Maatsen", "Aston Villa", "Hollanda", 78],
-      ["Eren Elmalı", "Galatasaray", "Türkiye", 78],
-      ["David Raum", "RB Leipzig", "Almanya", 76],
-      ["Destiny Udogie", "Tottenham", "İtalya", 75],
-      ["Myles Lewis-Skelly", "Arsenal", "İngiltere", 75],
-      ["Rıdvan Yılmaz", "Beşiktaş", "Türkiye", 75],
-      ["Ferdi Kadıoğlu", "Brighton", "Türkiye", 75],
-      ["Milos Kerkez", "Liverpool", "Macaristan", 73],
-      ["Nico O'Reilly", "Manchester City", "İngiltere", 72],
-      ["Álvaro Carreras", "Real Madrid", "İspanya", 72],
-      ["Lewis Hall", "Newcastle", "İngiltere", 71],
-      ["Archie Brown", "Fenerbahçe", "İngiltere", 71],
-      ["Luca Netz", "Nottingham Forest", "Almanya", 69]
+      [
+        "Nuno Mendes",
+        "PSG",
+        "Portekiz",
+        88
+      ],
+      [
+        "Alphonso Davies",
+        "Bayern Münih",
+        "Kanada",
+        88
+      ],
+      [
+        "Nicolás Tagliafico",
+        "Lyon",
+        "Arjantin",
+        87
+      ],
+      [
+        "Alejandro Grimaldo",
+        "Atlético Madrid",
+        "İspanya",
+        85
+      ],
+      [
+        "Andrew Robertson",
+        "Tottenham",
+        "İskoçya",
+        85
+      ],
+      [
+        "Nathan Aké",
+        "Fenerbahçe",
+        "Hollanda",
+        84
+      ],
+      [
+        "Marc Cucurella",
+        "Real Madrid",
+        "İspanya",
+        84
+      ],
+      [
+        "Raphaël Guerreiro",
+        "Serbest",
+        "Portekiz",
+        84
+      ],
+      [
+        "Lucas Digne",
+        "PSG",
+        "Fransa",
+        83
+      ],
+      [
+        "Ferland Mendy",
+        "Real Madrid",
+        "Fransa",
+        83
+      ],
+      [
+        "Theo Hernández",
+        "Al-Hilal",
+        "Fransa",
+        81
+      ],
+      [
+        "Leonardo Spinazzola",
+        "Napoli",
+        "İtalya",
+        81
+      ],
+      [
+        "Federico Dimarco",
+        "Inter",
+        "İtalya",
+        80
+      ],
+      [
+        "Alejandro Balde",
+        "Barcelona",
+        "İspanya",
+        80
+      ],
+      [
+        "Piero Hincapié",
+        "Arsenal",
+        "Ekvador",
+        80
+      ],
+      [
+        "Mathías Olivera",
+        "Napoli",
+        "Uruguay",
+        80
+      ],
+      [
+        "Pervis Estupiñán",
+        "Milan",
+        "Ekvador",
+        79
+      ],
+      [
+        "Ian Maatsen",
+        "Aston Villa",
+        "Hollanda",
+        78
+      ],
+      [
+        "Eren Elmalı",
+        "Galatasaray",
+        "Türkiye",
+        78
+      ],
+      [
+        "David Raum",
+        "RB Leipzig",
+        "Almanya",
+        76
+      ],
+      [
+        "Destiny Udogie",
+        "Tottenham",
+        "İtalya",
+        75
+      ],
+      [
+        "Myles Lewis-Skelly",
+        "Arsenal",
+        "İngiltere",
+        75
+      ],
+      [
+        "Rıdvan Yılmaz",
+        "Beşiktaş",
+        "Türkiye",
+        75
+      ],
+      [
+        "Ferdi Kadıoğlu",
+        "Brighton",
+        "Türkiye",
+        75
+      ],
+      [
+        "Milos Kerkez",
+        "Liverpool",
+        "Macaristan",
+        73
+      ],
+      [
+        "Nico O'Reilly",
+        "Manchester City",
+        "İngiltere",
+        72
+      ],
+      [
+        "Álvaro Carreras",
+        "Real Madrid",
+        "İspanya",
+        72
+      ],
+      [
+        "Lewis Hall",
+        "Newcastle",
+        "İngiltere",
+        71
+      ],
+      [
+        "Archie Brown",
+        "Fenerbahçe",
+        "İngiltere",
+        71
+      ],
+      [
+        "Luca Netz",
+        "Nottingham Forest",
+        "Almanya",
+        69
+      ],
+      [
+        "Marcelo",
+        "Efsane",
+        "Brezilya",
+        85
+      ],
+      [
+        "Jordi Alba",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Ashley Cole",
+        "Efsane",
+        "İngiltere",
+        85
+      ],
+      [
+        "Patrice Evra",
+        "Efsane",
+        "Fransa",
+        85
+      ]
     ],
     "RB": [
-      ["Dani Carvajal", "Getafe", "İspanya", 90],
-      ["Achraf Hakimi", "PSG", "Fas", 89],
-      ["Kyle Walker", "Burnley", "İngiltere", 88],
-      ["Nahuel Molina", "Roma", "Arjantin", 85],
-      ["Konrad Laimer", "Bayern Münih", "Avusturya", 84],
-      ["Trent Alexander-Arnold", "Real Madrid", "İngiltere", 84],
-      ["Jules Koundé", "Barcelona", "Fransa", 84],
-      ["Nelson Semedo", "Fenerbahçe", "Portekiz", 84],
-      ["Pedro Porro", "Tottenham", "İspanya", 83],
-      ["Denzel Dumfries", "Real Madrid", "Hollanda", 83],
-      ["Giovanni Di Lorenzo", "Napoli", "İtalya", 83],
-      ["Marcos Llorente", "Atlético Madrid", "İspanya", 82],
-      ["Josip Stanišić", "Bayern Münih", "Hırvatistan", 82],
-      ["Reece James", "Chelsea", "İngiltere", 80],
-      ["Jurriën Timber", "Arsenal", "Hollanda", 80],
-      ["Jeremie Frimpong", "Liverpool", "Hollanda", 80],
-      ["Roland Sallai", "Galatasaray", "Macaristan", 80],
-      ["Zeki Çelik", "Juventus", "Türkiye", 80],
-      ["Rico Lewis", "Manchester City", "İngiltere", 79],
-      ["Diogo Dalot", "Manchester United", "Portekiz", 78],
-      ["Ben White", "Arsenal", "İngiltere", 78],
-      ["Ola Aina", "Nottingham Forest", "Nijerya", 76],
-      ["Malo Gusto", "Chelsea", "Fransa", 76],
-      ["Julian Ryerson", "Borussia Dortmund", "Norveç", 75],
-      ["Pierre Kalulu", "Juventus", "Fransa", 74],
-      ["Vanderson", "Monaco", "Brezilya", 74],
-      ["Mert Müldür", "Fenerbahçe", "Türkiye", 74],
-      ["Tino Livramento", "Newcastle", "İngiltere", 71]
+      [
+        "Dani Carvajal",
+        "Getafe",
+        "İspanya",
+        90
+      ],
+      [
+        "Achraf Hakimi",
+        "PSG",
+        "Fas",
+        89
+      ],
+      [
+        "Kyle Walker",
+        "Burnley",
+        "İngiltere",
+        88
+      ],
+      [
+        "Nahuel Molina",
+        "Roma",
+        "Arjantin",
+        85
+      ],
+      [
+        "Konrad Laimer",
+        "Bayern Münih",
+        "Avusturya",
+        84
+      ],
+      [
+        "Trent Alexander-Arnold",
+        "Real Madrid",
+        "İngiltere",
+        84
+      ],
+      [
+        "Jules Koundé",
+        "Barcelona",
+        "Fransa",
+        84
+      ],
+      [
+        "Nelson Semedo",
+        "Fenerbahçe",
+        "Portekiz",
+        84
+      ],
+      [
+        "Pedro Porro",
+        "Tottenham",
+        "İspanya",
+        83
+      ],
+      [
+        "Denzel Dumfries",
+        "Real Madrid",
+        "Hollanda",
+        83
+      ],
+      [
+        "Giovanni Di Lorenzo",
+        "Napoli",
+        "İtalya",
+        83
+      ],
+      [
+        "Marcos Llorente",
+        "Atlético Madrid",
+        "İspanya",
+        82
+      ],
+      [
+        "Josip Stanišić",
+        "Bayern Münih",
+        "Hırvatistan",
+        82
+      ],
+      [
+        "Reece James",
+        "Chelsea",
+        "İngiltere",
+        80
+      ],
+      [
+        "Jurriën Timber",
+        "Arsenal",
+        "Hollanda",
+        80
+      ],
+      [
+        "Jeremie Frimpong",
+        "Liverpool",
+        "Hollanda",
+        80
+      ],
+      [
+        "Roland Sallai",
+        "Galatasaray",
+        "Macaristan",
+        80
+      ],
+      [
+        "Zeki Çelik",
+        "Juventus",
+        "Türkiye",
+        80
+      ],
+      [
+        "Rico Lewis",
+        "Manchester City",
+        "İngiltere",
+        79
+      ],
+      [
+        "Diogo Dalot",
+        "Manchester United",
+        "Portekiz",
+        78
+      ],
+      [
+        "Ben White",
+        "Arsenal",
+        "İngiltere",
+        78
+      ],
+      [
+        "Ola Aina",
+        "Nottingham Forest",
+        "Nijerya",
+        76
+      ],
+      [
+        "Malo Gusto",
+        "Chelsea",
+        "Fransa",
+        76
+      ],
+      [
+        "Julian Ryerson",
+        "Borussia Dortmund",
+        "Norveç",
+        75
+      ],
+      [
+        "Pierre Kalulu",
+        "Juventus",
+        "Fransa",
+        74
+      ],
+      [
+        "Vanderson",
+        "Monaco",
+        "Brezilya",
+        74
+      ],
+      [
+        "Mert Müldür",
+        "Fenerbahçe",
+        "Türkiye",
+        74
+      ],
+      [
+        "Tino Livramento",
+        "Newcastle",
+        "İngiltere",
+        71
+      ],
+      [
+        "Philipp Lahm",
+        "Efsane",
+        "Almanya",
+        85
+      ],
+      [
+        "Dani Alves",
+        "Efsane",
+        "Brezilya",
+        85
+      ],
+      [
+        "Jesús Navas",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Branislav Ivanović",
+        "Efsane",
+        "Sırbistan",
+        85
+      ]
     ],
     "CM": [
-      ["Casemiro", "Inter Miami", "Brezilya", 90],
-      ["Rodri", "Barcelona", "İspanya", 90],
-      ["Joshua Kimmich", "Bayern Münih", "Almanya", 90],
-      ["Kevin De Bruyne", "Napoli", "Belçika", 89],
-      ["Fabián Ruiz", "PSG", "İspanya", 89],
-      ["Vitinha", "PSG", "Portekiz", 88],
-      ["N'Golo Kanté", "Fenerbahçe", "Fransa", 88],
-      ["İlkay Gündoğan", "Galatasaray", "Almanya", 88],
-      ["Pedri", "Barcelona", "İspanya", 87],
-      ["Federico Valverde", "Real Madrid", "Uruguay", 87],
-      ["Jamal Musiala", "Bayern Münih", "Almanya", 87],
-      ["Dani Olmo", "Barcelona", "İspanya", 87],
-      ["João Neves", "PSG", "Portekiz", 86],
-      ["Alexis Mac Allister", "Liverpool", "Arjantin", 86],
-      ["Edson Álvarez", "West Ham", "Meksika", 86],
-      ["Mikel Merino", "Arsenal", "İspanya", 85],
-      ["Jude Bellingham", "Real Madrid", "İngiltere", 85],
-      ["Nicolò Barella", "Inter", "İtalya", 85],
-      ["Enzo Fernández", "Manchester City", "Arjantin", 85],
-      ["Eduardo Camavinga", "Real Madrid", "Fransa", 85],
-      ["Martín Zubimendi", "Arsenal", "İspanya", 84],
-      ["Frenkie de Jong", "Barcelona", "Hollanda", 84],
-      ["Hakan Çalhanoğlu", "Inter", "Türkiye", 84],
-      ["Aurélien Tchouaméni", "Real Madrid", "Fransa", 84],
-      ["Granit Xhaka", "Sunderland", "İsviçre", 84],
-      ["Dominik Szoboszlai", "Liverpool", "Macaristan", 83],
-      ["Bruno Fernandes", "Manchester United", "Portekiz", 83],
-      ["Declan Rice", "Arsenal", "İngiltere", 83],
-      ["Stanislav Lobotka", "Napoli", "Slovakya", 83],
-      ["Youri Tielemans", "Manchester United", "Belçika", 83],
-      ["Ryan Gravenberch", "Liverpool", "Hollanda", 82],
-      ["Fermín López", "Barcelona", "İspanya", 82],
-      ["Lucas Torreira", "Galatasaray", "Uruguay", 82],
-      ["Marcel Sabitzer", "Borussia Dortmund", "Avusturya", 82],
-      ["Arda Güler", "Real Madrid", "Türkiye", 82],
-      ["Fred", "Atlético Mineiro", "Brezilya", 81],
-      ["Martin Ødegaard", "Arsenal", "Norveç", 81],
-      ["Bruno Guimarães", "Arsenal", "Brezilya", 81],
-      ["Florian Wirtz", "Liverpool", "Almanya", 80],
-      ["Scott McTominay", "Napoli", "İskoçya", 80],
-      ["Sandro Tonali", "Tottenham", "İtalya", 80],
-      ["Sebastian Szymański", "Rennes", "Polonya", 80],
-      ["Cole Palmer", "Chelsea", "İngiltere", 79],
-      ["Moisés Caicedo", "Chelsea", "Ekvador", 79],
-      ["Teun Koopmeiners", "Juventus", "Hollanda", 79],
-      ["Aleksandar Pavlović", "Bayern Münih", "Almanya", 78],
-      ["Morgan Rogers", "Chelsea", "İngiltere", 78],
-      ["Orkun Kökçü", "Beşiktaş", "Türkiye", 78],
-      ["Gabriel Sara", "Galatasaray", "Brezilya", 78],
-      ["Wilfred Ndidi", "Beşiktaş", "Nijerya", 78],
-      ["Tijjani Reijnders", "Al-Qadsiah", "Hollanda", 76],
-      ["İsmail Yüksek", "Fenerbahçe", "Türkiye", 75],
-      ["Adam Wharton", "Crystal Palace", "İngiltere", 75],
-      ["Elliot Anderson", "Manchester City", "İngiltere", 75],
-      ["Salih Özcan", "Beşiktaş", "Türkiye", 75],
-      ["Kobbie Mainoo", "Manchester United", "İngiltere", 72],
-      ["Felix Nmecha", "Borussia Dortmund", "Almanya", 71],
-      ["Pablo Barrios", "Atlético Madrid", "İspanya", 70]
+      [
+        "Casemiro",
+        "Inter Miami",
+        "Brezilya",
+        90
+      ],
+      [
+        "Rodri",
+        "Barcelona",
+        "İspanya",
+        90
+      ],
+      [
+        "Joshua Kimmich",
+        "Bayern Münih",
+        "Almanya",
+        90
+      ],
+      [
+        "Kevin De Bruyne",
+        "Napoli",
+        "Belçika",
+        89
+      ],
+      [
+        "Fabián Ruiz",
+        "PSG",
+        "İspanya",
+        89
+      ],
+      [
+        "Vitinha",
+        "PSG",
+        "Portekiz",
+        88
+      ],
+      [
+        "N'Golo Kanté",
+        "Fenerbahçe",
+        "Fransa",
+        88
+      ],
+      [
+        "İlkay Gündoğan",
+        "Galatasaray",
+        "Almanya",
+        88
+      ],
+      [
+        "Pedri",
+        "Barcelona",
+        "İspanya",
+        87
+      ],
+      [
+        "Federico Valverde",
+        "Real Madrid",
+        "Uruguay",
+        87
+      ],
+      [
+        "Jamal Musiala",
+        "Bayern Münih",
+        "Almanya",
+        87
+      ],
+      [
+        "Dani Olmo",
+        "Barcelona",
+        "İspanya",
+        87
+      ],
+      [
+        "João Neves",
+        "PSG",
+        "Portekiz",
+        86
+      ],
+      [
+        "Alexis Mac Allister",
+        "Liverpool",
+        "Arjantin",
+        86
+      ],
+      [
+        "Edson Álvarez",
+        "West Ham",
+        "Meksika",
+        86
+      ],
+      [
+        "Mikel Merino",
+        "Arsenal",
+        "İspanya",
+        85
+      ],
+      [
+        "Jude Bellingham",
+        "Real Madrid",
+        "İngiltere",
+        85
+      ],
+      [
+        "Nicolò Barella",
+        "Inter",
+        "İtalya",
+        85
+      ],
+      [
+        "Enzo Fernández",
+        "Manchester City",
+        "Arjantin",
+        85
+      ],
+      [
+        "Eduardo Camavinga",
+        "Real Madrid",
+        "Fransa",
+        85
+      ],
+      [
+        "Martín Zubimendi",
+        "Arsenal",
+        "İspanya",
+        84
+      ],
+      [
+        "Frenkie de Jong",
+        "Barcelona",
+        "Hollanda",
+        84
+      ],
+      [
+        "Hakan Çalhanoğlu",
+        "Inter",
+        "Türkiye",
+        84
+      ],
+      [
+        "Aurélien Tchouaméni",
+        "Real Madrid",
+        "Fransa",
+        84
+      ],
+      [
+        "Granit Xhaka",
+        "Sunderland",
+        "İsviçre",
+        84
+      ],
+      [
+        "Dominik Szoboszlai",
+        "Liverpool",
+        "Macaristan",
+        83
+      ],
+      [
+        "Bruno Fernandes",
+        "Manchester United",
+        "Portekiz",
+        83
+      ],
+      [
+        "Declan Rice",
+        "Arsenal",
+        "İngiltere",
+        83
+      ],
+      [
+        "Stanislav Lobotka",
+        "Napoli",
+        "Slovakya",
+        83
+      ],
+      [
+        "Youri Tielemans",
+        "Manchester United",
+        "Belçika",
+        83
+      ],
+      [
+        "Ryan Gravenberch",
+        "Liverpool",
+        "Hollanda",
+        82
+      ],
+      [
+        "Fermín López",
+        "Barcelona",
+        "İspanya",
+        82
+      ],
+      [
+        "Lucas Torreira",
+        "Galatasaray",
+        "Uruguay",
+        82
+      ],
+      [
+        "Marcel Sabitzer",
+        "Borussia Dortmund",
+        "Avusturya",
+        82
+      ],
+      [
+        "Arda Güler",
+        "Real Madrid",
+        "Türkiye",
+        82
+      ],
+      [
+        "Fred",
+        "Atlético Mineiro",
+        "Brezilya",
+        81
+      ],
+      [
+        "Martin Ødegaard",
+        "Arsenal",
+        "Norveç",
+        81
+      ],
+      [
+        "Bruno Guimarães",
+        "Arsenal",
+        "Brezilya",
+        81
+      ],
+      [
+        "Florian Wirtz",
+        "Liverpool",
+        "Almanya",
+        80
+      ],
+      [
+        "Scott McTominay",
+        "Napoli",
+        "İskoçya",
+        80
+      ],
+      [
+        "Sandro Tonali",
+        "Tottenham",
+        "İtalya",
+        80
+      ],
+      [
+        "Sebastian Szymański",
+        "Rennes",
+        "Polonya",
+        80
+      ],
+      [
+        "Cole Palmer",
+        "Chelsea",
+        "İngiltere",
+        79
+      ],
+      [
+        "Moisés Caicedo",
+        "Chelsea",
+        "Ekvador",
+        79
+      ],
+      [
+        "Teun Koopmeiners",
+        "Juventus",
+        "Hollanda",
+        79
+      ],
+      [
+        "Aleksandar Pavlović",
+        "Bayern Münih",
+        "Almanya",
+        78
+      ],
+      [
+        "Morgan Rogers",
+        "Chelsea",
+        "İngiltere",
+        78
+      ],
+      [
+        "Orkun Kökçü",
+        "Beşiktaş",
+        "Türkiye",
+        78
+      ],
+      [
+        "Gabriel Sara",
+        "Galatasaray",
+        "Brezilya",
+        78
+      ],
+      [
+        "Wilfred Ndidi",
+        "Beşiktaş",
+        "Nijerya",
+        78
+      ],
+      [
+        "Tijjani Reijnders",
+        "Al-Qadsiah",
+        "Hollanda",
+        76
+      ],
+      [
+        "İsmail Yüksek",
+        "Fenerbahçe",
+        "Türkiye",
+        75
+      ],
+      [
+        "Adam Wharton",
+        "Crystal Palace",
+        "İngiltere",
+        75
+      ],
+      [
+        "Elliot Anderson",
+        "Manchester City",
+        "İngiltere",
+        75
+      ],
+      [
+        "Salih Özcan",
+        "Beşiktaş",
+        "Türkiye",
+        75
+      ],
+      [
+        "Kobbie Mainoo",
+        "Manchester United",
+        "İngiltere",
+        72
+      ],
+      [
+        "Felix Nmecha",
+        "Borussia Dortmund",
+        "Almanya",
+        71
+      ],
+      [
+        "Pablo Barrios",
+        "Atlético Madrid",
+        "İspanya",
+        70
+      ],
+      [
+        "Toni Kroos",
+        "Efsane",
+        "Almanya",
+        85
+      ],
+      [
+        "Luka Modrić",
+        "Efsane",
+        "Hırvatistan",
+        85
+      ],
+      [
+        "Andrés Iniesta",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Xavi",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Sergio Busquets",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Andrea Pirlo",
+        "Efsane",
+        "İtalya",
+        85
+      ],
+      [
+        "Bastian Schweinsteiger",
+        "Efsane",
+        "Almanya",
+        85
+      ],
+      [
+        "Frank Lampard",
+        "Efsane",
+        "İngiltere",
+        85
+      ],
+      [
+        "Steven Gerrard",
+        "Efsane",
+        "İngiltere",
+        85
+      ],
+      [
+        "Mesut Özil",
+        "Efsane",
+        "Almanya",
+        85
+      ],
+      [
+        "David Silva",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Yaya Touré",
+        "Efsane",
+        "Fildişi Sahili",
+        85
+      ],
+      [
+        "Kaká",
+        "Efsane",
+        "Brezilya",
+        85
+      ],
+      [
+        "Arda Turan",
+        "Efsane",
+        "Türkiye",
+        85
+      ],
+      [
+        "Emre Belözoğlu",
+        "Efsane",
+        "Türkiye",
+        85
+      ],
+      [
+        "Thomas Müller",
+        "Efsane",
+        "Almanya",
+        85
+      ]
     ],
     "LW": [
-      ["Kingsley Coman", "Al-Nassr", "Fransa", 88],
-      ["Vinícius Júnior", "Real Madrid", "Brezilya", 88],
-      ["Serge Gnabry", "Bayern Münih", "Almanya", 87],
-      ["Khvicha Kvaratskhelia", "PSG", "Gürcistan", 87],
-      ["Leroy Sané", "Galatasaray", "Almanya", 87],
-      ["Bradley Barcola", "Liverpool", "Fransa", 86],
-      ["Luis Díaz", "Bayern Münih", "Kolombiya", 85],
-      ["Désiré Doué", "PSG", "Fransa", 85],
-      ["Marcus Rashford", "Manchester United", "İngiltere", 84],
-      ["Raphinha", "Barcelona", "Brezilya", 83],
-      ["Nico Williams", "Athletic Bilbao", "İspanya", 83],
-      ["Son Heung-min", "LAFC", "Güney Kore", 83],
-      ["Jack Grealish", "Everton", "İngiltere", 82],
-      ["Rafa Silva", "Benfica", "Portekiz", 82],
-      ["Barış Alper Yılmaz", "Galatasaray", "Türkiye", 81],
-      ["Federico Chiesa", "Liverpool", "İtalya", 80],
-      ["Rafael Leão", "Galatasaray", "Portekiz", 80],
-      ["Cody Gakpo", "Liverpool", "Hollanda", 80],
-      ["Leandro Trossard", "Beşiktaş", "Belçika", 80],
-      ["Ademola Lookman", "Atlético Madrid", "Nijerya", 80],
-      ["Kerem Aktürkoğlu", "Fenerbahçe", "Türkiye", 80],
-      ["Gabriel Martinelli", "Al-Hilal", "Brezilya", 79],
-      ["Jérémy Doku", "Manchester City", "Belçika", 79],
-      ["Yunus Akgün", "Galatasaray", "Türkiye", 78],
-      ["Kaoru Mitoma", "Brighton", "Japonya", 77],
-      ["Kenan Yıldız", "Juventus", "Türkiye", 76],
-      ["Christian Pulisic", "Milan", "ABD", 76],
-      ["Anthony Gordon", "Barcelona", "İngiltere", 75],
-      ["Oğuz Aydın", "Fenerbahçe", "Türkiye", 73],
-      ["Jamie Gittens", "Chelsea", "İngiltere", 68]
+      [
+        "Kingsley Coman",
+        "Al-Nassr",
+        "Fransa",
+        88
+      ],
+      [
+        "Vinícius Júnior",
+        "Real Madrid",
+        "Brezilya",
+        88
+      ],
+      [
+        "Serge Gnabry",
+        "Bayern Münih",
+        "Almanya",
+        87
+      ],
+      [
+        "Khvicha Kvaratskhelia",
+        "PSG",
+        "Gürcistan",
+        87
+      ],
+      [
+        "Leroy Sané",
+        "Galatasaray",
+        "Almanya",
+        87
+      ],
+      [
+        "Bradley Barcola",
+        "Liverpool",
+        "Fransa",
+        86
+      ],
+      [
+        "Luis Díaz",
+        "Bayern Münih",
+        "Kolombiya",
+        85
+      ],
+      [
+        "Désiré Doué",
+        "PSG",
+        "Fransa",
+        85
+      ],
+      [
+        "Marcus Rashford",
+        "Manchester United",
+        "İngiltere",
+        84
+      ],
+      [
+        "Raphinha",
+        "Barcelona",
+        "Brezilya",
+        83
+      ],
+      [
+        "Nico Williams",
+        "Athletic Bilbao",
+        "İspanya",
+        83
+      ],
+      [
+        "Son Heung-min",
+        "LAFC",
+        "Güney Kore",
+        83
+      ],
+      [
+        "Jack Grealish",
+        "Everton",
+        "İngiltere",
+        82
+      ],
+      [
+        "Rafa Silva",
+        "Benfica",
+        "Portekiz",
+        82
+      ],
+      [
+        "Barış Alper Yılmaz",
+        "Galatasaray",
+        "Türkiye",
+        81
+      ],
+      [
+        "Federico Chiesa",
+        "Liverpool",
+        "İtalya",
+        80
+      ],
+      [
+        "Rafael Leão",
+        "Galatasaray",
+        "Portekiz",
+        80
+      ],
+      [
+        "Cody Gakpo",
+        "Liverpool",
+        "Hollanda",
+        80
+      ],
+      [
+        "Leandro Trossard",
+        "Beşiktaş",
+        "Belçika",
+        80
+      ],
+      [
+        "Ademola Lookman",
+        "Atlético Madrid",
+        "Nijerya",
+        80
+      ],
+      [
+        "Kerem Aktürkoğlu",
+        "Fenerbahçe",
+        "Türkiye",
+        80
+      ],
+      [
+        "Gabriel Martinelli",
+        "Al-Hilal",
+        "Brezilya",
+        79
+      ],
+      [
+        "Jérémy Doku",
+        "Manchester City",
+        "Belçika",
+        79
+      ],
+      [
+        "Yunus Akgün",
+        "Galatasaray",
+        "Türkiye",
+        78
+      ],
+      [
+        "Kaoru Mitoma",
+        "Brighton",
+        "Japonya",
+        77
+      ],
+      [
+        "Kenan Yıldız",
+        "Juventus",
+        "Türkiye",
+        76
+      ],
+      [
+        "Christian Pulisic",
+        "Milan",
+        "ABD",
+        76
+      ],
+      [
+        "Anthony Gordon",
+        "Barcelona",
+        "İngiltere",
+        75
+      ],
+      [
+        "Oğuz Aydın",
+        "Fenerbahçe",
+        "Türkiye",
+        73
+      ],
+      [
+        "Jamie Gittens",
+        "Chelsea",
+        "İngiltere",
+        68
+      ],
+      [
+        "Eden Hazard",
+        "Efsane",
+        "Belçika",
+        85
+      ],
+      [
+        "Franck Ribéry",
+        "Efsane",
+        "Fransa",
+        85
+      ],
+      [
+        "Ronaldinho",
+        "Efsane",
+        "Brezilya",
+        85
+      ],
+      [
+        "Neymar",
+        "Efsane",
+        "Brezilya",
+        85
+      ]
     ],
     "RW": [
-      ["Lionel Messi", "Inter Miami", "Arjantin", 98],
-      ["Ousmane Dembélé", "PSG", "Fransa", 91],
-      ["Bernardo Silva", "Real Madrid", "Portekiz", 89],
-      ["Marco Asensio", "Fenerbahçe", "İspanya", 88],
-      ["Phil Foden", "Manchester City", "İngiltere", 88],
-      ["Paulo Dybala", "Roma", "Arjantin", 87],
-      ["Lamine Yamal", "Barcelona", "İspanya", 87],
-      ["Mohamed Salah", "Trabzonspor", "Mısır", 87],
-      ["Ferran Torres", "PSG", "İspanya", 87],
-      ["Rodrygo", "Real Madrid", "Brezilya", 86],
-      ["Brahim Díaz", "Real Madrid", "Fas", 82],
-      ["Michael Olise", "Bayern Münih", "Fransa", 81],
-      ["Bukayo Saka", "Arsenal", "İngiltere", 80],
-      ["Dejan Kulusevski", "Tottenham", "İsveç", 79],
-      ["Noni Madueke", "Arsenal", "İngiltere", 79],
-      ["Mohammed Kudus", "Tottenham", "Gana", 79],
-      ["Jarrod Bowen", "West Ham", "İngiltere", 79],
-      ["Ernest Muçi", "Trabzonspor", "Arnavutluk", 79],
-      ["Takefusa Kubo", "Real Sociedad", "Japonya", 78],
-      ["Karim Adeyemi", "Barcelona", "Almanya", 78],
-      ["Pedro Neto", "Chelsea", "Portekiz", 78],
-      ["Savinho", "Tottenham", "Brezilya", 77],
-      ["Antoine Semenyo", "Manchester City", "Gana", 77],
-      ["Cengiz Ünder", "Çorum", "Türkiye", 75],
-      ["Bryan Mbeumo", "Manchester United", "Kamerun", 75],
-      ["Riccardo Orsolini", "Bologna", "İtalya", 75],
-      ["Amad Diallo", "Manchester United", "Fildişi Sahili", 74],
-      ["Estêvão", "Chelsea", "Brezilya", 74],
-      ["Anthony Elanga", "Newcastle", "İsveç", 73],
-      ["Mason Greenwood", "Fenerbahçe", "İngiltere", 73],
-      ["Franco Mastantuono", "Fiorentina", "Arjantin", 70],
-      ["Matías Soulé", "Roma", "Arjantin", 69]
+      [
+        "Lionel Messi",
+        "Inter Miami",
+        "Arjantin",
+        98
+      ],
+      [
+        "Ousmane Dembélé",
+        "PSG",
+        "Fransa",
+        91
+      ],
+      [
+        "Bernardo Silva",
+        "Real Madrid",
+        "Portekiz",
+        89
+      ],
+      [
+        "Marco Asensio",
+        "Fenerbahçe",
+        "İspanya",
+        88
+      ],
+      [
+        "Phil Foden",
+        "Manchester City",
+        "İngiltere",
+        88
+      ],
+      [
+        "Paulo Dybala",
+        "Roma",
+        "Arjantin",
+        87
+      ],
+      [
+        "Lamine Yamal",
+        "Barcelona",
+        "İspanya",
+        87
+      ],
+      [
+        "Mohamed Salah",
+        "Trabzonspor",
+        "Mısır",
+        87
+      ],
+      [
+        "Ferran Torres",
+        "PSG",
+        "İspanya",
+        87
+      ],
+      [
+        "Rodrygo",
+        "Real Madrid",
+        "Brezilya",
+        86
+      ],
+      [
+        "Brahim Díaz",
+        "Real Madrid",
+        "Fas",
+        82
+      ],
+      [
+        "Michael Olise",
+        "Bayern Münih",
+        "Fransa",
+        81
+      ],
+      [
+        "Bukayo Saka",
+        "Arsenal",
+        "İngiltere",
+        80
+      ],
+      [
+        "Dejan Kulusevski",
+        "Tottenham",
+        "İsveç",
+        79
+      ],
+      [
+        "Noni Madueke",
+        "Arsenal",
+        "İngiltere",
+        79
+      ],
+      [
+        "Mohammed Kudus",
+        "Tottenham",
+        "Gana",
+        79
+      ],
+      [
+        "Jarrod Bowen",
+        "West Ham",
+        "İngiltere",
+        79
+      ],
+      [
+        "Ernest Muçi",
+        "Trabzonspor",
+        "Arnavutluk",
+        79
+      ],
+      [
+        "Takefusa Kubo",
+        "Real Sociedad",
+        "Japonya",
+        78
+      ],
+      [
+        "Karim Adeyemi",
+        "Barcelona",
+        "Almanya",
+        78
+      ],
+      [
+        "Pedro Neto",
+        "Chelsea",
+        "Portekiz",
+        78
+      ],
+      [
+        "Savinho",
+        "Tottenham",
+        "Brezilya",
+        77
+      ],
+      [
+        "Antoine Semenyo",
+        "Manchester City",
+        "Gana",
+        77
+      ],
+      [
+        "Cengiz Ünder",
+        "Çorum",
+        "Türkiye",
+        75
+      ],
+      [
+        "Bryan Mbeumo",
+        "Manchester United",
+        "Kamerun",
+        75
+      ],
+      [
+        "Riccardo Orsolini",
+        "Bologna",
+        "İtalya",
+        75
+      ],
+      [
+        "Amad Diallo",
+        "Manchester United",
+        "Fildişi Sahili",
+        74
+      ],
+      [
+        "Estêvão",
+        "Chelsea",
+        "Brezilya",
+        74
+      ],
+      [
+        "Anthony Elanga",
+        "Newcastle",
+        "İsveç",
+        73
+      ],
+      [
+        "Mason Greenwood",
+        "Fenerbahçe",
+        "İngiltere",
+        73
+      ],
+      [
+        "Franco Mastantuono",
+        "Fiorentina",
+        "Arjantin",
+        70
+      ],
+      [
+        "Matías Soulé",
+        "Roma",
+        "Arjantin",
+        69
+      ],
+      [
+        "Arjen Robben",
+        "Efsane",
+        "Hollanda",
+        85
+      ],
+      [
+        "Gareth Bale",
+        "Efsane",
+        "Galler",
+        85
+      ],
+      [
+        "Ángel Di María",
+        "Efsane",
+        "Arjantin",
+        85
+      ]
     ],
     "ST": [
-      ["Cristiano Ronaldo", "Al-Nassr", "Portekiz", 96],
-      ["Karim Benzema", "Serbest", "Fransa", 93],
-      ["Robert Lewandowski", "Chicago Fire", "Polonya", 92],
-      ["Kylian Mbappé", "Real Madrid", "Fransa", 90],
-      ["Julián Álvarez", "Atlético Madrid", "Arjantin", 89],
-      ["Lautaro Martínez", "Inter", "Arjantin", 88],
-      ["Gonçalo Ramos", "Milan", "Portekiz", 86],
-      ["Erling Haaland", "Manchester City", "Norveç", 86],
-      ["Harry Kane", "Bayern Münih", "İngiltere", 86],
-      ["Romelu Lukaku", "Fenerbahçe", "Belçika", 84],
-      ["Santiago Giménez", "Porto", "Meksika", 84],
-      ["Patrik Schick", "Bayer Leverkusen", "Çekya", 84],
-      ["Mikel Oyarzabal", "Real Sociedad", "İspanya", 83],
-      ["Kai Havertz", "Arsenal", "Almanya", 83],
-      ["Mauro Icardi", "Serbest", "Arjantin", 82],
-      ["Viktor Gyökeres", "Arsenal", "İsveç", 82],
-      ["Marcus Thuram", "Inter", "Fransa", 82],
-      ["Youssef En-Nesyri", "Al-Ittihad", "Fas", 82],
-      ["Tammy Abraham", "Aston Villa", "İngiltere", 81],
-      ["Victor Osimhen", "Galatasaray", "Nijerya", 81],
-      ["Dominic Solanke", "Tottenham", "İngiltere", 80],
-      ["Ollie Watkins", "Al-Hilal", "İngiltere", 80],
-      ["Jonathan David", "Atlético Madrid", "Kanada", 80],
-      ["Darwin Núñez", "Al-Diriyah", "Uruguay", 79],
-      ["Paul Onuachu", "Trabzonspor", "Nijerya", 79],
-      ["Alexander Sørloth", "Atlético Madrid", "Norveç", 79],
-      ["Alexander Isak", "Liverpool", "İsveç", 78],
-      ["Benjamin Šeško", "Manchester United", "Slovenya", 77],
-      ["Dušan Vlahović", "Beşiktaş", "Sırbistan", 77],
-      ["Nick Woltemade", "Juventus", "Almanya", 77],
-      ["Deniz Undav", "Stuttgart", "Almanya", 77],
-      ["Rasmus Højlund", "Napoli", "Danimarka", 76],
-      ["Serhou Guirassy", "Borussia Dortmund", "Gine", 76],
-      ["Loïs Openda", "Lyon", "Belçika", 75],
-      ["João Pedro", "Chelsea", "Brezilya", 75],
-      ["Enes Ünal", "Getafe", "Türkiye", 75],
-      ["Mateo Retegui", "Al-Qadsiah", "İtalya", 74],
-      ["Liam Delap", "Nottingham Forest", "İngiltere", 74],
-      ["Hugo Ekitiké", "Liverpool", "Fransa", 73],
-      ["Jhon Durán", "Benfica", "Kolombiya", 73],
-      ["Semih Kılıçsoy", "Beşiktaş", "Türkiye", 71]
+      [
+        "Cristiano Ronaldo",
+        "Al-Nassr",
+        "Portekiz",
+        96
+      ],
+      [
+        "Karim Benzema",
+        "Serbest",
+        "Fransa",
+        93
+      ],
+      [
+        "Robert Lewandowski",
+        "Chicago Fire",
+        "Polonya",
+        92
+      ],
+      [
+        "Kylian Mbappé",
+        "Real Madrid",
+        "Fransa",
+        90
+      ],
+      [
+        "Julián Álvarez",
+        "Atlético Madrid",
+        "Arjantin",
+        89
+      ],
+      [
+        "Lautaro Martínez",
+        "Inter",
+        "Arjantin",
+        88
+      ],
+      [
+        "Gonçalo Ramos",
+        "Milan",
+        "Portekiz",
+        86
+      ],
+      [
+        "Erling Haaland",
+        "Manchester City",
+        "Norveç",
+        86
+      ],
+      [
+        "Harry Kane",
+        "Bayern Münih",
+        "İngiltere",
+        86
+      ],
+      [
+        "Romelu Lukaku",
+        "Fenerbahçe",
+        "Belçika",
+        84
+      ],
+      [
+        "Santiago Giménez",
+        "Porto",
+        "Meksika",
+        84
+      ],
+      [
+        "Patrik Schick",
+        "Bayer Leverkusen",
+        "Çekya",
+        84
+      ],
+      [
+        "Mikel Oyarzabal",
+        "Real Sociedad",
+        "İspanya",
+        83
+      ],
+      [
+        "Kai Havertz",
+        "Arsenal",
+        "Almanya",
+        83
+      ],
+      [
+        "Mauro Icardi",
+        "Serbest",
+        "Arjantin",
+        82
+      ],
+      [
+        "Viktor Gyökeres",
+        "Arsenal",
+        "İsveç",
+        82
+      ],
+      [
+        "Marcus Thuram",
+        "Inter",
+        "Fransa",
+        82
+      ],
+      [
+        "Youssef En-Nesyri",
+        "Al-Ittihad",
+        "Fas",
+        82
+      ],
+      [
+        "Tammy Abraham",
+        "Aston Villa",
+        "İngiltere",
+        81
+      ],
+      [
+        "Victor Osimhen",
+        "Galatasaray",
+        "Nijerya",
+        81
+      ],
+      [
+        "Dominic Solanke",
+        "Tottenham",
+        "İngiltere",
+        80
+      ],
+      [
+        "Ollie Watkins",
+        "Al-Hilal",
+        "İngiltere",
+        80
+      ],
+      [
+        "Jonathan David",
+        "Atlético Madrid",
+        "Kanada",
+        80
+      ],
+      [
+        "Darwin Núñez",
+        "Al-Diriyah",
+        "Uruguay",
+        79
+      ],
+      [
+        "Paul Onuachu",
+        "Trabzonspor",
+        "Nijerya",
+        79
+      ],
+      [
+        "Alexander Sørloth",
+        "Atlético Madrid",
+        "Norveç",
+        79
+      ],
+      [
+        "Alexander Isak",
+        "Liverpool",
+        "İsveç",
+        78
+      ],
+      [
+        "Benjamin Šeško",
+        "Manchester United",
+        "Slovenya",
+        77
+      ],
+      [
+        "Dušan Vlahović",
+        "Beşiktaş",
+        "Sırbistan",
+        77
+      ],
+      [
+        "Nick Woltemade",
+        "Juventus",
+        "Almanya",
+        77
+      ],
+      [
+        "Deniz Undav",
+        "Stuttgart",
+        "Almanya",
+        77
+      ],
+      [
+        "Rasmus Højlund",
+        "Napoli",
+        "Danimarka",
+        76
+      ],
+      [
+        "Serhou Guirassy",
+        "Borussia Dortmund",
+        "Gine",
+        76
+      ],
+      [
+        "Loïs Openda",
+        "Lyon",
+        "Belçika",
+        75
+      ],
+      [
+        "João Pedro",
+        "Chelsea",
+        "Brezilya",
+        75
+      ],
+      [
+        "Enes Ünal",
+        "Getafe",
+        "Türkiye",
+        75
+      ],
+      [
+        "Mateo Retegui",
+        "Al-Qadsiah",
+        "İtalya",
+        74
+      ],
+      [
+        "Liam Delap",
+        "Nottingham Forest",
+        "İngiltere",
+        74
+      ],
+      [
+        "Hugo Ekitiké",
+        "Liverpool",
+        "Fransa",
+        73
+      ],
+      [
+        "Jhon Durán",
+        "Benfica",
+        "Kolombiya",
+        73
+      ],
+      [
+        "Semih Kılıçsoy",
+        "Beşiktaş",
+        "Türkiye",
+        71
+      ],
+      [
+        "Zlatan Ibrahimović",
+        "Efsane",
+        "İsveç",
+        85
+      ],
+      [
+        "Wayne Rooney",
+        "Efsane",
+        "İngiltere",
+        85
+      ],
+      [
+        "Sergio Agüero",
+        "Efsane",
+        "Arjantin",
+        85
+      ],
+      [
+        "Luis Suárez",
+        "Efsane",
+        "Uruguay",
+        85
+      ],
+      [
+        "Fernando Torres",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "David Villa",
+        "Efsane",
+        "İspanya",
+        85
+      ],
+      [
+        "Samuel Eto'o",
+        "Efsane",
+        "Kamerun",
+        85
+      ],
+      [
+        "Didier Drogba",
+        "Efsane",
+        "Fildişi Sahili",
+        85
+      ],
+      [
+        "Robin van Persie",
+        "Efsane",
+        "Hollanda",
+        85
+      ],
+      [
+        "Burak Yılmaz",
+        "Efsane",
+        "Türkiye",
+        85
+      ],
+      [
+        "Antoine Griezmann",
+        "Efsane",
+        "Fransa",
+        85
+      ]
     ]
   },
   "wikiTitles": {
@@ -356,7 +2235,13 @@
     "Estêvão": "Estêvão (footballer, born 2007)",
     "João Pedro": "João Pedro (footballer, born 2001)",
     "Jamie Gittens": "Jamie Gittens",
-    "Lewis Hall": "Lewis Hall (footballer)"
+    "Lewis Hall": "Lewis Hall (footballer)",
+    "Pepe": "Pepe (footballer, born 1983)",
+    "Marcelo": "Marcelo (footballer, born 1988)",
+    "Xavi": "Xavi (footballer, born 1980)",
+    "Neymar": "Neymar",
+    "Luis Suárez": "Luis Suárez (footballer, born 1987)",
+    "David Silva": "David Silva"
   },
   "images": {
     "Abdülkerim Bardakcı": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/Abd%C3%BClkerim_Bardakc%C4%B1_Galatasaray_20261123_%285%29_%28cropped%29.JPG/330px-Abd%C3%BClkerim_Bardakc%C4%B1_Galatasaray_20261123_%285%29_%28cropped%29.JPG",

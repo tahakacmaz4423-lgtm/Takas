@@ -171,9 +171,9 @@ function honours(t,a){
     let body=l.replace(/^\*+\s*/,'');
     const k=body.indexOf(':');if(k<0)continue;
     let comp=body.slice(0,k);let yrs=body.slice(k+1);
-    if(/runner|third place|second place|finalist|silver|bronze|3rd|2nd|nomin|shortlist|candidate/i.test(comp))continue;
+    if(/runner|(?:second|third|fourth|fifth)[- ]place|finalist|silver|bronze|3rd|2nd|nomin|shortlist|candidate/i.test(comp))continue;
     if(/\b\d+(st|nd|rd|th)\b/.test(yrs))continue; // sıralama (ör. 26th), kazanılmış ödül değil
-    yrs=yrs.split(/[;(]?\s*(?:runner|third place|second place|finalist|silver|bronze)/i)[0];
+    yrs=yrs.split(/[;(]?\s*(?:runner|(?:second|third|fourth|fifth)[- ]place|finalist|silver|bronze)/i)[0];
     const n=(yrs.match(YEAR)||[]).length;if(!n)continue;
     const [name,pts]=classify(comp,individual);
     if(name==='bireysel'){indiv+=n*pts;continue;}
