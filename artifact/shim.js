@@ -363,8 +363,32 @@
       }
       G.act(room, p, 'trade', { list });
     } else if (ph === 'joker' && !room.jokers[p.id]) {
-      const sorted = p.roster.slice().sort((x, y) => rating(x.itemId) - rating(y.itemId));
-      G.act(room, p, 'joker', { reroll: sorted[0].itemId, boost: sorted.at(-1).itemId });
+      // Rastgele gelen jokerleri mantıklı kullan: +10 en iyiye, iade en kötüye, sabotaj rakibin en iyisine,
+      // hırsız en kârlı aynı mevki takasına, hat jokerleri her zaman.
+      const hand = room.jokerHands?.[p.id] || [];
+      const mine = p.roster.slice().sort((x, y) => rating(x.itemId) - rating(y.itemId));
+      const opps = room.players.filter((x) => x.id !== p.id && !x.left);
+      const used = new Set();
+      const picks = {};
+      for (const k of hand) {
+        if (k === 'boost' || k === 'reroll') {
+          const r = (k === 'boost' ? mine.slice().reverse() : mine).find((x) => !used.has(x.itemId));
+          if (r) { picks[k] = r.itemId; used.add(r.itemId); }
+        } else if (k === 'sabotage') {
+          const all = opps.flatMap((o) => o.roster.map((r) => ({ o, r }))).sort((x, y) => rating(y.r.itemId) - rating(x.r.itemId));
+          if (all[0]) picks.sabotage = { target: all[0].o.id, item: all[0].r.itemId };
+        } else if (k === 'steal') {
+          let best = null;
+          for (const o of opps) for (const t of o.roster) {
+            const g = mine.find((m) => m.slot === t.slot && !used.has(m.itemId));
+            if (!g) continue;
+            const gain = rating(t.itemId) - rating(g.itemId);
+            if (!best || gain > best.gain) best = { gain, target: o.id, take: t.itemId, give: g.itemId };
+          }
+          if (best && best.gain > 0) { picks.steal = { target: best.target, take: best.take, give: best.give }; used.add(best.give); }
+        } else picks[k] = true;
+      }
+      G.act(room, p, 'joker', { picks });
     }
   }
 

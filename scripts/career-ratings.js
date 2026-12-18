@@ -15,7 +15,12 @@
 // Oynayarak kazanma: her kupa, oyuncunun o takımda sezon başına oynadığı maçla çarpılır
 //   (kulüpte sezonda 26+ lig maçı, milli takımda yılda 7+ maç = tam puan; altı (oran)^1.5, en az %20).
 // Oynayarak geçen kariyer: her lig maçı 0.012, her A milli maç 0.05 puan.
-// Reyting = 68 + 5.96 × (ln(1 + puan) − 0.8), 66-99 arasına sınırlanır.
+// Kariyer reytingi = 68 + 5.96 × (ln(1 + puan) − 0.8), 66-99 arasına sınırlanır.
+// Denge: oynanan reyting, oyuncunun güncel seviyesiyle ("baseRatings") kariyerin karışımıdır:
+//   reyting = güncel × (1 − KARIYER_AGIRLIGI) + kariyer × KARIYER_AGIRLIGI
+// Güncel seviyesi olmayan efsaneler (emekliler) aktif yıldızların aralığına sıkıştırılır:
+//   reyting = 81 + (kariyer − 82) × 0.83, 78-92 arası.
+const KARIYER_AGIRLIGI = 0.4;
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -214,7 +219,11 @@ function summary(items, club, nat) {
       const a = apps(t);
       const h = honours(t, a);
       const total = h.score + a.club * 0.012 + a.nat * 0.05;
-      const r = rate(total);
+      const career = rate(total);
+      const base = raw.baseRatings?.[row[0]];
+      const r = base != null
+        ? Math.round(base * (1 - KARIYER_AGIRLIGI) + career * KARIYER_AGIRLIGI)
+        : Math.max(78, Math.min(92, Math.round(81 + (career - 82) * 0.83)));
       rows.push([row[0], row.at(-1), r, total, h.raw - h.score]);
       row[row.length - 1] = r;
       raw.careers[row[0]] = summary(h.items, a.club, a.nat);

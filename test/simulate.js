@@ -7,12 +7,15 @@ const { io } = require('socket.io-client');
 const PORT = 3999;
 const URL = `http://localhost:${PORT}`;
 const N = Number(process.env.BOTS) || 3;
+// LEAVE=1: son bot oyun ortasında (stoper turunda, mümkünse en yüksek teklifi vermişken) ayrılır.
+const LEAVE = !!process.env.LEAVE;
+const FINISHERS = LEAVE ? N - 1 : N;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
   env: { ...process.env, PORT, TAKAS_SPEED: '40', TAKAS_SAVE: require('os').tmpdir() + '/takas-test-rooms.json' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false };
+const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [] };
 const rnd = (n) => Math.floor(Math.random() * n);
 const fail = (m) => { console.error('HATA:', m); srv.kill(); process.exit(1); };
 setTimeout(() => fail('zaman aşımı'), 120000);
@@ -43,8 +46,13 @@ function once(b, key, fn) {
 }
 
 function play(b, st) {
+  if (b.gone) return;
   const me = st.players.find((p) => p.id === st.me);
   const a = st.auction;
+  if (LEAVE && b.i === N - 1 && st.phase === 'auction' && st.stageIndex === 1 && a && a.state === 'bidding' && (a.bidder === st.me || a.high > 0)) {
+    b.gone = true;
+    return act(b, 'leave');
+  }
   if (st.phase === 'auction' && a) {
     if (a.state !== 'bidding') {
       once(b, `res${a.n}`, () => { if (b.i === 0) stats[a.state === 'sold' ? 'sold' : a.state === 'discarded' ? 'discarded' : 'wheel']++; });
@@ -74,7 +82,26 @@ function play(b, st) {
       act(b, 'trade', { list });
     });
   } else if (st.phase === 'joker' && !st.myJoker) {
-    once(b, 'joker', () => act(b, 'joker', { boost: me.roster[0].id, reroll: me.roster[5].id }));
+    once(b, 'joker', () => {
+      // Herkese rastgele jokerler gelir; hepsini bir şekilde kullan.
+      const picks = {};
+      const used = new Set();
+      const free = () => me.roster.find((r) => !used.has(r.id));
+      const opp = st.players.find((x) => x.id !== st.me && !x.left);
+      for (const k of st.myJokerHand) {
+        const t = st.jokerInfo[k].target;
+        if (t === 'own') { const r = free(); used.add(r.id); picks[k] = r.id; }
+        else if (t === 'enemy') picks[k] = { target: opp.id, item: opp.roster[0].id };
+        else if (t === 'steal') {
+          const take = opp.roster[rnd(opp.roster.length)];
+          const give = me.roster.find((r) => r.slot === take.slot && !used.has(r.id));
+          if (give) { used.add(give.id); picks[k] = { target: opp.id, take: take.id, give: give.id }; }
+        } else picks[k] = true;
+      }
+      if (st.myJokerHand.length !== 2) fail('Joker sayısı 2 değil');
+      stats.hands.push(st.myJokerHand.join('+'));
+      act(b, 'joker', { picks });
+    });
   } else if (st.phase === 'final' && !b.done) {
     b.done = true;
     check(st);
@@ -83,10 +110,18 @@ function play(b, st) {
 
 let finished = 0;
 function check(st) {
-  if (++finished < N) return;
+  if (++finished < FINISHERS) return;
   const all = st.players.flatMap((p) => p.roster.map((r) => r.id));
   if (new Set(all).size !== all.length) fail('Aynı oyuncu iki kadroda');
-  for (const p of st.players) {
+  if (LEAVE && !st.players.some((p) => p.left)) fail('Ayrılan oyuncu işaretlenmedi');
+  if (st.scores.length !== FINISHERS) fail('Sıralamada ayrılan oyuncu var');
+  // Joker etkisi skora yansıdı mı: ortalama = (reyting + boost) ortalaması
+  for (const sc of st.scores) {
+    const p = st.players.find((x) => x.id === sc.pid);
+    const avg = Math.round((p.roster.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / 11) * 10) / 10;
+    if (avg !== sc.avg) fail(`${p.name} skoru tutmuyor ${avg} != ${sc.avg}`);
+  }
+  for (const p of st.players.filter((x) => !x.left)) {
     if (p.roster.length !== 11) fail(`${p.name} kadrosu ${p.roster.length}`);
     if (p.budget < 0) fail(`${p.name} bütçesi eksi`);
     for (const s of st.category.slots) {
@@ -99,7 +134,8 @@ function check(st) {
   if (!stats.resumed) fail('Yeniden bağlanma test edilmedi');
   console.log('Satış:', stats.sold, 'Çark:', stats.wheel, 'Boşa giden:', stats.discarded);
   console.log('Takaslar:', st.tradeResults.map((t) => t.result).join(', ') || '-');
-  console.log('Jokerler:', st.jokerResults.map((j) => j.type).join(', '));
+  console.log('Joker elleri:', stats.hands.join(' | '));
+  console.log('Jokerler:', st.jokerResults.map((j) => `${j.type}${j.ok ? '' : '(boşa)'}`).join(', '));
   for (const s of st.scores) console.log(`  ${st.players.find((p) => p.id === s.pid).name}: ort ${s.avg}, harcanan $${s.spent}`);
   console.log('TAMAM: oyun baştan sona sorunsuz oynandı.');
   srv.kill();
@@ -111,6 +147,7 @@ srv.stdout.once('data', async () => {
   const bots = [host];
   for (let i = 1; i < N; i++) bots.push(await bot(['Ali', 'Can', 'Ece'][i - 1], i, host.session.code));
   // Bir botun bağlantısını oyun ortasında koparıp geri bağla (mobil veri kopması).
-  setTimeout(() => { bots[2 % N].s.disconnect(); setTimeout(() => bots[2 % N].s.connect(), 300); }, 1500);
+  const dc = LEAVE ? 1 : 2 % N;
+  setTimeout(() => { bots[dc].s.disconnect(); setTimeout(() => bots[dc].s.connect(), 300); }, 1500);
   act(host, 'start');
 });

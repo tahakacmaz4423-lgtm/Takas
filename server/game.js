@@ -7,7 +7,18 @@ const { getCategory } = require('./db');
 const SAVE_FILE = process.env.TAKAS_SAVE || path.join(__dirname, '..', 'data', 'rooms.json');
 const COLORS = ['#ff5a36', '#2f80ff', '#ffc21a', '#b45cff'];
 const MAX_PLAYERS = 4;
-const JOKER_BOOST = 10;
+const JOKER_COUNT = 2; // her oyuncuya rastgele gelen joker sayısı
+// Joker türleri. target: own = kendi oyuncun, enemy = rakibin oyuncusu, steal = rakiple zorla takas,
+// line = bir hattın tamamı (kategori dizilişinden: 0 hücum, 1 orta saha, 2+ savunma).
+const JOKERS = {
+  boost: { name: '+10 reyting', desc: 'Seçtiğin oyuncunun reytingi 10 artar.', target: 'own', amount: 10 },
+  reroll: { name: 'Ücretsiz iade', desc: 'Seçtiğin oyuncu gider, yerine aynı mevkiden rastgele biri gelir. İyi de olabilir, kötü de.', target: 'own' },
+  sabotage: { name: 'Sabotaj', desc: 'Rakibinin seçtiğin oyuncusunun reytingi 8 düşer.', target: 'enemy', amount: -8 },
+  steal: { name: 'Hırsız', desc: 'Rakibin bir oyuncusunu, aynı mevkideki bir oyuncunla zorla takas edersin. Koruma işe yaramaz.', target: 'steal' },
+  attack: { name: 'Hücum hattı', desc: 'Hücumdaki bütün oyuncularına +3.', target: 'line', rows: [0], amount: 3 },
+  midfield: { name: 'Orta saha motoru', desc: 'Orta sahadaki bütün oyuncularına +3.', target: 'line', rows: [1], amount: 3 },
+  defense: { name: 'Savunma duvarı', desc: 'Kaleci ve defanstaki bütün oyuncularına +2.', target: 'line', rows: [2, 3, 4], amount: 2 },
+};
 // Testlerde beklemeleri kısaltmak için (TAKAS_SPEED=50 gibi).
 const SPEED = Math.max(1, Number(process.env.TAKAS_SPEED) || 1);
 
@@ -35,6 +46,7 @@ const fail = (msg) => {
 const cat = (room) => getCategory(room.categoryId);
 const curSlot = (room) => cat(room).slots[room.stageIndex];
 const player = (room, pid) => room.players.find((p) => p.id === pid);
+const active = (room) => room.players.filter((p) => !p.left);
 const need = (room, p, slot) => slot.count - p.roster.filter((r) => r.slot === slot.key).length;
 const owned = (room) => new Set(room.players.flatMap((p) => p.roster.map((r) => r.itemId)));
 
@@ -138,9 +150,12 @@ function resetGame(room) {
     trades: {},
     tradeResults: [],
     jokers: {},
+    jokerHands: {},
     jokerResults: [],
     history: [],
   });
+  room.players = room.players.filter((p) => !p.left); // oyun ortasında ayrılanlar yeni oyunda yok
+  if (!room.players.some((p) => p.id === room.hostId)) room.hostId = room.players[0]?.id || null;
   for (const p of room.players) {
     p.budget = room.settings.budget;
     p.roster = [];
@@ -157,7 +172,7 @@ function joinRoom(code, name, id) {
 
 function resume(code, token) {
   const room = rooms.get(String(code || '').toUpperCase());
-  const p = room && room.players.find((x) => x.token === token);
+  const p = room && room.players.find((x) => x.token === token && !x.left);
   return p ? { room, p } : null;
 }
 
@@ -173,10 +188,10 @@ const actions = {
   },
 
   leave(room, p) {
-    if (room.phase !== 'lobby') fail('Oyun sırasında ayrılamazsın.');
-    room.players = room.players.filter((x) => x.id !== p.id);
-    if (room.hostId === p.id) room.hostId = room.players[0]?.id || null;
-    if (!room.players.length) {
+    if (room.phase === 'lobby') room.players = room.players.filter((x) => x.id !== p.id);
+    else leaveMidGame(room, p);
+    if (room.hostId === p.id) room.hostId = active(room)[0]?.id || null;
+    if (!active(room).length) {
       rooms.delete(room.code);
       clearTimer(room);
     }
@@ -185,7 +200,7 @@ const actions = {
   start(room, p) {
     if (p.id !== room.hostId) fail('Oyunu oda sahibi başlatır.');
     if (room.phase !== 'lobby') fail('Oyun zaten başladı.');
-    if (room.players.length < 2) fail('En az 2 kişi gerekli.');
+    if (active(room).length < 2) fail('En az 2 kişi gerekli.');
     resetGame(room);
     startStage(room);
   },
@@ -232,7 +247,7 @@ const actions = {
     if (ids.length !== count) fail(`${count} oyuncu seçmelisin.`);
     if (!ids.every((id) => p.roster.some((r) => r.itemId === id))) fail('Kadronda olmayan oyuncu seçildi.');
     room.protect[p.id] = ids;
-    if (room.players.every((x) => room.protect[x.id])) startTrade(room);
+    if (active(room).every((x) => room.protect[x.id])) startTrade(room);
   },
 
   trade(room, p, { list }) {
@@ -243,7 +258,7 @@ const actions = {
     const clean = [];
     for (const t of list) {
       const target = player(room, t?.target);
-      if (!target || target.id === p.id) fail('Geçersiz takas.');
+      if (!target || target.id === p.id || target.left) fail('Geçersiz takas.');
       if (seen.has(target.id)) fail('Her rakipten en fazla bir oyuncu alabilirsin.');
       seen.add(target.id);
       const take = target.roster.find((r) => r.itemId === t.take);
@@ -256,18 +271,45 @@ const actions = {
       clean.push({ target: target.id, take: take.itemId, give: give.itemId });
     }
     room.trades[p.id] = clean;
-    if (room.players.every((x) => room.trades[x.id])) resolveTrades(room);
+    if (active(room).every((x) => room.trades[x.id])) resolveTrades(room);
   },
 
-  joker(room, p, { boost, reroll }) {
+  joker(room, p, { picks }) {
     if (room.phase !== 'joker') fail('Joker aşamasında değiliz.');
-    const has = (id) => p.roster.some((r) => r.itemId === id);
-    boost = boost || null;
-    reroll = reroll || null;
-    if ((boost && !has(boost)) || (reroll && !has(reroll))) fail('Kadronda olmayan oyuncu seçildi.');
-    if (boost && boost === reroll) fail('İki jokeri aynı oyuncuya kullanamazsın.');
-    room.jokers[p.id] = { boost, reroll };
-    if (room.players.every((x) => room.jokers[x.id])) resolveJokers(room);
+    const hand = room.jokerHands?.[p.id] || [];
+    const own = (id) => p.roster.some((r) => r.itemId === id);
+    const clean = {};
+    const usedOwn = new Set();
+    const useOwn = (id) => {
+      if (!own(id)) fail('Kadronda olmayan oyuncu seçildi.');
+      if (usedOwn.has(id)) fail('Bir oyuncuya tek joker kullanabilirsin.');
+      usedOwn.add(id);
+    };
+    for (const [key, v] of Object.entries(picks && typeof picks === 'object' ? picks : {})) {
+      if (!v) continue;
+      if (!hand.includes(key)) fail('Bu joker sende yok.');
+      const J = JOKERS[key];
+      if (J.target === 'own') {
+        useOwn(v);
+        clean[key] = v;
+      } else if (J.target === 'enemy') {
+        const t = player(room, v.target);
+        if (!t || t.left || t.id === p.id || !t.roster.some((r) => r.itemId === v.item)) fail('Geçersiz rakip oyuncusu.');
+        clean[key] = { target: t.id, item: v.item };
+      } else if (J.target === 'steal') {
+        const t = player(room, v.target);
+        const take = t && !t.left && t.id !== p.id && t.roster.find((r) => r.itemId === v.take);
+        const give = p.roster.find((r) => r.itemId === v.give);
+        if (!take || !give) fail('Hırsız jokeri için iki oyuncu seç.');
+        if (take.slot !== give.slot) fail('Hırsız jokeri sadece aynı mevkide olur.');
+        useOwn(give.itemId);
+        clean[key] = { target: t.id, take: take.itemId, give: give.itemId };
+      } else if (J.target === 'line') {
+        clean[key] = true;
+      }
+    }
+    room.jokers[p.id] = clean;
+    if (active(room).every((x) => room.jokers[x.id])) resolveJokers(room);
   },
 
   restart(room, p) {
@@ -286,6 +328,7 @@ function clampInt(v, min, max) {
 function act(room, p, type, payload = {}) {
   const fn = actions[type];
   if (!fn) fail('Bilinmeyen işlem.');
+  if (p.left) fail('Oyundan ayrıldın.');
   fn(room, p, payload || {});
   if (rooms.has(room.code)) changed(room);
 }
@@ -304,7 +347,7 @@ function startStage(room) {
 
 function nextAuction(room) {
   const slot = curSlot(room);
-  const eligible = room.players.filter((p) => need(room, p, slot) > 0);
+  const eligible = active(room).filter((p) => need(room, p, slot) > 0);
   if (!eligible.length) return endStage(room);
   const item = drawItem(room, slot.key);
   if (!item) {
@@ -382,7 +425,8 @@ function noBid(room) {
     room.stage.results.push({ item: a.item, ...a.result });
     const spin = refused.length > 1 ? 6500 : 3200;
     setTimer(room, spin, () => {
-      addToRoster(room, player(room, winner), a.item, 0, 'wheel');
+      const w = player(room, winner);
+      if (w && !w.left) addToRoster(room, w, a.item, 0, 'wheel');
       a.state = 'given';
       setTimer(room, 1800, () => nextAuction(room));
     });
@@ -418,13 +462,13 @@ function startTrade(room) {
 
 function resolveTrades(room) {
   const reqs = shuffle(
-    room.players.flatMap((p) => room.trades[p.id].map((t) => ({ from: p.id, ...t }))),
-  );
+    active(room).flatMap((p) => (room.trades[p.id] || []).map((t) => ({ from: p.id, ...t }))),
+  ).filter((t) => !player(room, t.target)?.left);
   const moved = new Set();
   room.tradeResults = reqs.map((t) => {
     const from = player(room, t.from);
     const target = player(room, t.target);
-    if (room.protect[t.target].includes(t.take)) return { ...t, result: 'burned' };
+    if ((room.protect[t.target] || []).includes(t.take)) return { ...t, result: 'burned' };
     const ti = target.roster.findIndex((r) => r.itemId === t.take);
     const fi = from.roster.findIndex((r) => r.itemId === t.give);
     if (moved.has(t.take) || moved.has(t.give) || ti < 0 || fi < 0) return { ...t, result: 'conflict' };
@@ -439,38 +483,107 @@ function resolveTrades(room) {
   room.phase = 'tradeResult';
 }
 
+function jokerTypes(room) {
+  const lay = cat(room).layout;
+  return Object.keys(JOKERS).filter((k) => JOKERS[k].target !== 'line' || (lay && JOKERS[k].rows.some((i) => lay[i])));
+}
+function lineSlots(room, key) {
+  const lay = cat(room).layout || [];
+  return new Set(JOKERS[key].rows.flatMap((i) => lay[i] || []));
+}
+
 function startJokers(room) {
   room.phase = 'joker';
   room.jokers = {};
+  room.jokerHands = {};
+  const types = jokerTypes(room);
+  for (const p of active(room)) room.jokerHands[p.id] = shuffle(types).slice(0, JOKER_COUNT);
 }
 
 function resolveJokers(room) {
-  room.jokerResults = [];
-  for (const p of shuffle(room.players)) {
-    const j = room.jokers[p.id];
-    if (j.reroll) {
-      const i = p.roster.findIndex((r) => r.itemId === j.reroll);
-      const old = p.roster[i];
-      const item = drawItem(room, old.slot);
-      if (item) {
-        p.roster[i] = { itemId: item.id, slot: item.slot, price: 0, boost: 0, via: 'joker' };
-        room.jokerResults.push({ pid: p.id, type: 'reroll', old: old.itemId, item: item.id });
-      } else {
-        room.jokerResults.push({ pid: p.id, type: 'reroll-failed', old: old.itemId });
-      }
+  const res = (room.jokerResults = []);
+  const order = shuffle(active(room));
+  const J = (p) => room.jokers[p.id] || {};
+  // 1) Hırsız: zorla takas (koruma işlemez)
+  for (const p of order) {
+    const s = J(p).steal;
+    if (!s) continue;
+    const t = player(room, s.target);
+    const ti = t ? t.roster.findIndex((r) => r.itemId === s.take) : -1;
+    const fi = p.roster.findIndex((r) => r.itemId === s.give);
+    if (ti < 0 || fi < 0) { res.push({ pid: p.id, type: 'steal', ok: false, target: s.target, item: s.take, old: s.give }); continue; }
+    const take = t.roster[ti];
+    t.roster[ti] = { ...p.roster[fi], via: 'joker' };
+    p.roster[fi] = { ...take, via: 'joker' };
+    res.push({ pid: p.id, type: 'steal', ok: true, target: t.id, item: s.take, old: s.give });
+  }
+  // 2) İade
+  for (const p of order) {
+    const id = J(p).reroll;
+    if (!id) continue;
+    const i = p.roster.findIndex((r) => r.itemId === id);
+    const item = i >= 0 && drawItem(room, p.roster[i].slot);
+    if (!item) { res.push({ pid: p.id, type: 'reroll', ok: false, old: id }); continue; }
+    p.roster[i] = { itemId: item.id, slot: item.slot, price: 0, boost: 0, via: 'joker' };
+    res.push({ pid: p.id, type: 'reroll', ok: true, old: id, item: item.id });
+  }
+  // 3) Hat jokerleri, +10, sabotaj
+  for (const p of order) {
+    const j = J(p);
+    for (const key of Object.keys(j)) {
+      if (JOKERS[key].target !== 'line') continue;
+      const slots = lineSlots(room, key);
+      const hit = p.roster.filter((r) => slots.has(r.slot));
+      for (const r of hit) r.boost = (r.boost || 0) + JOKERS[key].amount;
+      res.push({ pid: p.id, type: key, ok: hit.length > 0, amount: JOKERS[key].amount, count: hit.length });
     }
     if (j.boost) {
-      const e = p.roster.find((r) => r.itemId === j.boost);
-      e.boost = JOKER_BOOST;
-      room.jokerResults.push({ pid: p.id, type: 'boost', item: j.boost, amount: JOKER_BOOST });
+      const r = p.roster.find((x) => x.itemId === j.boost);
+      if (r) r.boost = (r.boost || 0) + JOKERS.boost.amount;
+      res.push({ pid: p.id, type: 'boost', ok: !!r, item: j.boost, amount: JOKERS.boost.amount });
+    }
+    if (j.sabotage) {
+      const t = player(room, j.sabotage.target);
+      const r = t && t.roster.find((x) => x.itemId === j.sabotage.item);
+      if (r) r.boost = (r.boost || 0) + JOKERS.sabotage.amount;
+      res.push({ pid: p.id, type: 'sabotage', ok: !!r, target: j.sabotage.target, item: j.sabotage.item, amount: JOKERS.sabotage.amount });
     }
   }
   room.phase = 'jokerResult';
 }
 
+// Oyun ortasında ayrılan oyuncu: kadrosu sonuçlarda görünür ama artık oynamaz.
+function leaveMidGame(room, p) {
+  p.left = true;
+  const rest = active(room);
+  if (rest.length < 2 && room.phase !== 'final') {
+    // Tek kişi kaldıysa oyun biter, odaya (lobiye) dönülür.
+    clearTimer(room);
+    resetGame(room);
+    return;
+  }
+  const a = room.auction;
+  if (room.phase === 'auction' && a) {
+    delete a.status[p.id];
+    if (a.state === 'bidding') {
+      if (a.bidder === p.id) {
+        a.bids = a.bids.filter((b) => b.pid !== p.id);
+        const last = a.bids.at(-1);
+        a.high = last ? last.amount : 0;
+        a.bidder = last ? last.pid : null;
+        if (a.bidder) a.status[a.bidder] = 'in';
+      }
+      if (!checkResolve(room) && !Object.keys(a.status).length) nextAuction(room);
+    }
+  }
+  if (room.phase === 'protect' && rest.every((x) => room.protect[x.id])) startTrade(room);
+  else if (room.phase === 'trade' && rest.every((x) => room.trades[x.id])) resolveTrades(room);
+  else if (room.phase === 'joker' && rest.every((x) => room.jokers[x.id])) resolveJokers(room);
+}
+
 function scores(room) {
   const c = cat(room);
-  return room.players
+  return active(room)
     .map((p) => {
       const total = p.roster.reduce((s, r) => s + c.byId[r.itemId].rating + (r.boost || 0), 0);
       const avg = p.roster.length ? total / p.roster.length : 0;
@@ -507,6 +620,7 @@ function view(room, pid, connected) {
       color: p.color,
       budget: p.budget,
       online: connected.has(p.id),
+      left: !!p.left,
       roster: p.roster.map((r) => ({ ...item(r.itemId), price: r.price, boost: r.boost, via: r.via })),
       protected: showProtect || p.id === pid ? room.protect[p.id] || null : null,
       ready:
@@ -532,6 +646,8 @@ function view(room, pid, connected) {
     protectCount: protectCount(room),
     myTrade: room.trades[pid] || null,
     myJoker: room.jokers[pid] || null,
+    myJokerHand: room.jokerHands?.[pid] || [],
+    jokerInfo: Object.fromEntries(Object.entries(JOKERS).map(([k, j]) => [k, { name: j.name, desc: j.desc, target: j.target }])),
     tradeResults: room.phase === 'trade' ? [] : room.tradeResults.map((t) => ({ ...t, take: item(t.take), give: item(t.give) })),
     jokerResults: room.jokerResults.map((j) => ({ ...j, item: j.item && item(j.item), old: j.old && item(j.old) })),
     scores: room.phase === 'final' ? scores(room) : null,
@@ -567,7 +683,8 @@ function loadSaved() {
           setTimer(room, a.deadline - Date.now(), () => timeout(room));
         } else if (a.state === 'wheel') {
           setTimer(room, 1000, () => {
-            addToRoster(room, player(room, a.result.pid), a.item, 0, 'wheel');
+            const w = player(room, a.result.pid);
+            if (w && !w.left) addToRoster(room, w, a.item, 0, 'wheel');
             a.state = 'given';
             nextAuction(room);
           });

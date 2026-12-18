@@ -15,8 +15,16 @@ Reytingler o mevkinin turu bitince açıklanır.
 2. **Koruma**: Herkes gizlice oyuncu sayısı kadar (en fazla 5) oyuncusunu korumaya alır.
 3. **Takas**: Her rakipten aynı mevkide bir oyuncu alıp karşılığında kendi oyuncunu verebilirsin.
    İstediğin oyuncu korumadaysa hakkın yanar. Aynı oyuncu iki takasta istenirse ilki geçerli olur.
-4. **Jokerler**: Bir oyuncuna +10 reyting, bir oyuncunu ücretsiz iade edip aynı mevkiden rastgele birini al.
-5. **Final**: 11 oyuncunun reyting ortalaması en yüksek olan kazanır. Eşitlikte kalan bütçe kazanır.
+4. **Jokerler**: Herkese aşağıdakilerden rastgele 2 farklı joker gelir, rakipler kimde ne olduğunu sonuca kadar görmez:
+   - **+10 reyting**: kendi oyuncuna +10.
+   - **Ücretsiz iade**: oyuncunu ver, aynı mevkiden rastgele biri gelsin.
+   - **Sabotaj**: rakibin bir oyuncusuna −8.
+   - **Hırsız**: rakipten bir oyuncuyu, aynı mevkideki oyuncunla zorla takas et (koruma işe yaramaz).
+   - **Hücum hattı / Orta saha motoru**: o hattaki bütün oyuncularına +3. **Savunma duvarı**: kaleci ve defansa +2.
+
+   Sıra: önce hırsızlar, sonra iadeler, en son reyting jokerleri. Oyuncu o ana kadar el değiştirdiyse joker boşa gider.
+5. **Oyundan çıkma**: Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin. Kadron sonuçlarda görünür ama sıralamaya girmez; açık artırmada teklifin varsa geri alınır. Tek kişi kalırsa oda lobiye döner.
+6. **Final**: 11 oyuncunun reyting ortalaması en yüksek olan kazanır. Eşitlikte kalan bütçe kazanır.
 
 ## İnternete kurma (mobil veriyle oynamak için)
 
@@ -50,12 +58,15 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4 da olur)
 
 ## Veritabanı ve yeni kategoriler
 
-`data/categories/futbol.json` içinde mevkilere göre 298 aktif futbolcu var: `[isim, kulüp, ülke, reyting]`.
+`data/categories/futbol.json` içinde mevkilere göre 298 aktif futbolcu ve 57 efsane (Xavi, Iniesta, Kroos, Hazard, Zlatan, Arda Turan…; kulüp alanı "Efsane") var: `[isim, kulüp, ülke, reyting]`.
 
 - **Sezon 2026-27**: Kulüpler Aralık 2026 itibarıyla Wikipedia'daki güncel kulüplere göre (yaz 2026 transferleri dahil,
   ör. Salah → Trabzonspor, Leão → Galatasaray, Lukaku → Fenerbahçe). Serbest oyuncular "Serbest" yazar.
 - **Reytingler kariyere göre**: EA FC kullanılmıyor. Her oyuncunun Wikipedia'daki başarılar listesinden kazandığı
   kupalar ve ödüller, ayrıca oynadığı lig ve A milli maçlar sayılıp bir kariyer puanı çıkarılır, puan 66-99 arası reytinge çevrilir.
+- **Denge**: Oyundaki reyting %60 oyuncunun güncel seviyesi (`baseRatings`) + %40 kariyer reytingidir; böylece genç yıldızlar
+  çok düşük, kupası bol yaşlılar çok yüksek çıkmaz. Efsanelerin güncel seviyesi olmadığından kariyerleri 78-92 arasına sıkıştırılır.
+  Ağırlık `scripts/career-ratings.js` içindeki `KARIYER_AGIRLIGI` ile değiştirilebilir.
   Örnekler: Messi 98, Ronaldo 96, Benzema 93, Carvajal ve Casemiro 91 (6 ve 5 Şampiyonlar Ligi), Yamal 87.
   Oyunda reyting açıklanınca oyuncunun kariyer özeti de görünür (ör. "1 Dünya Kupası · 8 Ballon d'Or · …").
 
