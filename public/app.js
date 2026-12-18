@@ -42,6 +42,7 @@
   socket.on('joined', (s) => { session = { code: s.code, token: s.token }; store.set('takas.session', session); });
   socket.on('left', () => { session = null; S = null; store.del('takas.session'); render(); });
   socket.on('toast', toast);
+  socket.on('livestat', (t) => { const el = $('#livestat'); if (el) el.textContent = t; });
   socket.on('state', (st) => {
     offset = st.now - Date.now();
     const prev = S;
@@ -67,7 +68,7 @@
     t.textContent = msg;
     t.hidden = false;
     clearTimeout(toastT);
-    toastT = setTimeout(() => (t.hidden = true), 2600);
+    toastT = setTimeout(() => (t.hidden = true), Math.max(2600, String(msg).length * 70));
   }
 
   // ---------- yardımcılar ----------
@@ -149,6 +150,7 @@
         <label for="code">Oda koduyla katıl</label>
         <div class="row"><input id="code" maxlength="4" value="${esc(hashCode)}" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.2em;font-weight:700"><button id="join" class="gold" style="flex:none">Katıl</button></div>
       </div>
+      ${F.liveText ? `<p id="livestat" class="muted" style="font-size:14px;font-weight:700">${esc(F.liveText())}</p>` : ''}
       ${F.note ? `<p class="muted" style="font-size:14px">${esc(F.note)}</p>` : ''}
       ${F.bots ? `<div class="panel">
         <h3>Tek başına dene</h3>
@@ -163,9 +165,20 @@
         <button id="create" class="primary wide bigbtn">Oda kur</button>
       </div>`;
     const getName = () => { const n = $('#name').value.trim(); if (!n) { toast('Önce adını yaz.'); return null; } store.set('takas.name', n); return n; };
-    $('#create').onclick = () => { const n = getName(); if (n) socket.emit('create', { name: n, categoryId: $('#cat').value }, (r) => r.ok || toast(r.error)); };
+    // Bağlantı beklenirken düğme "bağlanıyor" der (Claude sayfasında canlı bağlantı birkaç saniye sürebilir).
+    const busy = (btn, fn) => () => {
+      const n = getName();
+      if (!n || btn.disabled) return;
+      const txt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Bağlanıyor…';
+      fn(n, (r) => { btn.disabled = false; btn.textContent = txt; if (!r.ok) toast(r.error); });
+    };
+    $('#create').onclick = busy($('#create'), (n, done) => socket.emit('create', { name: n, categoryId: $('#cat').value }, done));
     if ($('#bots')) $('#bots').onclick = () => { const n = getName(); if (n) socket.emit('bots', { name: n, count: Number($('#botn').value) }, (r) => r.ok || toast(r.error)); };
-    $('#join').onclick = () => { const n = getName(); const c = $('#code').value.trim(); if (!n) return; if (c.length !== 4) return toast('4 harfli oda kodunu yaz.'); socket.emit('join', { name: n, code: c }, (r) => r.ok || toast(r.error)); };
+    const joinBtn = $('#join');
+    const doJoin = busy(joinBtn, (n, done) => socket.emit('join', { name: n, code: $('#code').value.trim() }, done));
+    joinBtn.onclick = () => { if ($('#code').value.trim().length !== 4) return toast('4 harfli oda kodunu yaz.'); doJoin(); };
   }
 
   function renderLobby() {

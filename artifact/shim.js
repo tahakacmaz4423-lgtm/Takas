@@ -39,6 +39,7 @@
     features: {
       bots: true,
       noLink: true,
+      liveText: () => liveText,
       note: 'Arkadaşlarla canlı oynamak için bu sayfanın sizinle Contributor (katkıda bulunan) yetkisiyle paylaşılmış olması gerekir. Odayı kuran telefon oyunu yönetir: oyun bitene kadar ekranı açık kalsın.',
     },
     on(ev, fn) { (H[ev] = H[ev] || []).push(fn); },
@@ -47,13 +48,47 @@
   window.io = () => socket;
 
   // ---------- canlı bağlantı ----------
-  const liveReady = (async () => {
-    try {
-      const [room, db] = await Promise.all([window.claude?.use?.('room'), window.claude?.use?.('db')]);
-      if (room && db) live = { room, db };
-    } catch (e) { console.warn(e); }
-    return live;
-  })();
+  // Claude'un `room` ve `db` yetenekleri sayfa açıldıktan bir süre sonra hazır olur (bazen 1 dakika).
+  // Hazır olana kadar tekrar tekrar dener; durum ana ekranda gösterilir.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let liveText = 'Canlı bağlantı kuruluyor…';
+  let liveTry = null;
+  function setLive(t) { liveText = t; fire('livestat', t); }
+  function connectLive() {
+    if (live) return Promise.resolve(live);
+    if (liveTry) return liveTry;
+    liveTry = (async () => {
+      setLive('Canlı bağlantı kuruluyor…');
+      const t0 = Date.now();
+      while (!window.claude?.use && Date.now() - t0 < 20000) await sleep(200);
+      if (!window.claude?.use) {
+        setLive('Canlı oda bu görünümde yok (sayfayı claude.ai içinde, giriş yapmış olarak aç). Botlarla oynayabilirsin.');
+      } else {
+        try {
+          const [room, db] = await Promise.all([window.claude.use('room'), window.claude.use('db')]);
+          if (room && db) { live = { room, db }; setLive('Canlı bağlantı hazır ✓'); }
+          else setLive(`Canlı oda açılamadı (${!room ? 'oda kanalı' : 'veritabanı'} verilmedi). Giriş yapmış olduğundan emin ol, sayfayı yenile.`);
+        } catch (e) {
+          setLive('Canlı oda açılamadı: ' + (e?.code || e?.message || e));
+        }
+      }
+      const r = live;
+      liveTry = null; // başarısızsa sonraki denemede yeniden dene
+      return r;
+    })();
+    return liveTry;
+  }
+  connectLive();
+  async function needLive(ms) {
+    const r = await Promise.race([connectLive(), sleep(ms).then(() => null)]);
+    return r || live;
+  }
+  const roomErr = (e) => {
+    const c = String(e?.code || e?.message || e);
+    if (/not_permitted/.test(c)) return 'Canlı odaya izin yok: sayfa sahibi seni Contributor (katkıda bulunan) olarak eklemeli.';
+    if (/not_granted|revoked/.test(c)) return 'Bu görünümde canlı oda kullanılamıyor (giriş yapılmamış ya da paylaşım değişmiş).';
+    return 'Canlı odaya bağlanılamadı (' + c + '). Biraz sonra tekrar dene.';
+  };
 
   async function joinChannel(c) {
     leaveChannel();
@@ -211,13 +246,12 @@
       }
 
       if (ev === 'create') {
-        await Promise.race([liveReady, new Promise((r) => setTimeout(r, 4000))]);
-        if (!live) return ack(err('Canlı oda bu görünümde kullanılamıyor. Botlarla deneyebilirsin.'));
+        if (!(await needLive(30000))) return ack(err(liveText));
         reset();
         const { room } = G.createRoom(p.name, p.categoryId || 'futbol', myId);
         mode = 'host';
         code = room.code;
-        await joinChannel(code);
+        try { await joinChannel(code); } catch (e) { G.rooms.delete(room.code); reset(); return ack(err(roomErr(e))); }
         fire('joined', { code, token: 'host', pid: myId });
         push();
         writeDoc();
@@ -225,13 +259,12 @@
       }
 
       if (ev === 'join' || (ev === 'resume' && p.token === 'guest')) {
-        await Promise.race([liveReady, new Promise((r) => setTimeout(r, 4000))]);
-        if (!live) return ack(err('Canlı oda bu görünümde kullanılamıyor.'));
+        if (!(await needLive(30000))) return ack(err(liveText));
         reset();
         mode = 'guest';
         code = String(p.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
         if (code.length !== 4) { reset(); return ack(err('4 harfli oda kodunu yaz.')); }
-        try { await joinChannel(code); } catch { reset(); return ack(err('Odaya bağlanılamadı.')); }
+        try { await joinChannel(code); } catch (e) { reset(); return ack(err(roomErr(e))); }
         watchDoc();
         const r = await request('join', { name: ev === 'join' ? String(p.name || '').slice(0, 16) : '' });
         if (!r.ok) { reset(); return ack(r); }
@@ -246,9 +279,8 @@
         mode = p.token;
         code = room.code;
         if (mode === 'host') {
-          await Promise.race([liveReady, new Promise((r) => setTimeout(r, 6000))]);
-          if (!live) { reset(); return ack({ ok: false }); }
-          await joinChannel(code);
+          if (!(await needLive(30000))) { reset(); return ack({ ok: false }); }
+          try { await joinChannel(code); } catch { reset(); return ack({ ok: false }); }
           writeDoc();
         }
         fire('joined', { code, token: mode, pid: myId });
