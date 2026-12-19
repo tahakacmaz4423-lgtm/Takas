@@ -24,7 +24,15 @@ Reytingler o mevkinin turu bitince açıklanır.
 
    Sıra: önce hırsızlar, sonra iadeler, en son reyting jokerleri. Oyuncu o ana kadar el değiştirdiyse joker boşa gider.
 5. **Oyundan çıkma**: Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin. Kadron sonuçlarda görünür ama sıralamaya girmez; açık artırmada teklifin varsa geri alınır. Tek kişi kalırsa oda lobiye döner.
-6. **Final**: 11 oyuncunun reyting ortalaması en yüksek olan kazanır. Eşitlikte kalan bütçe kazanır.
+6. **Final**: 11 oyuncunun ortalaması (reyting + jokerler + takım uyumu) en yüksek olan kazanır. Eşitlikte kalan bütçe kazanır.
+
+**Ekstralar**
+- 📩 **Kapalı zarf**: Açık artırmaların ~%18'i gizli teklifle olur (ilk iki oyuncu hariç). Herkes bir kez yazar (0 = istemiyorum),
+  en yüksek teklif kazanır, eşitlikte kura. Kimse yazmazsa normal pas/çark kuralı.
+- 🧪 **Takım uyumu**: Aynı kulüpten 2 oyuncu +1, 3+ oyuncu +2; aynı ülkeden 3 oyuncu +1, 4+ oyuncu +2 (oyuncu başına en fazla +3;
+  "Efsane" ve "Serbest" kulüp sayılmaz). Açık artırmada "Kadronda 2 Türkiye oyuncusu var" gibi ipucu çıkar.
+- 🏆 **Sezon tablosu**: Aynı odada arka arkaya oynanan oyunlarda 1. olan 3, 2. olan 1 puan alır. Oda sahibi sıfırlayabilir.
+- 🔊 **Ses ve titreşim**: Teklif, geçilme, son 3 saniye, satış, çark ve galibiyet sesleri. Üstteki 🔊 ile kapatılır.
 
 ## İnternete kurma (mobil veriyle oynamak için)
 

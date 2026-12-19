@@ -39,6 +39,69 @@
   let lastLeader = null;
   let categories = [];
 
+  // ---------- ses ve titreşim ----------
+  // Sesler dosya değil, tarayıcıda üretilir (WebAudio). iPhone'da ses ilk dokunuştan sonra açılır.
+  const Sound = (() => {
+    let ctx = null;
+    let on = store.get('takas.sound') !== false;
+    const unlock = () => {
+      if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    };
+    document.addEventListener('pointerdown', unlock, { passive: true });
+    function tone(freq, dur = 0.12, type = 'sine', vol = 0.14, when = 0) {
+      if (!on || !ctx || ctx.state !== 'running') return;
+      const t = ctx.currentTime + when;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + dur + 0.03);
+    }
+    const buzz = (pat) => { if (on && navigator.vibrate) navigator.vibrate(pat); };
+    return {
+      get on() { return on; },
+      toggle() { on = !on; store.set('takas.sound', on); unlock(); if (on) tone(880, 0.1, 'triangle'); },
+      bid() { tone(760, 0.07, 'triangle'); },
+      myBid() { tone(980, 0.08, 'triangle'); },
+      outbid() { tone(440, 0.1, 'square', 0.07); tone(330, 0.16, 'square', 0.07, 0.1); buzz([80, 40, 80]); },
+      tick(last) { tone(last ? 1500 : 1200, 0.05, 'square', 0.06); if (last) buzz(40); },
+      sold(mine) { [523, 659, 784].forEach((f, i) => tone(f, 0.18, 'triangle', 0.14, i * 0.09)); if (mine) buzz([60, 40, 120]); },
+      nope() { tone(220, 0.22, 'sawtooth', 0.06); },
+      wheelTick() { tone(1700, 0.025, 'square', 0.04); },
+      wheelWin(mine) { tone(660, 0.12, 'triangle'); tone(990, 0.25, 'triangle', 0.14, 0.12); if (mine) buzz(200); },
+      sealed() { tone(600, 0.1, 'sine'); tone(900, 0.12, 'sine', 0.12, 0.1); },
+      reveal() { [392, 523, 659].forEach((f, i) => tone(f, 0.14, 'sine', 0.12, i * 0.07)); },
+      win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.16, 'triangle', 0.16, i * 0.14)); buzz([100, 60, 100, 60, 200]); },
+    };
+  })();
+
+  // Bir önceki duruma göre olay sesleri
+  function soundsFor(prev, st) {
+    const a = st.auction;
+    const pa = prev && prev.auction;
+    if (st.phase !== prev?.phase) {
+      if (st.phase === 'reveal') Sound.reveal();
+      if (st.phase === 'final' && st.scores?.[0]?.pid === st.me) Sound.win();
+      else if (st.phase === 'final') Sound.reveal();
+    }
+    if (!a || st.phase !== 'auction') return;
+    if (!pa || pa.n !== a.n) { if (a.mode === 'sealed') Sound.sealed(); return; }
+    if (a.bids.length && a.high > pa.high && a.state === 'bidding') {
+      if (a.bidder === st.me) Sound.myBid();
+      else if (pa.bidder === st.me) Sound.outbid();
+      else Sound.bid();
+    }
+    if (pa.state === 'bidding' && a.state !== 'bidding') {
+      if (a.state === 'sold') Sound.sold(a.result?.pid === st.me);
+      else if (a.state === 'discarded') Sound.nope();
+    }
+  }
+
   // ---------- bağlantı ----------
   socket.on('connect', () => {
     $('#net').hidden = true;
@@ -58,8 +121,7 @@
     offset = st.now - Date.now();
     const prev = S;
     S = st;
-    if (prev && prev.auction && st.auction && prev.auction.n === st.auction.n &&
-        prev.auction.bidder === S.me && st.auction.bidder !== S.me && navigator.vibrate) navigator.vibrate([80, 40, 80]);
+    try { soundsFor(prev, st); } catch {}
     if (S.phase !== lastPhase) { protectSel = new Set(); tradeSel = {}; jokerSel = {}; lastPhase = S.phase; window.scrollTo(0, 0); }
     render();
   });
@@ -115,7 +177,7 @@
       const r = p.roster.filter((x) => x.slot === key)[i];
       if (!r) return `<div class="pc empty"><b>${esc(slotOf(key)?.label || key)}</b>&nbsp;</div>`;
       return `<div class="pc ${prot.has(r.id) ? 'prot' : ''}">${face(r, 'face sm')}<b>${esc(short(r.name))}</b>
-        <div class="r">${rt(r, r.boost)}${r.boost > 0 ? '<span class="boost">↑</span>' : r.boost < 0 ? '<span class="boost neg">↓</span>' : ''}</div>$${r.price}${r.via === 'wheel' ? ' · çark' : r.via === 'trade' ? ' · takas' : r.via === 'joker' ? ' · joker' : ''}</div>`;
+        <div class="r">${rt(r, r.boost)}${r.boost > 0 ? '<span class="boost">↑</span>' : r.boost < 0 ? '<span class="boost neg">↓</span>' : ''}${r.chem ? `<span class="chem" title="takım uyumu">+${r.chem}</span>` : ''}</div>$${r.price}${r.via === 'wheel' ? ' · çark' : r.via === 'trade' ? ' · takas' : r.via === 'joker' ? ' · joker' : ''}</div>`;
     };
     if (!lay) return `<div class="list">${p.roster.map((r) => itemRow(r, { boost: r.boost })).join('')}</div>`;
     return `<div class="pitch">${lay.map((row) => `<div class="prow">${row.map(cell).join('')}</div>`).join('')}</div>`;
@@ -127,8 +189,21 @@
     const avgKnown = p.roster.filter((r) => r.rating != null);
     return `<div class="panel"><h3>Kadrolar</h3>
       <div class="tabs">${S.players.map((x) => `<button data-tab="${esc(x.id)}" class="${x.id === rosterTab ? 'on' : ''}">${dot(x)} ${esc(x.name)}${x.left ? ' (ayrıldı)' : ''}</button>`).join('')}</div>
-      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/11 oyuncu · kalan $${p.budget}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}</p>
+      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/11 oyuncu · kalan $${p.budget}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}${chemSum(p) ? ` · <span class="chemtxt">uyum +${chemSum(p)}</span>` : ''}</p>
       ${pitch(p)}</div>`;
+  }
+
+  const chemSum = (p) => p.roster.reduce((s, r) => s + (r.chem || 0), 0);
+  // Açık artırmadaki oyuncu kadrona ne kadar uyar: aynı kulüp/ülkeden kaç oyuncun var.
+  function chemHint(it) {
+    const m = me();
+    const [club, nat] = it.info || [];
+    const sameClub = club && !['Efsane', 'Serbest'].includes(club) ? m.roster.filter((r) => r.info?.[0] === club).length : 0;
+    const sameNat = nat ? m.roster.filter((r) => r.info?.[1] === nat).length : 0;
+    const parts = [];
+    if (sameClub) parts.push(`${sameClub} ${esc(club)}`);
+    if (sameNat >= 2) parts.push(`${sameNat} ${esc(nat)}`);
+    return parts.length ? `<div class="chemhint">🧪 Kadronda ${parts.join(', ')} oyuncusu var: uyum bonusu kazandırır</div>` : '';
   }
 
   function steps() {
@@ -212,22 +287,25 @@
           <div><label for="bidtime">Teklif süresi</label><select id="bidtime" ${isHost() ? '' : 'disabled'}>${[6, 8, 10, 15, 20].map((v) => `<option ${v === S.settings.bidTime ? 'selected' : ''} value="${v}">${v} sn</option>`).join('')}</select></div>
         </div>
       </div>
+      ${seasonTable()}
       <div class="panel"><h3>Kurallar</h3><ul class="rules">
         <li>Mevki mevki gidilir: ${S.category.slots.map((s) => `${esc(s.label)} ${s.count}`).join(', ')}.</li>
         <li>Rastgele bir oyuncu açık artırmaya çıkar. Reytingi o mevki bitince açıklanır.</li>
+        <li>📩 Ara sıra <b>kapalı zarf</b> turu gelir: herkes bir kez gizli teklif yazar, en yüksek teklif kazanır.</li>
         <li>Her mevkide, o mevkinin oyuncu sayısı kadar pas hakkın var (stoper için 2).</li>
         <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, oyuncu bedavaya ona gider.</li>
         <li>11'ler dolunca herkes ${Math.min(n, 5)} oyuncusunu gizlice korur, sonra her rakipten aynı mevkide bir oyuncu takas etmeye çalışır. Korunan oyuncuyu istersen hakkın yanar.</li>
         <li>En son jokerler: herkese rastgele 2 joker gelir (+10 reyting, ücretsiz iade, sabotaj −8, hırsız, hat güçlendirme).</li>
         <li>Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin; diğerleri sensiz devam eder.</li>
-        <li>En yüksek reyting ortalaması kazanır.</li></ul></div>
+        <li>🧪 <b>Takım uyumu</b>: aynı kulüpten 2 oyuncu +1, 3+ oyuncu +2; aynı ülkeden 3 oyuncu +1, 4+ oyuncu +2 (oyuncu başına en fazla +3).</li>
+        <li>En yüksek ortalama (reyting + uyum) kazanır. Aynı odada oynanan oyunlar 🏆 sezon tablosuna işlenir.</li></ul></div>
       ${isHost() ? `<button class="primary wide bigbtn" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'En az 2 kişi gerekli' : 'Oyunu başlat'}</button>` : '<p class="muted" style="text-align:center">Oda sahibinin başlatması bekleniyor…</p>'}`;
   }
 
   function header(extra = '') {
     const m = me();
     const passes = S.passes[S.me];
-    return `<div class="top"><div><div class="stagechip">${extra}</div><small class="muted">Oda ${esc(S.code)}</small> <button class="leavebtn" id="leavegame">Odadan çık</button></div>
+    return `<div class="top"><div><div class="stagechip">${extra}</div><small class="muted">Oda ${esc(S.code)}</small> <button class="leavebtn" id="leavegame">Odadan çık</button> <button class="leavebtn" id="sound" aria-label="Ses">${Sound.on ? '🔊' : '🔇'}</button></div>
       <div class="stats"><div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/11</b><small>kadro</small></div></div></div>${steps()}`;
   }
 
@@ -244,20 +322,35 @@
     const leader = a.bidder && pl(a.bidder);
     const passes = S.passes[S.me] || 0;
     const chipText = { in: '', passed: 'pas', withdrew: 'çekildi', refused: 'istemiyor' };
-    const chips = S.players.map((p) => {
+    const sealed = a.mode === 'sealed';
+    const chips = S.players.filter((p) => !p.left).map((p) => {
       const s = a.status[p.id];
       if (!s) return `<span class="chip out">${dot(p)}${esc(p.name)} · tamam</span>`;
+      if (sealed && a.state === 'bidding') return `<span class="chip ${a.sealedIn.includes(p.id) ? 'lead' : ''}">${dot(p)}${esc(p.name)} · ${a.sealedIn.includes(p.id) ? 'zarf ✓' : 'yazıyor…'}</span>`;
       if (a.bidder === p.id) return `<span class="chip lead">${dot(p)}${esc(p.name)} · $${a.high}</span>`;
       return `<span class="chip ${s === 'in' ? '' : 'out'}">${dot(p)}${esc(p.name)}${chipText[s] ? ' · ' + chipText[s] : ''}</span>`;
     }).join('');
 
     let banner = '';
-    if (a.state === 'sold') banner = `<div class="banner sold">SATILDI · ${esc(pl(a.result.pid).name)} · $${a.result.price}</div>`;
+    if (a.state === 'sold') banner = `<div class="banner sold">${sealed ? 'ZARF ' : ''}SATILDI · ${esc(pl(a.result.pid)?.name)} · $${a.result.price}${a.tie ? ' (eşitlik, kura)' : ''}</div>`;
     else if (a.state === 'discarded') banner = '<div class="banner gone">Kimse istemedi, oyuncu geri gitti</div>';
     else if (a.state === 'wheel' || a.state === 'given') banner = `<div class="banner gone">Çark: ${a.state === 'given' ? esc(pl(a.result.pid).name) + ' aldı (bedava)' : 'dönüyor…'}</div>`;
 
     let controls = '';
-    if (a.state === 'bidding') {
+    if (a.state === 'bidding' && sealed) {
+      if (!st) controls = `<p class="muted" style="text-align:center">Bu mevkiyi tamamladın, diğerlerini izliyorsun.</p>`;
+      else {
+        if (draft < 0) draft = 0;
+        const mine = a.mySealed;
+        controls = `<div class="controls">
+          <p class="muted" style="text-align:center;margin:0">Herkes bir kez gizli teklif yazar. En yüksek teklif kazanır, kimse kimsenin teklifini görmez. Süre bitene kadar değiştirebilirsin.</p>
+          ${mine != null ? `<div class="banner sold">Zarfın: ${mine ? '$' + mine : 'istemiyorum'}</div>` : ''}
+          <div class="stepper"><button class="ghost" data-draft="-1">−</button><div class="num">$${draft}</div><button class="ghost" data-draft="1">+</button></div>
+          <div class="grid4"><button class="ghost" data-draft="5">+5</button><button class="ghost" data-draft="10">+10</button><button class="ghost" data-draft="25">+25</button><button class="ghost" data-draft="max">Hepsi</button></div>
+          <button class="primary bigbtn" data-seal="${draft}" ${draft < 1 ? 'disabled' : ''}>Zarfa yaz: $${draft}</button>
+          <button class="ghost" data-seal="0">İstemiyorum${passes > 0 ? ` (pas, ${passes} hakkın var)` : ' (pas hakkın yok, çarka girersin)'}</button></div>`;
+      }
+    } else if (a.state === 'bidding') {
       if (!st) controls = `<p class="muted" style="text-align:center">Bu mevkiyi tamamladın, diğerlerini izliyorsun.</p>`;
       else if (st !== 'in') controls = `<p class="muted" style="text-align:center">Bu oyuncudan çekildin.</p>`;
       else if (a.bidder === S.me) controls = `<div class="banner sold">En yüksek teklif sende: $${a.high}</div>`;
@@ -272,17 +365,19 @@
           <button class="ghost" data-act="pass">${passLabel}</button></div>`;
       }
     }
-    const feed = a.bids.length ? `<div class="feed">${a.bids.slice().reverse().map((b) => `${esc(pl(b.pid)?.name)} $${b.amount}`).join(' · ')}</div>` : '';
+    const reveal = a.reveal ? `<div class="feed">📩 Zarflar: ${a.reveal.map((b) => `${esc(pl(b.pid)?.name)} ${b.amount ? '$' + b.amount : 'istemedi'}`).join(' · ')}</div>` : '';
+    const feed = reveal || (sealed) ? reveal : a.bids.length ? `<div class="feed">${a.bids.slice().reverse().map((b) => `${esc(pl(b.pid)?.name)} $${b.amount}`).join(' · ')}</div>` : '';
 
     return `${header(`${esc(slot.label)} <small class="muted">· ${myNeed > 0 ? `${myNeed} eksik` : 'tamam'}</small>`)}
       <div class="card">
         <div class="cardtop">
           ${face(a.item, 'photo')}
-          <div><span class="pos">${esc(slot.label)}</span>
+          <div><span class="pos">${esc(slot.label)}</span>${sealed ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}
           <div class="name">${esc(a.item.name)}</div>
           <div class="info">${infoLine(a.item)}</div></div>
         </div>
-        <div class="bidline"><div><small style="color:var(--muted)">${leader ? esc(leader.name) : 'Henüz teklif yok'}</small><div class="num">$${a.high}</div></div></div>
+        ${chemHint(a.item)}
+        <div class="bidline"><div><small style="color:var(--muted)">${sealed && a.state === 'bidding' ? 'Teklifler gizli' : leader ? esc(leader.name) : 'Henüz teklif yok'}</small><div class="num">${sealed && a.state === 'bidding' ? '📩' : '$' + a.high}</div></div></div>
         <div class="rating">${rt(a.item)}</div>
         ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : ''}
         ${banner}
@@ -440,12 +535,24 @@
       <button class="primary wide bigbtn" data-act="next">Sonuçları gör</button>${rosters()}`;
   }
 
+  // Oda içi sezon tablosu: arka arkaya oynanan oyunların puanları (1. = 3, 2. = 1 puan)
+  function seasonTable() {
+    const se = S.season;
+    if (!se || !se.games) return '';
+    return `<div class="panel"><h3>🏆 Sezon tablosu <small class="muted">· ${se.games} oyun</small></h3>
+      <table class="season"><tr><th></th><th>Oyuncu</th><th>O</th><th>1.</th><th>P</th></tr>
+      ${se.rows.map((r, i) => `<tr class="${i === 0 ? 'lead' : ''}"><td>${i + 1}</td><td><span class="dot" style="background:${esc(r.color)}"></span> ${esc(r.name)}</td><td>${r.played}</td><td>${r.wins}</td><td><b>${r.pts}</b></td></tr>`).join('')}</table>
+      <p class="muted" style="margin:8px 0 0;font-size:13px">Her oyunda 1. olan 3, 2. olan 1 puan alır.</p>
+      ${isHost() ? '<button class="ghost wide" data-act="resetSeason" style="margin-top:8px">Tabloyu sıfırla</button>' : ''}</div>`;
+  }
+
   function renderFinal() {
     const sc = S.scores;
     return `${header('Final')}
       <h2>${esc(pl(sc[0].pid).name)} kazandı</h2>
-      <p class="muted">Sıralama 11 oyuncunun reyting ortalamasına göre (jokerler dahil). Eşitlikte kalan bütçe kazanır.</p>
-      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>harcanan $${s.spent} · kalan $${s.budget}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
+      <p class="muted">Sıralama 11 oyuncunun ortalamasına göre: reyting (jokerler dahil) + takım uyumu. Eşitlikte kalan bütçe kazanır.</p>
+      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>reyting ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''} · harcanan $${s.spent} · kalan $${s.budget}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
+      ${seasonTable()}
       ${isHost() ? '<button class="primary wide bigbtn" data-act="restart">Yeni oyun (aynı oda)</button>' : '<p class="muted" style="text-align:center">Yeni oyunu oda sahibi başlatabilir.</p>'}
       <div class="sp"></div><button class="ghost wide" id="quit">Odadan çık</button>
       ${rosters()}`;
@@ -482,7 +589,10 @@
       <div class="wheelwrap"><div class="pointer"></div><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${labels}</div></div>
       <div class="winner" id="wwin"></div></div>`;
     requestAnimationFrame(() => requestAnimationFrame(() => { const w = $('#wheel'); if (w) w.style.transform = `rotate(${target}deg)`; }));
-    setTimeout(() => { const el = $('#wwin'); if (el && spunFor === a.n) el.textContent = `${winner.name} aldı!`; if (navigator.vibrate) navigator.vibrate(150); }, 5100);
+    // Çark sesi: başta hızlı, sona doğru yavaşlayan tıklar
+    let tAt = 0;
+    for (let i = 0; i < 34; i++) { tAt += 40 + i * i * 0.12; if (tAt > 4900) break; setTimeout(() => { if (spunFor === a.n) Sound.wheelTick(); }, tAt); }
+    setTimeout(() => { const el = $('#wwin'); if (el && spunFor === a.n) el.textContent = `${winner.name} aldı!`; Sound.wheelWin(winner.id === S.me); }, 5100);
     setTimeout(() => { if (spunFor === a.n) ov.hidden = true; }, 7600);
   }
 
@@ -492,6 +602,7 @@
   }, true);
 
   // ---------- zamanlayıcı ----------
+  let lastTick = '';
   function tick() {
     const bar = $('#tbar');
     if (bar && S && S.auction && S.auction.state === 'bidding') {
@@ -499,6 +610,10 @@
       const full = S.auction.bids.length ? S.settings.bidTime * 1000 : S.settings.bidTime * 1000 + 6000;
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / full))})`;
       bar.style.background = left < 3000 ? '#d9230f' : '';
+      // Son 3 saniye: her saniye "tık" (sadece hâlâ teklif verebilenlere)
+      const sec = Math.ceil(left / 1000);
+      const key = `${S.auction.n}-${S.auction.high}-${sec}`;
+      if (sec >= 1 && sec <= 3 && key !== lastTick && S.auction.status[S.me] === 'in') { lastTick = key; Sound.tick(sec === 1); }
     }
     requestAnimationFrame(tick);
   }
@@ -516,6 +631,7 @@
       else navigator.clipboard?.writeText(link).then(() => toast('Link kopyalandı'), () => toast(link));
       return;
     }
+    if (b.id === 'sound') { Sound.toggle(); render(); return; }
     if (b.id === 'leavegame') {
       if (confirm('Oyundan çıkmak istiyor musun? Bir daha bu oyuna dönemezsin; diğerleri sensiz devam eder.')) send('leave');
       return;
@@ -529,6 +645,7 @@
       return;
     }
     if (d.bid) { send('bid', { amount: Number(d.bid) }); return; }
+    if (d.seal != null) { send('seal', { amount: Number(d.seal) }); return; }
     if (d.prot) {
       if (protectSel.has(d.prot)) protectSel.delete(d.prot);
       else if (protectSel.size < S.protectCount) protectSel.add(d.prot);

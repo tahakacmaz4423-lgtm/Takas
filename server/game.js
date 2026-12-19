@@ -7,6 +7,14 @@ const { getCategory } = require('./db');
 const SAVE_FILE = process.env.TAKAS_SAVE || path.join(__dirname, '..', 'data', 'rooms.json');
 const COLORS = ['#ff5a36', '#2f80ff', '#ffc21a', '#b45cff'];
 const MAX_PLAYERS = 4;
+// Takım uyumu (kimya): aynı kulüpten 2 oyuncu +1, 3+ oyuncu +2; aynı ülkeden 3 oyuncu +1, 4+ oyuncu +2.
+// Oyuncu başına en fazla +3. Kulüp ve ülke, kategorinin ilk iki bilgi alanıdır. "Efsane"/"Serbest" kulüp sayılmaz.
+const CHEM_SKIP = new Set(['Efsane', 'Serbest']);
+const CHEM_MAX = 3;
+// Kapalı zarf: açık artırmaların yaklaşık bu yüzdesi gizli teklifle yapılır (oyunun ilk iki oyuncusu hariç).
+const SEALED_CHANCE = 18;
+// Sezon tablosu: oyun sonunda 1. olana 3 puan, 2. olana 1 puan.
+const SEASON_POINTS = [3, 1];
 const JOKER_COUNT = 2; // her oyuncuya rastgele gelen joker sayısı
 // Joker türleri. target: own = kendi oyuncun, enemy = rakibin oyuncusu, steal = rakiple zorla takas,
 // line = bir hattın tamamı (kategori dizilişinden: 0 hücum, 1 orta saha, 2+ savunma).
@@ -128,6 +136,7 @@ function createRoom(name, categoryId, id) {
     hostId: null,
     players: [],
     createdAt: Date.now(),
+    season: { games: 0, table: {} },
   };
   resetGame(room);
   const p = addPlayer(room, name, id);
@@ -160,6 +169,7 @@ function resetGame(room) {
     p.budget = room.settings.budget;
     p.roster = [];
   }
+  room.seasonRecorded = false;
 }
 
 function joinRoom(code, name, id) {
@@ -208,6 +218,7 @@ const actions = {
   bid(room, p, { amount }) {
     const a = room.auction;
     if (room.phase !== 'auction' || !a || a.state !== 'bidding') fail('Şu an teklif verilemez.');
+    if (a.mode === 'sealed') return actions.seal(room, p, { amount });
     if (a.status[p.id] !== 'in') fail('Bu oyuncu için artık teklif veremezsin.');
     amount = Math.floor(Number(amount));
     if (!Number.isFinite(amount) || amount < 1) fail('Geçersiz teklif.');
@@ -223,11 +234,30 @@ const actions = {
   pass(room, p) {
     const a = room.auction;
     if (room.phase !== 'auction' || !a || a.state !== 'bidding') fail('Şu an pas geçilemez.');
+    if (a.mode === 'sealed') return actions.seal(room, p, { amount: 0 });
     if (a.status[p.id] !== 'in') fail('Zaten çekildin.');
     if (a.bidder === p.id) fail('En yüksek teklif sende, çekilemezsin.');
     if (a.high > 0) a.status[p.id] = 'withdrew';
     else a.status[p.id] = room.stage.passes[p.id] > 0 ? 'passed' : 'refused';
     checkResolve(room);
+  },
+
+  // Kapalı zarf: herkes bir kez gizli teklif yazar (0 = istemiyorum). Süre bitene kadar değiştirilebilir.
+  seal(room, p, { amount }) {
+    const a = room.auction;
+    if (room.phase !== 'auction' || !a || a.state !== 'bidding' || a.mode !== 'sealed') fail('Şu an zarf verilemez.');
+    if (a.status[p.id] !== 'in') fail('Bu oyuncu için teklif veremezsin.');
+    amount = Math.floor(Number(amount));
+    if (!Number.isFinite(amount) || amount < 0) fail('Geçersiz teklif.');
+    if (amount > p.budget) fail('Bütçen yetmiyor.');
+    a.sealed[p.id] = amount;
+    if (Object.keys(a.status).every((id) => a.sealed[id] != null)) resolveSealed(room);
+  },
+
+  resetSeason(room, p) {
+    if (p.id !== room.hostId) fail('Tabloyu oda sahibi sıfırlar.');
+    if (!['lobby', 'final'].includes(room.phase)) fail('Tablo oyun arasında sıfırlanabilir.');
+    room.season = { games: 0, table: {} };
   },
 
   next(room) {
@@ -236,7 +266,7 @@ const actions = {
       if (room.stageIndex < cat(room).slots.length) startStage(room);
       else startProtect(room);
     } else if (room.phase === 'tradeResult') startJokers(room);
-    else if (room.phase === 'jokerResult') room.phase = 'final';
+    else if (room.phase === 'jokerResult') finish(room);
     else fail('Şu an devam edilemez.');
   },
 
@@ -358,16 +388,20 @@ function nextAuction(room) {
     return endStage(room);
   }
   const now = Date.now();
+  const n = ++room.seq;
+  const sealed = eligible.length >= 2 && n > 2 && rnd(100) < SEALED_CHANCE;
   room.auction = {
-    n: ++room.seq,
+    n,
     item: item.id,
     slot: slot.key,
+    mode: sealed ? 'sealed' : 'open',
+    sealed: {},
     high: 0,
     bidder: null,
     bids: [],
     status: Object.fromEntries(eligible.map((p) => [p.id, 'in'])),
     state: 'bidding',
-    deadline: now + room.settings.bidTime * 1000 + 6000,
+    deadline: now + room.settings.bidTime * 1000 + (sealed ? 10000 : 6000),
     result: null,
   };
   setTimer(room, room.auction.deadline - now, () => timeout(room));
@@ -390,10 +424,29 @@ function checkResolve(room) {
 function timeout(room) {
   const a = room.auction;
   if (!a || a.state !== 'bidding') return;
+  if (a.mode === 'sealed') return resolveSealed(room);
   if (a.high > 0) return sell(room);
   for (const id of Object.keys(a.status)) {
     if (a.status[id] === 'in') a.status[id] = room.stage.passes[id] > 0 ? 'passed' : 'refused';
   }
+  noBid(room);
+}
+
+// Zarflar açılır: en yüksek teklif kazanır (eşitlikte kura). Kimse yazmadıysa normal pas/çark kuralı.
+function resolveSealed(room) {
+  const a = room.auction;
+  const bids = Object.keys(a.status).map((pid) => ({ pid, amount: a.sealed[pid] || 0 }));
+  a.reveal = bids.slice().sort((x, y) => y.amount - x.amount);
+  const max = Math.max(0, ...bids.map((b) => b.amount));
+  if (max > 0) {
+    const top = bids.filter((b) => b.amount === max);
+    a.tie = top.length > 1;
+    a.high = max;
+    a.bidder = pick(top).pid;
+    a.bids = bids.filter((b) => b.amount > 0).sort((x, y) => x.amount - y.amount);
+    return sell(room);
+  }
+  for (const pid of Object.keys(a.status)) a.status[pid] = room.stage.passes[pid] > 0 ? 'passed' : 'refused';
   noBid(room);
 }
 
@@ -565,7 +618,14 @@ function leaveMidGame(room, p) {
     return;
   }
   const a = room.auction;
-  if (room.phase === 'auction' && a) {
+  if (room.phase === 'auction' && a && a.mode === 'sealed') {
+    delete a.status[p.id];
+    delete a.sealed[p.id];
+    if (a.state === 'bidding') {
+      if (!Object.keys(a.status).length) nextAuction(room);
+      else if (Object.keys(a.status).every((id) => a.sealed[id] != null)) resolveSealed(room);
+    }
+  } else if (room.phase === 'auction' && a) {
     delete a.status[p.id];
     if (a.state === 'bidding') {
       if (a.bidder === p.id) {
@@ -583,16 +643,66 @@ function leaveMidGame(room, p) {
   else if (room.phase === 'joker' && rest.every((x) => room.jokers[x.id])) resolveJokers(room);
 }
 
+// Takım uyumu: her kadro oyuncusu için kimya bonusu (itemId -> +0..+3).
+function chemistry(room, p) {
+  const c = cat(room);
+  const club = {};
+  const nat = {};
+  const info = (r) => c.byId[r.itemId].info || [];
+  for (const r of p.roster) {
+    const [cl, na] = info(r);
+    if (cl && !CHEM_SKIP.has(cl)) club[cl] = (club[cl] || 0) + 1;
+    if (na) nat[na] = (nat[na] || 0) + 1;
+  }
+  const out = {};
+  for (const r of p.roster) {
+    const [cl, na] = info(r);
+    const k = cl && !CHEM_SKIP.has(cl) ? club[cl] : 0;
+    const n = na ? nat[na] : 0;
+    out[r.itemId] = Math.min(CHEM_MAX, (k >= 3 ? 2 : k === 2 ? 1 : 0) + (n >= 4 ? 2 : n === 3 ? 1 : 0));
+  }
+  return out;
+}
+
 function scores(room) {
   const c = cat(room);
   return active(room)
     .map((p) => {
-      const total = p.roster.reduce((s, r) => s + c.byId[r.itemId].rating + (r.boost || 0), 0);
-      const avg = p.roster.length ? total / p.roster.length : 0;
+      const chem = chemistry(room, p);
+      const base = p.roster.reduce((s, r) => s + c.byId[r.itemId].rating + (r.boost || 0), 0);
+      const chemSum = p.roster.reduce((s, r) => s + (chem[r.itemId] || 0), 0);
+      const total = base + chemSum;
+      const n = p.roster.length || 1;
       const spent = p.roster.reduce((s, r) => s + r.price, 0);
-      return { pid: p.id, avg: Math.round(avg * 10) / 10, total, spent, budget: p.budget };
+      const r1 = (x) => Math.round(x * 10) / 10;
+      return { pid: p.id, avg: r1(total / n), base: r1(base / n), chem: r1(chemSum / n), total, spent, budget: p.budget };
     })
     .sort((a, b) => b.avg - a.avg || b.budget - a.budget);
+}
+
+// Oyun biter: sıralama sezon tablosuna işlenir (oyun başına bir kez).
+function finish(room) {
+  room.phase = 'final';
+  if (room.seasonRecorded) return;
+  room.seasonRecorded = true;
+  if (!room.season) room.season = { games: 0, table: {} };
+  room.season.games++;
+  const sc = scores(room);
+  sc.forEach((s, i) => {
+    const p = player(room, s.pid);
+    const row = (room.season.table[p.id] = room.season.table[p.id] || { name: p.name, color: p.color, pts: 0, wins: 0, played: 0 });
+    row.name = p.name;
+    row.color = p.color;
+    row.played++;
+    row.pts += SEASON_POINTS[i] || 0;
+    if (i === 0) row.wins++;
+  });
+}
+
+function seasonView(room) {
+  const t = room.season || { games: 0, table: {} };
+  const rows = Object.entries(t.table).map(([pid, r]) => ({ pid, ...r })).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
+  return { games: t.games, rows };
 }
 
 // ---------- oyuncuya gönderilen görünüm ----------
@@ -616,20 +726,20 @@ function view(room, pid, connected) {
     category: { id: c.id, name: c.name, fields: c.fields, ratingLabel: c.ratingLabel, slots: c.slots, layout: c.layout },
     stageIndex: room.stageIndex,
     passes: room.stage?.passes || {},
-    players: room.players.map((p) => ({
+    players: room.players.map((p) => { const chem = chemistry(room, p); return {
       id: p.id,
       name: p.name,
       color: p.color,
       budget: p.budget,
       online: connected.has(p.id),
       left: !!p.left,
-      roster: p.roster.map((r) => ({ ...item(r.itemId), price: r.price, boost: r.boost, via: r.via })),
+      roster: p.roster.map((r) => ({ ...item(r.itemId), price: r.price, boost: r.boost, via: r.via, chem: chem[r.itemId] || 0 })),
       protected: showProtect || p.id === pid ? room.protect[p.id] || null : null,
       ready:
         (room.phase === 'protect' && !!room.protect[p.id]) ||
         (room.phase === 'trade' && !!room.trades[p.id]) ||
         (room.phase === 'joker' && !!room.jokers[p.id]),
-    })),
+    }; }),
     auction: a && {
       n: a.n,
       item: item(a.item),
@@ -637,6 +747,11 @@ function view(room, pid, connected) {
       bidder: a.bidder,
       bids: a.bids.slice(-6),
       status: a.status,
+      mode: a.mode || 'open',
+      sealedIn: a.mode === 'sealed' ? Object.keys(a.sealed || {}) : [],
+      mySealed: a.mode === 'sealed' && a.sealed ? a.sealed[pid] ?? null : null,
+      reveal: a.state !== 'bidding' ? a.reveal || null : null,
+      tie: !!a.tie,
       state: a.state,
       deadline: a.deadline,
       result: a.result,
@@ -653,6 +768,7 @@ function view(room, pid, connected) {
     tradeResults: room.phase === 'trade' ? [] : room.tradeResults.map((t) => ({ ...t, take: item(t.take), give: item(t.give) })),
     jokerResults: room.jokerResults.map((j) => ({ ...j, item: j.item && item(j.item), old: j.old && item(j.old) })),
     scores: room.phase === 'final' ? scores(room) : null,
+    season: seasonView(room),
   };
 }
 

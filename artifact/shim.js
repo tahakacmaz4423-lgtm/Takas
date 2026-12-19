@@ -337,6 +337,14 @@
       const avg = p.budget / left;
       const want = avg * (0.3 + Math.max(0, (r - 72) / 18) ** 2 * 2.4) * noise(`${p.id}${a.n}`);
       const max = Math.min(p.budget, Math.round(want));
+      if (a.mode === 'sealed') {
+        // Kapalı zarf: değerinin %55-90'ı kadar yaz; zayıf oyuncuya pas hakkı varsa yazma.
+        if (a.sealed[p.id] != null) return;
+        const passes = room.stage.passes[p.id] || 0;
+        const amount = r < 74 && passes > 0 ? 0 : Math.max(r >= 74 ? 1 : 0, Math.min(p.budget, Math.round(max * (0.55 + Math.random() * 0.35))));
+        G.act(room, p, 'seal', { amount });
+        return;
+      }
       if (a.high < max) {
         // İnsan gibi: bazen +1, çoğu zaman fiyatın %10-25'i kadar artır.
         const step = Math.random() < 0.35 ? 1 : Math.max(1, Math.round(a.high * (0.1 + Math.random() * 0.15)) + Math.floor(Math.random() * 3));

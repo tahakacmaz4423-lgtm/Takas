@@ -15,7 +15,7 @@ const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [] };
+const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0 };
 const rnd = (n) => Math.floor(Math.random() * n);
 const fail = (m) => { console.error('HATA:', m); srv.kill(); process.exit(1); };
 setTimeout(() => fail('zaman aşımı'), 120000);
@@ -59,6 +59,14 @@ function play(b, st) {
       return;
     }
     if (a.status[st.me] !== 'in' || a.bidder === st.me) return;
+    if (a.mode === 'sealed') {
+      once(b, `seal${a.n}`, () => {
+        if (b.i === 0) stats.sealed++;
+        const amount = b.i === 1 || Math.random() < 0.3 ? 0 : Math.min(me.budget, 1 + rnd(12));
+        act(b, 'seal', { amount });
+      });
+      return;
+    }
     once(b, `a${a.n}-${a.high}`, () => {
       // Bot 1 hiç teklif vermez: pas hakları bitince çarka düşmesi test edilir.
       const wants = b.i !== 1 && Math.random() < 0.55 && me.budget > a.high;
@@ -118,7 +126,8 @@ function check(st) {
   // Joker etkisi skora yansıdı mı: ortalama = (reyting + boost) ortalaması
   for (const sc of st.scores) {
     const p = st.players.find((x) => x.id === sc.pid);
-    const avg = Math.round((p.roster.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / 11) * 10) / 10;
+    const avg = Math.round((p.roster.reduce((s, r) => s + r.rating + (r.boost || 0) + (r.chem || 0), 0) / 11) * 10) / 10;
+    if (p.roster.some((r) => r.chem < 0 || r.chem > 3)) fail('Uyum bonusu sınır dışı');
     if (avg !== sc.avg) fail(`${p.name} skoru tutmuyor ${avg} != ${sc.avg}`);
   }
   for (const p of st.players.filter((x) => !x.left)) {
@@ -131,8 +140,13 @@ function check(st) {
     if (p.roster.some((r) => r.rating == null)) fail('Finalde gizli reyting kaldı');
   }
   if (!stats.wheel) fail('Çark hiç çalışmadı');
+  if (!stats.sealed) fail('Kapalı zarf turu hiç gelmedi');
+  if (st.season.games !== 1) fail('Sezon tablosuna işlenmedi');
+  if (st.season.rows[0].pid !== st.scores[0].pid || st.season.rows[0].pts !== 3) fail('Sezon puanı yanlış');
   if (!stats.resumed) fail('Yeniden bağlanma test edilmedi');
-  console.log('Satış:', stats.sold, 'Çark:', stats.wheel, 'Boşa giden:', stats.discarded);
+  console.log('Satış:', stats.sold, 'Çark:', stats.wheel, 'Boşa giden:', stats.discarded, 'Kapalı zarf:', stats.sealed);
+  console.log('Uyum:', st.players.map((p) => `${p.name} +${p.roster.reduce((s, r) => s + r.chem, 0)}`).join(', '));
+  console.log('Sezon:', st.season.rows.map((r) => `${r.name} ${r.pts}`).join(', '));
   console.log('Takaslar:', st.tradeResults.map((t) => t.result).join(', ') || '-');
   console.log('Joker elleri:', stats.hands.join(' | '));
   console.log('Jokerler:', st.jokerResults.map((j) => `${j.type}${j.ok ? '' : '(boşa)'}`).join(', '));

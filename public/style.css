@@ -194,3 +194,14 @@ label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
 /* başlıktaki "Oyundan çık" */
 .linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .leavebtn { display: inline-block; margin-left: 6px; min-height: 0; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(0, 0, 0, .2); color: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+/* takım uyumu */
+.pc .chem { margin-left: 3px; font-size: 11px; font-weight: 800; color: #5fe0ff; }
+.chemtxt { color: #5fe0ff; font-weight: 700; }
+.chemhint { margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; background: rgba(95, 224, 255, .12); color: #bff3ff; font-size: 13px; font-weight: 600; }
+/* kapalı zarf */
+.pos.sealedtag { background: #7a3cff; color: #fff; }
+/* sezon tablosu */
+table.season { width: 100%; border-collapse: collapse; font-size: 15px; }
+table.season th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 6px; }
+table.season td { padding: 7px 6px; border-top: 1px solid rgba(255, 255, 255, .08); }
+table.season tr.lead td { color: var(--gold); }
