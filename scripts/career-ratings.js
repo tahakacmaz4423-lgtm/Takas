@@ -17,10 +17,13 @@
 // Oynayarak geçen kariyer: her lig maçı 0.012, her A milli maç 0.05 puan.
 // Kariyer reytingi = 68 + 5.96 × (ln(1 + puan) − 0.8), 66-99 arasına sınırlanır.
 // Denge: oynanan reyting, oyuncunun güncel seviyesiyle ("baseRatings") kariyerin karışımıdır:
-//   reyting = güncel × (1 − KARIYER_AGIRLIGI) + kariyer × KARIYER_AGIRLIGI
-// Güncel seviyesi olmayan efsaneler (emekliler) aktif yıldızların aralığına sıkıştırılır:
-//   reyting = 81 + (kariyer − 82) × 0.83, 78-92 arası.
-const KARIYER_AGIRLIGI = 0.4;
+//   karışım = güncel × (1 − KARIYER_AGIRLIGI) + kariyer × KARIYER_AGIRLIGI
+// Sonra aktif oyuncular AKTIF_ARALIK'a doğrusal olarak yayılır (%1'lik dilim → 72, %99'luk dilim → 94),
+// böylece iyi oyuncuyla sıradan oyuncu arasındaki fark hissedilir.
+// Güncel seviyesi olmayan efsaneler (emekliler) kariyer sırasına göre EFSANE_ARALIK'a eşit dağılır (hepsi 88+).
+const KARIYER_AGIRLIGI = 0.7;
+const AKTIF_ARALIK = [72, 94];
+const EFSANE_ARALIK = [88, 94];
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -221,22 +224,33 @@ function summary(items, club, nat) {
       const total = h.score + a.club * 0.012 + a.nat * 0.05;
       const career = rate(total);
       const base = raw.baseRatings?.[row[0]];
-      const r = base != null
-        ? Math.round(base * (1 - KARIYER_AGIRLIGI) + career * KARIYER_AGIRLIGI)
-        : Math.max(78, Math.min(92, Math.round(81 + (career - 82) * 0.83)));
-      rows.push([row[0], row.at(-1), r, total, h.raw - h.score]);
-      row[row.length - 1] = r;
+      // Önce ham değer; aralığa yayma bütün oyuncular hesaplandıktan sonra yapılır.
+      const mix = base != null ? base * (1 - KARIYER_AGIRLIGI) + career * KARIYER_AGIRLIGI : total;
+      rows.push({ row, name: row[0], old: row.at(-1), legend: base == null, mix, total, cut: h.raw - h.score });
       raw.careers[row[0]] = summary(h.items, a.club, a.nat);
     }
-    list.sort((x, y) => y.at(-1) - x.at(-1));
   }
-  rows.sort((a, b) => b[3] - a[3]);
-  for (const [n, old, r, t, cut] of rows) console.log(`${String(r).padStart(3)} (önce ${old})  ${t.toFixed(1).padStart(6)}${cut > 0.05 ? ` (oynamadığı için −${cut.toFixed(1)})` : ''}  ${n}  —  ${raw.careers[n]}`);
+  // Aktifler: %1 ile %99'luk dilimler arası doğrusal yayılır (Messi gibi tek bir uç herkesi sıkıştırmasın), aralık dışı kırpılır.
+  const act = rows.filter((x) => !x.legend);
+  const vs = act.map((x) => x.mix).sort((p, q) => p - q);
+  const q = (f) => vs[Math.round(f * (vs.length - 1))];
+  const [lo, hi] = [q(0.01), q(0.99)];
+  for (const x of act) x.r = Math.max(AKTIF_ARALIK[0], Math.min(AKTIF_ARALIK[1], Math.round(AKTIF_ARALIK[0] + ((x.mix - lo) / (hi - lo)) * (AKTIF_ARALIK[1] - AKTIF_ARALIK[0]))));
+  // Efsaneler: kariyer puanı sırasına göre EFSANE_ARALIK'a eşit dağılır.
+  const leg = rows.filter((x) => x.legend).sort((p, q2) => p.total - q2.total);
+  leg.forEach((x, i) => { x.r = Math.round(EFSANE_ARALIK[0] + (i / (leg.length - 1 || 1)) * (EFSANE_ARALIK[1] - EFSANE_ARALIK[0])); });
+  for (const x of rows) x.row[x.row.length - 1] = x.r;
+  for (const list of Object.values(raw.items)) list.sort((x, y) => y.at(-1) - x.at(-1));
+  rows.sort((a, b) => b.r - a.r || b.total - a.total);
+  for (const { name: n, old, r, total: t, cut, legend } of rows) console.log(`${String(r).padStart(3)} (önce ${old})${legend ? ' E' : '  '} ${t.toFixed(1).padStart(6)}${cut > 0.05 ? ` (oynamadığı için −${cut.toFixed(1)})` : ''}  ${n}  —  ${raw.careers[n]}`);
   if (dry) return;
   const text = JSON.stringify(raw, null, 2)
     .replace(/\[\s*\n\s*("(?:[^"\\]|\\.)*",\s*\n\s*)+-?\d+\s*\n\s*\]/g, (m) => JSON.stringify(JSON.parse(m)).replace(/","/g, '", "').replace(/",(-?\d)/, '", $1'))
     .replace(/\{\s*\n\s*"key": ("[^"]+"),\s*\n\s*"label": ("[^"]+"),\s*\n\s*"count": (\d+)\s*\n\s*\}/g, '{ "key": $1, "label": $2, "count": $3 }')
-    .replace(/\[\s*\n\s*((?:"[A-Z]{2}",?\s*\n\s*)+)\]/g, (m) => JSON.stringify(JSON.parse(m)).replace(/,/g, ', '));
+    .replace(/\[\s*\n\s*((?:"[A-Z]{2}",?\s*\n\s*)+)\]/g, (m) => JSON.stringify(JSON.parse(m)).replace(/,/g, ', '))
+    .replace(/\[\s*\n\s*(\d+),\s*\n\s*("(?:[^"\\]|\\.)*")\s*\n\s*\]/g, '[$1, $2]')
+    .replace(/"titles": \[\s*\n\s*((?:\[[^\]]*\],?\s*\n\s*)+)\]/, (m) => m.replace(/\s*\n\s*/g, ' ').replace('[ ', '[').replace(' ]', ']'))
+    .replace(/"fields": \[\s*\n\s*("[^"]*"),\s*\n\s*("[^"]*")\s*\n\s*\]/, '"fields": [$1, $2]');
   fs.writeFileSync(file, text + '\n');
   console.log(`\n${rows.length} oyuncunun reytingi ${path.relative(process.cwd(), file)} dosyasına yazıldı.`);
 })();

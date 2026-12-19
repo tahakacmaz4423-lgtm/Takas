@@ -80,10 +80,12 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4, kategori 
   ör. Salah → Trabzonspor, Leão → Galatasaray, Lukaku → Fenerbahçe). Serbest oyuncular "Serbest" yazar.
 - **Reytingler kariyere göre**: EA FC kullanılmıyor. Her oyuncunun Wikipedia'daki başarılar listesinden kazandığı
   kupalar ve ödüller, ayrıca oynadığı lig ve A milli maçlar sayılıp bir kariyer puanı çıkarılır, puan 66-99 arası reytinge çevrilir.
-- **Denge**: Oyundaki reyting %60 oyuncunun güncel seviyesi (`baseRatings`) + %40 kariyer reytingidir; böylece genç yıldızlar
-  çok düşük, kupası bol yaşlılar çok yüksek çıkmaz. Efsanelerin güncel seviyesi olmadığından kariyerleri 78-92 arasına sıkıştırılır.
-  Ağırlık `scripts/career-ratings.js` içindeki `KARIYER_AGIRLIGI` ile değiştirilebilir.
-  Örnekler: Messi 98, Ronaldo 96, Benzema 93, Carvajal ve Casemiro 91 (6 ve 5 Şampiyonlar Ligi), Yamal 87.
+- **Denge (kariyer ağırlıklı)**: Oyundaki reyting %30 oyuncunun güncel seviyesi (`baseRatings`) + %70 kariyer reytingidir;
+  kupası bol oyuncular öne çıkar. Sonra aktif oyuncular 72-94 arasına yayılır (%1 ve %99'luk dilimlere göre), böylece
+  iyi oyuncuyla sıradan oyuncu arasındaki fark hissedilir. Efsaneler kariyer sırasına göre 88-94 arasına eşit dağılır.
+  Ayarlar `scripts/career-ratings.js` içinde: `KARIYER_AGIRLIGI`, `AKTIF_ARALIK`, `EFSANE_ARALIK`.
+  Örnekler: Messi, Ronaldo, Mbappé, Rodri, Dembélé 94 · Benzema 93 · Vinícius 92 · Yamal, Pedri, Haaland 91 · Kane, Bellingham 90 ·
+  Saliba 82 · Kenan Yıldız 80 · efsanelerde Xavi 94, Hazard 90, Burak Yılmaz 88.
   Oyunda reyting açıklanınca oyuncunun kariyer özeti de görünür (ör. "1 Dünya Kupası · 8 Ballon d'Or · …").
 
 | Başarı | Puan | Başarı | Puan |
