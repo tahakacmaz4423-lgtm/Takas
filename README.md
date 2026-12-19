@@ -56,7 +56,7 @@ Alternatif (bilgisayardan): `npm install && npm start`, ardından başka bir ter
 ```bash
 npm install
 npm start        # http://localhost:3000
-npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4 da olur)
+npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4, kategori için CAT=garaj ya da CAT=yasam)
 ```
 
 - `server/game.js`: oyun kuralları
@@ -113,7 +113,18 @@ node scripts/fetch-images.js futbol --all    # hepsini yeniden arar
 Adı başka biriyle karışan oyuncular (ör. "Fred") için dosyadaki `wikiTitles` alanına
 `"Fred": "Fred (footballer, born 1993)"` gibi Wikipedia sayfa başlığını yaz.
 
-Yeni kategori (ör. basketbolcular, arabalar) eklemek için aynı formatta yeni bir JSON dosyası koy:
+### Diğer kategoriler
+
+- **Garaj** (`garaj.json`): 10 arabalık garaj; Hiper araba 1, Süper spor 2, Grand tourer 1, Klasik 2, SUV 1,
+  Lüks sedan 1, Elektrikli 1, Kült efsane 1. 113 araba, `[model, marka, ülke, puan]`. Uyum: aynı marka ve aynı ülke.
+  Fotoğraflar Wikipedia'dan (`wikiMatch` araba kelimeleriyle eşleşir).
+- **Yaşam Tarzı** (`yasam.json`): 12 kalemlik hayat; kız arkadaş, arkadaş çevresi, maaş, giyim, ev, tatil, meslek,
+  ulaşım, yaşadığın yer, hobi, evcil hayvan, hafta sonu. `[kalem, not, tarz, prestij]`. Uyum sadece tarzdan
+  (Lüks, Sade, Entel, Maceracı, Sporcu, Geleneksel): `"chem": [null, "tarz"]`. Fotoğraf yerine slot simgesi (`icon`) gösterilir.
+
+Oda sahibi kategoriyi oda kurarken ya da lobide "Kategori" menüsünden seçer.
+
+Yeni kategori (ör. basketbolcular) eklemek için aynı formatta yeni bir JSON dosyası koy:
 
 ```json
 {
@@ -126,7 +137,11 @@ Yeni kategori (ör. basketbolcular, arabalar) eklemek için aynı formatta yeni 
 }
 ```
 
-Sunucu yeniden başlayınca kategori oda kurma ekranında seçilebilir. `layout` yoksa kadro liste olarak gösterilir.
+İsteğe bağlı alanlar: `unit` (kayıt kelimesi: oyuncu, araba, kalem), `slotWord` (mevki, sınıf, kategori),
+`ratingLabel` (Reyting, Puan, Prestij), `chem` (uyumun hangi alanlardan hesaplanacağı; `null` kapatır),
+slotlarda `icon` (fotoğrafı olmayan kayıtlarda görünen simge).
+
+Sunucu yeniden başlayınca kategori oda kurma ekranında seçilebilir. `layout` yoksa kadro liste olarak gösterilir ve hat jokerleri gelmez.
 Her mevki için, o mevkideki oyuncu sayısının en az 6 katı kayıt olması önerilir.
 
 ## Claude sayfası (artifact) sürümü

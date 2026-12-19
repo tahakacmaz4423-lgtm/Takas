@@ -155,16 +155,36 @@
   const infoLine = (it) => it.info.map(esc).join(' · ');
   const short = (n) => { const parts = n.split(' '); return parts.length > 1 && n.length > 12 ? parts.slice(1).join(' ') : n; };
   const isHost = () => S.hostId === S.me;
+  // Kategoriye göre kelimeler: futbolda oyuncu/mevki, garajda araba/sınıf, yaşam tarzında kalem/kategori.
+  const UNITS = {
+    oyuncu: { x: 'oyuncu', u: 'oyuncuyu', a: 'oyuncuya', dan: 'oyuncudan', nu: 'oyuncunu', su: 'oyuncusu', sunu: 'oyuncusunu' },
+    araba: { x: 'araba', u: 'arabayı', a: 'arabaya', dan: 'arabadan', nu: 'arabanı', su: 'arabası', sunu: 'arabasını' },
+    kalem: { x: 'kalem', u: 'kalemi', a: 'kaleme', dan: 'kalemden', nu: 'kalemini', su: 'kalemi', sunu: 'kalemini' },
+  };
+  const SLOTW = {
+    mevki: { x: 'mevki', de: 'mevkide', yi: 'mevkiyi', nin: 'mevkinin' },
+    'sınıf': { x: 'sınıf', de: 'sınıfta', yi: 'sınıfı', nin: 'sınıfın' },
+    kategori: { x: 'kategori', de: 'kategoride', yi: 'kategoriyi', nin: 'kategorinin' },
+  };
+  const U = () => UNITS[S.category.unit] || UNITS.oyuncu;
+  const SW = () => SLOTW[S.category.slotWord] || SLOTW.mevki;
+  const RL = () => (S.category.ratingLabel || 'Reyting').toLocaleLowerCase('tr');
+  const plural = (w) => w + (/[aıou][^aeıioöuü]*$/.test(w) ? 'lar' : 'ler');
+  const rosterSize = () => S.category.slots.reduce((s, x) => s + x.count, 0);
   const initials = (n) => n.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   // Fotoğraf yoksa ya da yüklenemezse baş harfler gösterilir.
-  const face = (it, cls = 'face') =>
-    `<span class="${cls}" data-ini="${esc(initials(it.name))}">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async">` : esc(initials(it.name))}</span>`;
+  // Fotoğrafı olmayan kategorilerde (yaşam tarzı gibi) slotun simgesi gösterilir.
+  const face = (it, cls = 'face') => {
+    const icon = slotOf(it.slot)?.icon;
+    const ini = icon || initials(it.name);
+    return `<span class="${cls}${icon && !it.image ? ' icon' : ''}${S.category.layout ? '' : ' obj'}" data-ini="${esc(ini)}">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async">` : esc(ini)}</span>`;
+  };
   const ready = () => S.players.filter((p) => !p.left).map((p) => `<span class="chip ${p.ready ? '' : 'out'}">${dot(p)}${esc(p.name)} ${p.ready ? '✓' : '…'}</span>`).join('');
 
   function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '', compact = false } = {}) {
     return `<button class="li ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
       ${face(it)}
-      <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career && !compact ? `<small class="car">${esc(it.career)}</small>` : ''}</span>
+      <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(S.category.layout ? it.slot : slotOf(it.slot)?.label || it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career && !compact ? `<small class="car">${esc(it.career)}</small>` : ''}</span>
       <span class="rt ${boost < 0 ? 'neg' : boost > 0 ? 'pos' : ''}">${rt(it, boost)}</span></button>`;
   }
 
@@ -179,7 +199,7 @@
       return `<div class="pc ${prot.has(r.id) ? 'prot' : ''}">${face(r, 'face sm')}<b>${esc(short(r.name))}</b>
         <div class="r">${rt(r, r.boost)}${r.boost > 0 ? '<span class="boost">↑</span>' : r.boost < 0 ? '<span class="boost neg">↓</span>' : ''}${r.chem ? `<span class="chem" title="takım uyumu">+${r.chem}</span>` : ''}</div>$${r.price}${r.via === 'wheel' ? ' · çark' : r.via === 'trade' ? ' · takas' : r.via === 'joker' ? ' · joker' : ''}</div>`;
     };
-    if (!lay) return `<div class="list">${p.roster.map((r) => itemRow(r, { boost: r.boost })).join('')}</div>`;
+    if (!lay) return `<div class="list">${p.roster.map((r) => itemRow(r, { boost: r.boost, extra: r.chem ? ` · <span class="chemtxt">uyum +${r.chem}</span>` : '' })).join('')}</div>`;
     return `<div class="pitch">${lay.map((row) => `<div class="prow">${row.map(cell).join('')}</div>`).join('')}</div>`;
   }
 
@@ -189,21 +209,22 @@
     const avgKnown = p.roster.filter((r) => r.rating != null);
     return `<div class="panel"><h3>Kadrolar</h3>
       <div class="tabs">${S.players.map((x) => `<button data-tab="${esc(x.id)}" class="${x.id === rosterTab ? 'on' : ''}">${dot(x)} ${esc(x.name)}${x.left ? ' (ayrıldı)' : ''}</button>`).join('')}</div>
-      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/11 oyuncu · kalan $${p.budget}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}${chemSum(p) ? ` · <span class="chemtxt">uyum +${chemSum(p)}</span>` : ''}</p>
+      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/${rosterSize()} ${U().x} · kalan $${p.budget}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}${chemSum(p) ? ` · <span class="chemtxt">uyum +${chemSum(p)}</span>` : ''}</p>
       ${pitch(p)}</div>`;
   }
 
   const chemSum = (p) => p.roster.reduce((s, r) => s + (r.chem || 0), 0);
-  // Açık artırmadaki oyuncu kadrona ne kadar uyar: aynı kulüp/ülkeden kaç oyuncun var.
+  // Açık artırmadaki kayıt kadrona ne kadar uyar: aynı kulüp/ülkeden (marka, tarz…) kaç tane var.
   function chemHint(it) {
     const m = me();
     const [club, nat] = it.info || [];
-    const sameClub = club && !['Efsane', 'Serbest'].includes(club) ? m.roster.filter((r) => r.info?.[0] === club).length : 0;
-    const sameNat = nat ? m.roster.filter((r) => r.info?.[1] === nat).length : 0;
+    const ch = S.category.chem || [];
+    const sameClub = ch[0] && club && !['Efsane', 'Serbest'].includes(club) ? m.roster.filter((r) => r.info?.[0] === club).length : 0;
+    const sameNat = ch[1] && nat ? m.roster.filter((r) => r.info?.[1] === nat).length : 0;
     const parts = [];
     if (sameClub) parts.push(`${sameClub} ${esc(club)}`);
     if (sameNat >= 2) parts.push(`${sameNat} ${esc(nat)}`);
-    return parts.length ? `<div class="chemhint">🧪 Kadronda ${parts.join(', ')} oyuncusu var: uyum bonusu kazandırır</div>` : '';
+    return parts.length ? `<div class="chemhint">🧪 Kadronda ${parts.join(', ')} ${U().su} var: uyum bonusu kazandırır</div>` : '';
   }
 
   function steps() {
@@ -282,6 +303,7 @@
         <div class="list">${S.players.map((p) => `<div class="li">${dot(p)}<span class="nm">${esc(p.name)}${p.id === S.hostId ? ' <span class="badge">oda sahibi</span>' : ''}${p.id === S.me ? ' <span class="badge ok">sen</span>' : ''}</span><small class="muted">${p.online ? 'bağlı' : 'çevrimdışı'}</small></div>`).join('')}</div>
       </div>
       <div class="panel"><h3>Ayarlar</h3>
+        <label for="lcat">Kategori</label><select id="lcat" ${isHost() ? '' : 'disabled'} style="margin-bottom:8px">${(categories.some((c) => c.id === S.category.id) ? categories : [...categories, { id: S.category.id, name: S.category.name }]).map((c) => `<option ${c.id === S.category.id ? 'selected' : ''} value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
         <div class="grid2">
           <div><label for="budget">Kişi başı bütçe</label><select id="budget" ${isHost() ? '' : 'disabled'}>${[50, 100, 150, 200].map((v) => `<option ${v === S.settings.budget ? 'selected' : ''} value="${v}">$${v}</option>`).join('')}</select></div>
           <div><label for="bidtime">Teklif süresi</label><select id="bidtime" ${isHost() ? '' : 'disabled'}>${[6, 8, 10, 15, 20].map((v) => `<option ${v === S.settings.bidTime ? 'selected' : ''} value="${v}">${v} sn</option>`).join('')}</select></div>
@@ -289,16 +311,16 @@
       </div>
       ${seasonTable()}
       <div class="panel"><h3>Kurallar</h3><ul class="rules">
-        <li>Mevki mevki gidilir: ${S.category.slots.map((s) => `${esc(s.label)} ${s.count}`).join(', ')}.</li>
-        <li>Rastgele bir oyuncu açık artırmaya çıkar. Reytingi o mevki bitince açıklanır.</li>
+        <li>${esc(SW().x[0].toLocaleUpperCase('tr') + SW().x.slice(1))} ${esc(SW().x)} gidilir: ${S.category.slots.map((s) => `${esc(s.label)} ${s.count}`).join(', ')}.</li>
+        <li>Rastgele bir ${U().x} açık artırmaya çıkar. ${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır.</li>
         <li>📩 Ara sıra <b>kapalı zarf</b> turu gelir: herkes bir kez gizli teklif yazar, en yüksek teklif kazanır.</li>
-        <li>Her mevkide, o mevkinin oyuncu sayısı kadar pas hakkın var (stoper için 2).</li>
-        <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, oyuncu bedavaya ona gider.</li>
-        <li>11'ler dolunca herkes ${Math.min(n, 5)} oyuncusunu gizlice korur, sonra her rakipten aynı mevkide bir oyuncu takas etmeye çalışır. Korunan oyuncuyu istersen hakkın yanar.</li>
-        <li>En son jokerler: herkese rastgele 2 joker gelir (+10 reyting, ücretsiz iade, sabotaj −8, hırsız, hat güçlendirme).</li>
+        <li>Her ${SW().de}, o ${SW().nin} ${U().x} sayısı kadar pas hakkın var${(() => { const two = S.category.slots.find((s) => s.count > 1); return two ? ` (${esc(two.label.toLocaleLowerCase('tr'))} için ${two.count})` : ''; })()}.</li>
+        <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, ${U().x} bedavaya ona gider.</li>
+        <li>Kadrolar (${rosterSize()}) dolunca herkes ${Math.min(n, 5)} ${U().sunu} gizlice korur, sonra her rakipten aynı ${SW().de} bir ${U().x} takas etmeye çalışır. Korunan ${U().u} istersen hakkın yanar.</li>
+        <li>En son jokerler: herkese rastgele 2 joker gelir (+10 ${RL()}, ücretsiz iade, sabotaj −8, hırsız${S.category.layout ? ', hat güçlendirme' : ''}).</li>
         <li>Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin; diğerleri sensiz devam eder.</li>
-        <li>🧪 <b>Takım uyumu</b>: aynı kulüpten 2 oyuncu +1, 3+ oyuncu +2; aynı ülkeden 3 oyuncu +1, 4+ oyuncu +2 (oyuncu başına en fazla +3).</li>
-        <li>En yüksek ortalama (reyting + uyum) kazanır. Aynı odada oynanan oyunlar 🏆 sezon tablosuna işlenir.</li></ul></div>
+        <li>🧪 <b>Uyum</b>: ${[S.category.chem?.[0] && `aynı ${esc(S.category.chem[0])}: 2 ${U().x} +1, 3+ ${U().x} +2`, S.category.chem?.[1] && `aynı ${esc(S.category.chem[1])}: 3 ${U().x} +1, 4+ ${U().x} +2`].filter(Boolean).join('; ')} (${U().x} başına en fazla +3).</li>
+        <li>En yüksek ortalama (${RL()} + uyum) kazanır. Aynı odada oynanan oyunlar 🏆 sezon tablosuna işlenir.</li></ul></div>
       ${isHost() ? `<button class="primary wide bigbtn" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'En az 2 kişi gerekli' : 'Oyunu başlat'}</button>` : '<p class="muted" style="text-align:center">Oda sahibinin başlatması bekleniyor…</p>'}`;
   }
 
@@ -306,7 +328,7 @@
     const m = me();
     const passes = S.passes[S.me];
     return `<div class="top"><div><div class="stagechip">${extra}</div><small class="muted">Oda ${esc(S.code)}</small> <button class="leavebtn" id="leavegame">Odadan çık</button> <button class="leavebtn" id="sound" aria-label="Ses">${Sound.on ? '🔊' : '🔇'}</button></div>
-      <div class="stats"><div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/11</b><small>kadro</small></div></div></div>${steps()}`;
+      <div class="stats"><div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/${rosterSize()}</b><small>kadro</small></div></div></div>${steps()}`;
   }
 
   function renderAuction() {
@@ -333,12 +355,12 @@
 
     let banner = '';
     if (a.state === 'sold') banner = `<div class="banner sold">${sealed ? 'ZARF ' : ''}SATILDI · ${esc(pl(a.result.pid)?.name)} · $${a.result.price}${a.tie ? ' (eşitlik, kura)' : ''}</div>`;
-    else if (a.state === 'discarded') banner = '<div class="banner gone">Kimse istemedi, oyuncu geri gitti</div>';
+    else if (a.state === 'discarded') banner = `<div class="banner gone">Kimse istemedi, ${U().x} geri gitti</div>`;
     else if (a.state === 'wheel' || a.state === 'given') banner = `<div class="banner gone">Çark: ${a.state === 'given' ? esc(pl(a.result.pid).name) + ' aldı (bedava)' : 'dönüyor…'}</div>`;
 
     let controls = '';
     if (a.state === 'bidding' && sealed) {
-      if (!st) controls = `<p class="muted" style="text-align:center">Bu mevkiyi tamamladın, diğerlerini izliyorsun.</p>`;
+      if (!st) controls = `<p class="muted" style="text-align:center">Bu ${SW().yi} tamamladın, diğerlerini izliyorsun.</p>`;
       else {
         if (draft < 0) draft = 0;
         const mine = a.mySealed;
@@ -351,8 +373,8 @@
           <button class="ghost" data-seal="0">İstemiyorum${passes > 0 ? ` (pas, ${passes} hakkın var)` : ' (pas hakkın yok, çarka girersin)'}</button></div>`;
       }
     } else if (a.state === 'bidding') {
-      if (!st) controls = `<p class="muted" style="text-align:center">Bu mevkiyi tamamladın, diğerlerini izliyorsun.</p>`;
-      else if (st !== 'in') controls = `<p class="muted" style="text-align:center">Bu oyuncudan çekildin.</p>`;
+      if (!st) controls = `<p class="muted" style="text-align:center">Bu ${SW().yi} tamamladın, diğerlerini izliyorsun.</p>`;
+      else if (st !== 'in') controls = `<p class="muted" style="text-align:center">Bu ${U().dan} çekildin.</p>`;
       else if (a.bidder === S.me) controls = `<div class="banner sold">En yüksek teklif sende: $${a.high}</div>`;
       else {
         const canBid = m.budget > a.high;
@@ -400,7 +422,7 @@
     }).join('');
     const gone = res.filter((r) => r.type === 'discarded');
     return `${header(esc(slot.label) + ' bitti')}
-      <h2>${esc(slot.label)} reytingleri açıklandı</h2>
+      <h2>${esc(slot.label)}: ${plural(RL())} açıklandı</h2>
       ${byPlayer}
       ${gone.length ? `<div class="panel"><h3>Kimsenin almadıkları</h3><div class="list">${gone.map((r) => itemRow(r.item)).join('')}</div></div>` : ''}
       <button class="primary wide bigbtn" data-act="next">${S.stageIndex + 1 < S.category.slots.length ? `Sıradaki: ${esc(S.category.slots[S.stageIndex + 1].label)}` : 'Koruma aşamasına geç'}</button>
@@ -413,8 +435,8 @@
     const done = m.protected;
     if (done && !protectSel.size) protectSel = new Set(done);
     return `${header('Koruma')}
-      <h2>${n} oyuncunu korumaya al</h2>
-      <p class="muted">Korumalar gizli. Rakipler korunan oyuncunu takas etmeye çalışırsa hakları yanar.</p>
+      <h2>${n} ${U().nu} korumaya al</h2>
+      <p class="muted">Korumalar gizli. Rakipler korunan ${U().nu} takas etmeye çalışırsa hakları yanar.</p>
       <div class="chips">${ready()}</div>
       <div class="list">${m.roster.map((r) => itemRow(r, { sel: protectSel.has(r.id), attr: `data-prot="${esc(r.id)}"` })).join('')}</div>
       <div class="sp"></div>
@@ -434,24 +456,24 @@
       const usedGives = new Set(Object.entries(tradeSel).filter(([k, v]) => k !== p.id && k !== '_init' && v && v.give).map(([, v]) => v.give));
       const rows = p.roster.map((r) => {
         const canGive = m.roster.some((x) => x.slot === r.slot && !prot.has(x.id) && !usedGives.has(x.id));
-        const row = itemRow(r, { sel: sel.take === r.id, compact: true, dis: !canGive && sel.take !== r.id, extra: canGive ? '' : ' · verebileceğin oyuncu yok', attr: `data-take="${esc(p.id)}|${esc(r.id)}"` });
+        const row = itemRow(r, { sel: sel.take === r.id, compact: true, dis: !canGive && sel.take !== r.id, extra: canGive ? '' : ` · verebileceğin ${U().x} yok`, attr: `data-take="${esc(p.id)}|${esc(r.id)}"` });
         if (sel.take !== r.id) return row;
         // Seçilen oyuncunun hemen altında: karşılığında verebileceğin aynı mevkideki oyuncuların
         const gives = m.roster.filter((x) => x.slot === r.slot);
         const free = gives.filter((x) => !prot.has(x.id) && !usedGives.has(x.id));
         return `${row}<div class="givebox"><b>Karşılığında vereceğin ${esc(slotOf(r.slot).label)}:</b>
           <div class="list">${gives.map((x) => itemRow(x, { sel: sel.give === x.id, compact: true, dis: prot.has(x.id) || usedGives.has(x.id), extra: prot.has(x.id) ? ' · korumada' : usedGives.has(x.id) ? ' · başka takasta' : '', attr: `data-give="${esc(p.id)}|${esc(x.id)}"` })).join('')}</div>
-          ${free.length ? '' : '<p class="muted">Bu mevkide verebileceğin oyuncu yok (korumada ya da başka takasta).</p>'}
+          ${free.length ? '' : `<p class="muted">Bu ${SW().de} verebileceğin ${U().x} yok (korumada ya da başka takasta).</p>`}
           <button class="ghost wide" data-clear="${esc(p.id)}">Vazgeç</button></div>`;
       }).join('');
       return `<div class="panel"><h3>${dot(p)} ${esc(p.name)}'den al</h3>
-        <p class="muted" style="margin:0 0 8px">${sel.take && sel.give ? 'Seçildi ✓' : 'Almak istediğin oyuncuya dokun ya da boş bırak.'}</p>
+        <p class="muted" style="margin:0 0 8px">${sel.take && sel.give ? 'Seçildi ✓' : `Almak istediğin ${U().a} dokun ya da boş bırak.`}</p>
         <div class="list">${rows}</div></div>`;
     }).join('');
     const list = Object.entries(tradeSel).filter(([k, v]) => k !== '_init' && v && v.take && v.give).map(([target, v]) => ({ target, ...v }));
     return `${header('Takas')}
       <h2>Her rakipten bir takas hakkın var</h2>
-      <p class="muted">Rakibin bir oyuncusuna dokun, altında aynı mevkideki kendi oyuncuların çıkar: vereceğini seç. Seçtiğin oyuncu korumadaysa hakkın yanar.</p>
+      <p class="muted">Rakipten almak istediğin ${U().a} dokun, altında aynı ${SW().de}ki kendi ${plural(U().x)}${plural(U().x).endsWith('lar') ? 'ın' : 'in'} çıkar: vereceğini seç. Seçtiğin ${U().x} korumadaysa hakkın yanar.</p>
       <div class="chips">${ready()}</div>
       <div class="panel"><h3>Senin kadron</h3>${pitch(m)}<p class="muted" style="margin:8px 0 0">Sarı çerçeveliler korumada: onları veremezsin.</p></div>
       ${sections}
@@ -502,7 +524,7 @@
       } else if (J.target === 'steal') {
         const t = v && S.players.find((p) => p.id === v.target);
         const take = t && t.roster.find((r) => r.id === v.take);
-        body = `<label>Alacağın oyuncu</label><select data-jsel="${key}">${enemyOptions(key, v ? `${v.target}|${v.take}` : '')}</select>
+        body = `<label>Alacağın ${U().x}</label><select data-jsel="${key}">${enemyOptions(key, v ? `${v.target}|${v.take}` : '')}</select>
           ${take ? `<label>Karşılığında vereceğin ${esc(slotOf(take.slot).label)}</label><div class="list">${m.roster.filter((r) => r.slot === take.slot).map((r) => itemRow(r, { sel: v.give === r.id, compact: true, dis: used.has(r.id), attr: `data-jgive="${key}|${esc(r.id)}"` })).join('')}</div>` : ''}`;
       } else {
         body = '<p class="badge ok" style="display:inline-block">Otomatik uygulanır ✓</p>';
@@ -522,14 +544,14 @@
   function renderJokerResult() {
     const info = S.jokerInfo || {};
     const name = (k) => esc(info[k]?.name || k);
-    const fail = (j) => `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge">${name(j.type)}</span> boşa gitti (oyuncu artık orada değildi).</p></div>`;
+    const fail = (j) => `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge">${name(j.type)}</span> boşa gitti (${U().x} artık orada değildi).</p></div>`;
     const rows = S.jokerResults.map((j) => {
       if (!j.ok && j.type !== 'attack' && j.type !== 'midfield' && j.type !== 'defense') return fail(j);
-      if (j.type === 'boost') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge ok">+${j.amount} reyting</span></p>${itemRow(j.item, { boost: j.amount, compact: true })}</div>`;
+      if (j.type === 'boost') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge ok">+${j.amount} ${RL()}</span></p>${itemRow(j.item, { boost: j.amount, compact: true })}</div>`;
       if (j.type === 'sabotage') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge burn">Sabotaj ${j.amount}</span> → ${pname(j.target)}</p>${itemRow(j.item, { boost: j.amount, compact: true })}</div>`;
       if (j.type === 'reroll') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge">iade</span></p><div class="list">${itemRow(j.old, { extra: ' · gitti', compact: true })}${itemRow(j.item, { extra: ' · geldi', compact: true })}</div></div>`;
       if (j.type === 'steal') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge burn">Hırsız</span> ← ${pname(j.target)}</p><div class="list">${itemRow(j.item, { extra: ' · çalındı', compact: true })}${itemRow(j.old, { extra: ' · karşılığında verildi', compact: true })}</div></div>`;
-      return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge ok">${name(j.type)}</span> ${j.count} oyuncuya +${j.amount}</p></div>`;
+      return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge ok">${name(j.type)}</span> ${j.count} ${U().a} +${j.amount}</p></div>`;
     }).join('');
     return `${header('Joker sonuçları')}<h2>Jokerler açıklandı</h2>${rows || '<p class="muted">Kimse joker kullanmadı.</p>'}
       <button class="primary wide bigbtn" data-act="next">Sonuçları gör</button>${rosters()}`;
@@ -550,8 +572,8 @@
     const sc = S.scores;
     return `${header('Final')}
       <h2>${esc(pl(sc[0].pid).name)} kazandı</h2>
-      <p class="muted">Sıralama 11 oyuncunun ortalamasına göre: reyting (jokerler dahil) + takım uyumu. Eşitlikte kalan bütçe kazanır.</p>
-      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>reyting ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''} · harcanan $${s.spent} · kalan $${s.budget}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
+      <p class="muted">Sıralama ${rosterSize()} ${U().x} ortalamasına göre: ${RL()} (jokerler dahil) + uyum. Eşitlikte kalan bütçe kazanır.</p>
+      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''} · harcanan $${s.spent} · kalan $${s.budget}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
       ${seasonTable()}
       ${isHost() ? '<button class="primary wide bigbtn" data-act="restart">Yeni oyun (aynı oda)</button>' : '<p class="muted" style="text-align:center">Yeni oyunu oda sahibi başlatabilir.</p>'}
       <div class="sp"></div><button class="ghost wide" id="quit">Odadan çık</button>
@@ -649,7 +671,7 @@
     if (d.prot) {
       if (protectSel.has(d.prot)) protectSel.delete(d.prot);
       else if (protectSel.size < S.protectCount) protectSel.add(d.prot);
-      else toast(`En fazla ${S.protectCount} oyuncu.`);
+      else toast(`En fazla ${S.protectCount} ${U().x}.`);
       render();
       return;
     }
@@ -676,7 +698,7 @@
     if (d.act) {
       const t = d.act;
       if (t === 'protect') send('protect', { ids: [...protectSel] });
-      else if (t === 'trade' && Object.entries(tradeSel).some(([k, v]) => k !== '_init' && v && v.take && !v.give)) toast('Seçtiğin oyuncunun altından vereceğin oyuncuyu seç ya da Vazgeç\'e bas.');
+      else if (t === 'trade' && Object.entries(tradeSel).some(([k, v]) => k !== '_init' && v && v.take && !v.give)) toast(`Seçtiğin kaydın altından vereceğin ${U().u} seç ya da Vazgeç'e bas.`);
       else if (t === 'trade') send('trade', { list: Object.entries(tradeSel).filter(([k, v]) => k !== '_init' && v && v.take && v.give).map(([target, v]) => ({ target, take: v.take, give: v.give })) });
       else if (t === 'joker') {
         const picks = {};
@@ -684,7 +706,7 @@
           const J = S.jokerInfo[k];
           const v = jokerSel[k];
           if (J.target === 'line') picks[k] = true;
-          else if (J.target === 'steal') { if (v && v.take && v.give) picks[k] = v; else if (v && v.take) return toast('Hırsız jokeri için vereceğin oyuncuyu da seç.'); }
+          else if (J.target === 'steal') { if (v && v.take && v.give) picks[k] = v; else if (v && v.take) return toast(`Hırsız jokeri için vereceğin ${U().u} da seç.`); }
           else if (v) picks[k] = v;
         }
         send('joker', { picks });
@@ -702,6 +724,7 @@
       render();
       return;
     }
+    if (e.target.id === 'lcat') send('settings', { categoryId: e.target.value });
     if (e.target.id === 'budget') send('settings', { budget: Number(e.target.value) });
     if (e.target.id === 'bidtime') send('settings', { bidTime: Number(e.target.value) });
   });

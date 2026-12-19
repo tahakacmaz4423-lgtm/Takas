@@ -44,6 +44,10 @@ function load() {
       description: raw.description || '',
       fields: raw.fields || [],
       ratingLabel: raw.ratingLabel || 'Reyting',
+      // Uyum (kimya) hangi bilgi alanlarından hesaplanır: [ikili alan, üçlü alan]; null kapalı demek.
+      chem: raw.chem || (raw.fields || []).slice(0, 2).map((f) => f.toLocaleLowerCase('tr')),
+      unit: raw.unit || 'oyuncu', // kayıt için kullanılan kelime (oyuncu, araba, kalem…)
+      slotWord: raw.slotWord || 'mevki', // slot için kullanılan kelime (mevki, sınıf, kategori…)
       slots: raw.slots,
       layout: raw.layout || null,
       items,

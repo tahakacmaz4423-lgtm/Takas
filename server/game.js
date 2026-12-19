@@ -649,15 +649,20 @@ function chemistry(room, p) {
   const club = {};
   const nat = {};
   const info = (r) => c.byId[r.itemId].info || [];
-  for (const r of p.roster) {
+  // Kategori bir alanın uyumunu kapatabilir (chem: [null, 'tarz'] gibi).
+  const chemKeys = (r) => {
     const [cl, na] = info(r);
-    if (cl && !CHEM_SKIP.has(cl)) club[cl] = (club[cl] || 0) + 1;
+    return [c.chem[0] && cl && !CHEM_SKIP.has(cl) ? cl : null, c.chem[1] && na ? na : null];
+  };
+  for (const r of p.roster) {
+    const [cl, na] = chemKeys(r);
+    if (cl) club[cl] = (club[cl] || 0) + 1;
     if (na) nat[na] = (nat[na] || 0) + 1;
   }
   const out = {};
   for (const r of p.roster) {
-    const [cl, na] = info(r);
-    const k = cl && !CHEM_SKIP.has(cl) ? club[cl] : 0;
+    const [cl, na] = chemKeys(r);
+    const k = cl ? club[cl] : 0;
     const n = na ? nat[na] : 0;
     out[r.itemId] = Math.min(CHEM_MAX, (k >= 3 ? 2 : k === 2 ? 1 : 0) + (n >= 4 ? 2 : n === 3 ? 1 : 0));
   }
@@ -723,7 +728,7 @@ function view(room, pid, connected) {
     hostId: room.hostId,
     phase: room.phase,
     settings: room.settings,
-    category: { id: c.id, name: c.name, fields: c.fields, ratingLabel: c.ratingLabel, slots: c.slots, layout: c.layout },
+    category: { id: c.id, name: c.name, fields: c.fields, ratingLabel: c.ratingLabel, slots: c.slots, layout: c.layout, chem: c.chem, unit: c.unit, slotWord: c.slotWord },
     stageIndex: room.stageIndex,
     passes: room.stage?.passes || {},
     players: room.players.map((p) => { const chem = chemistry(room, p); return {

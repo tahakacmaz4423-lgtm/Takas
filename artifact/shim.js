@@ -333,7 +333,7 @@
       const a = room.auction;
       if (!a || a.state !== 'bidding' || a.status[p.id] !== 'in' || a.bidder === p.id) return;
       const r = rating(a.item) * noise(`${a.n}${p.id}`) ** 0.08;
-      const left = Math.max(1, 11 - p.roster.length);
+      const left = Math.max(1, cat.slots.reduce((t, x) => t + x.count, 0) - p.roster.length);
       const avg = p.budget / left;
       const want = avg * (0.3 + Math.max(0, (r - 72) / 18) ** 2 * 2.4) * noise(`${p.id}${a.n}`);
       const max = Math.min(p.budget, Math.round(want));

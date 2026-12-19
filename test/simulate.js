@@ -9,6 +9,7 @@ const URL = `http://localhost:${PORT}`;
 const N = Number(process.env.BOTS) || 3;
 // LEAVE=1: son bot oyun ortasında (stoper turunda, mümkünse en yüksek teklifi vermişken) ayrılır.
 const LEAVE = !!process.env.LEAVE;
+const CAT = process.env.CAT || 'futbol';
 const FINISHERS = LEAVE ? N - 1 : N;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
   env: { ...process.env, PORT, TAKAS_SPEED: '40', TAKAS_SAVE: require('os').tmpdir() + '/takas-test-rooms.json' },
@@ -26,7 +27,7 @@ function bot(name, i, code) {
     const b = { s, name, i, done: false, seen: new Set() };
     s.on('connect', () => {
       if (b.session) return s.emit('resume', b.session, (r) => { if (!r.ok) fail('resume başarısız'); stats.resumed = true; });
-      if (i === 0) s.emit('create', { name, categoryId: 'futbol' }, (r) => r.ok || fail(r.error));
+      if (i === 0) s.emit('create', { name, categoryId: CAT }, (r) => r.ok || fail(r.error));
       else s.emit('join', { name, code }, (r) => r.ok || fail(r.error));
     });
     s.on('joined', (j) => { b.session = { code: j.code, token: j.token }; resolve(b); });
@@ -126,12 +127,13 @@ function check(st) {
   // Joker etkisi skora yansıdı mı: ortalama = (reyting + boost) ortalaması
   for (const sc of st.scores) {
     const p = st.players.find((x) => x.id === sc.pid);
-    const avg = Math.round((p.roster.reduce((s, r) => s + r.rating + (r.boost || 0) + (r.chem || 0), 0) / 11) * 10) / 10;
+    const avg = Math.round((p.roster.reduce((s, r) => s + r.rating + (r.boost || 0) + (r.chem || 0), 0) / p.roster.length) * 10) / 10;
     if (p.roster.some((r) => r.chem < 0 || r.chem > 3)) fail('Uyum bonusu sınır dışı');
     if (avg !== sc.avg) fail(`${p.name} skoru tutmuyor ${avg} != ${sc.avg}`);
   }
   for (const p of st.players.filter((x) => !x.left)) {
-    if (p.roster.length !== 11) fail(`${p.name} kadrosu ${p.roster.length}`);
+    const size = st.category.slots.reduce((t, x) => t + x.count, 0);
+    if (p.roster.length !== size) fail(`${p.name} kadrosu ${p.roster.length}`);
     if (p.budget < 0) fail(`${p.name} bütçesi eksi`);
     for (const s of st.category.slots) {
       const c = p.roster.filter((r) => r.slot === s.key).length;

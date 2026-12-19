@@ -94,6 +94,10 @@ label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
 .photo img, .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; display: block; }
 .photo.mid { width: 120px; margin: 0 auto 10px; }
 .face { flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: rgba(255,255,255,.15); color: var(--chalk); font-weight: 700; font-size: 15px; }
+.photo.obj { aspect-ratio: 4 / 3; }
+.photo.obj img, .face.obj img { object-position: 50% 50%; }
+.photo.icon { font-size: 96px; font-family: inherit; }
+.face.icon { font-size: 24px; background: rgba(255,255,255,.1); }
 .face.sm { width: 34px; height: 34px; font-size: 12px; margin: 0 auto 3px; border: 2px solid rgba(255,255,255,.6); }
 .pos.sm { font-size: 11px; padding: 0 5px; margin-right: 2px; vertical-align: 1px; }
 .card .info { color: var(--muted); font-size: 15px; }
