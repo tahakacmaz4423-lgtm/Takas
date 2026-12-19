@@ -10,6 +10,7 @@
 //   FIFA The Best 6 · Top 5 lig şampiyonluğu 5 · DK Altın Top 4 · Yashin 4 · Avrupa Ligi 3.5
 //   Altın Ayakkabı 3 · Olimpiyat 3 · Kıta ŞL (Libertadores vb.) 3 · Diğer lig 2.5
 //   Kulüpler DK 2.5 · Uluslar Ligi 2.5 · Konferans Ligi 2 · Golden Boy/Kopa 2
+//   Süper Lig 1 · Türkiye Kupası 0.6
 //   Kupa 1.5 · Kıtalararası 1.5 · Lig kupası 1 · 2. lig 0.8 · Süper kupa 0.5 · gençlik 0.3
 //   Diğer bireysel ödüller 0.15 (en fazla 6)
 // Oynayarak kazanma: her kupa, oyuncunun o takımda sezon başına oynadığı maçla çarpılır
@@ -24,6 +25,8 @@
 const KARIYER_AGIRLIGI = 0.7;
 const AKTIF_ARALIK = [72, 94];
 const EFSANE_ARALIK = [88, 94];
+// Kariyer puanı bu sınırın altında kalan efsaneler 88'e çekilmez: her 5 puan eksik için 1 düşer (ör. Volkan Demirel).
+const EFSANE_ALT_SINIR = 35;
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -104,6 +107,9 @@ function classify(comp,individual){
   if(/super ?cup|supercopa|supercoppa|supercup|community shield|trophée des champions|super kupa|charity shield|supertaça|johan cruyff shield|recopa/.test(c))return ['Süper kupa',0.5];
   if(/league cup|efl cup|carabao|coupe de la ligue|taça da liga/.test(c))return ['Lig kupası',1];
   if(TOP5.includes(c))return ['Top 5 lig',5];
+  // Türkiye: Süper Lig ve Türkiye Kupası, diğer liglere göre daha az puan (Türk oyuncular şişmesin).
+  if(/süper lig|super lig|turkish (?:super |first )?league/.test(c))return ['Türk ligi',1];
+  if(/turkish cup|türkiye kupası|turkiye kupasi|ziraat/.test(c))return ['Türkiye Kupası',0.6];
   if(/championship|2\. bundesliga|segunda|serie b|ligue 2|1\. lig|second division|eerste divisie|liga 2/.test(c))return ['2. lig',0.8];
   if(/eredivisie|primeira liga|süper lig|super lig|saudi pro|pro league|premiership|mls|major league soccer|super league|ekstraklasa|superliga|campeonato|brasileiro|primera división|liga mx|league|liga|serie|division|bundesliga|allsvenskan|eliteserien|j1|k league|1\. hnl/.test(c))return ['Diğer lig',2.5];
   if(/cup|copa|coppa|pokal|coupe|taça|beker|kupa|trophy|fa cup|dfb/.test(c))return ['Kupa',1.5];
@@ -204,8 +210,8 @@ function summary(items, club, nat) {
     [n('Kıta kupası'), 'Kıta şampiyonluğu'],
     [n('Şampiyonlar Ligi'), 'Şampiyonlar Ligi'],
     [n('Avrupa Ligi') + n('Kıta ŞL') + n('Konferans Ligi'), 'Avrupa/kıta kupası'],
-    [n('Top 5 lig') + n('Diğer lig'), 'lig şampiyonluğu'],
-    [n('Kupa') + n('Lig kupası'), 'kupa'],
+    [n('Top 5 lig') + n('Diğer lig') + n('Türk ligi'), 'lig şampiyonluğu'],
+    [n('Kupa') + n('Lig kupası') + n('Türkiye Kupası'), 'kupa'],
   ].filter(([c]) => c > 0).slice(0, 4).map(([c, t]) => `${c} ${t}`);
   parts.push(`${nat} milli maç`, `${club} lig maçı`);
   return parts.join(' · ');
@@ -239,6 +245,7 @@ function summary(items, club, nat) {
   // Efsaneler: kariyer puanı sırasına göre EFSANE_ARALIK'a eşit dağılır.
   const leg = rows.filter((x) => x.legend).sort((p, q2) => p.total - q2.total);
   leg.forEach((x, i) => { x.r = Math.round(EFSANE_ARALIK[0] + (i / (leg.length - 1 || 1)) * (EFSANE_ARALIK[1] - EFSANE_ARALIK[0])); });
+  for (const x of leg) if (x.total < EFSANE_ALT_SINIR) x.r = Math.round(EFSANE_ARALIK[0] - (EFSANE_ALT_SINIR - x.total) / 5);
   for (const x of rows) x.row[x.row.length - 1] = x.r;
   for (const list of Object.values(raw.items)) list.sort((x, y) => y.at(-1) - x.at(-1));
   rows.sort((a, b) => b.r - a.r || b.total - a.total);

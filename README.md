@@ -85,7 +85,9 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4, kategori 
   iyi oyuncuyla sıradan oyuncu arasındaki fark hissedilir. Efsaneler kariyer sırasına göre 88-94 arasına eşit dağılır.
   Ayarlar `scripts/career-ratings.js` içinde: `KARIYER_AGIRLIGI`, `AKTIF_ARALIK`, `EFSANE_ARALIK`.
   Örnekler: Messi, Ronaldo, Mbappé, Rodri, Dembélé 94 · Benzema 93 · Vinícius 92 · Yamal, Pedri, Haaland 91 · Kane, Bellingham 90 ·
-  Saliba 82 · Kenan Yıldız 80 · efsanelerde Xavi 94, Hazard 90, Burak Yılmaz 88.
+  Saliba 82 · Kenan Yıldız 80 · efsanelerde Xavi 94, Hazard 90.
+- **Türk ligi**: Süper Lig şampiyonluğu 1 puan, Türkiye Kupası 0,6 puan sayılır (diğer liglerde 2,5 ve 1,5), Türk oyuncular şişmesin.
+  Kariyer puanı 35'in altında kalan efsaneler 88'e çekilmez (`EFSANE_ALT_SINIR`): Arda Turan 87, Emre ve Burak 86, Volkan 84.
   Oyunda reyting açıklanınca oyuncunun kariyer özeti de görünür (ör. "1 Dünya Kupası · 8 Ballon d'Or · …").
 
 | Başarı | Puan | Başarı | Puan |
