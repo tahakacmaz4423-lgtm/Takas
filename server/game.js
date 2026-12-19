@@ -274,9 +274,11 @@ const actions = {
     if (active(room).every((x) => room.trades[x.id])) resolveTrades(room);
   },
 
-  joker(room, p, { picks }) {
+  joker(room, p, { picks, boost, reroll }) {
     if (room.phase !== 'joker') fail('Joker aşamasında değiliz.');
     const hand = room.jokerHands?.[p.id] || [];
+    // Eski sürüm arayüz (önbellekte kalmış) {boost, reroll} gönderir: elindeki jokerlere çevir.
+    if (!picks && (boost || reroll)) picks = { boost: hand.includes('boost') ? boost : null, reroll: hand.includes('reroll') ? reroll : null };
     const own = (id) => p.roster.some((r) => r.itemId === id);
     const clean = {};
     const usedOwn = new Set();

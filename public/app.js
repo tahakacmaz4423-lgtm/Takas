@@ -10,7 +10,18 @@
     del: (k) => { try { localStorage.removeItem(k); } catch {} },
   };
 
+  // Bu sayfanın sürümü (sunucu app.js?v=SÜRÜM diye verir). Sunucu yeni sürüme geçtiyse sayfa kendini yeniler.
+  const MY_BUILD = (() => { try { return new URL(document.currentScript.src).searchParams.get('v'); } catch { return null; } })();
   const socket = io({ reconnectionDelayMax: 3000 });
+  socket.on('build', (b) => {
+    const credit = document.querySelector('.credit');
+    if (credit && !credit.dataset.v) { credit.dataset.v = b; credit.textContent += ` · sürüm ${b}`; }
+    if (!MY_BUILD || b === MY_BUILD) return;
+    const k = 'takas.reloadFor';
+    if (sessionStorage.getItem(k) === b) return; // aynı sürüm için bir kez dene
+    sessionStorage.setItem(k, b);
+    location.reload();
+  });
   // Bağlantı katmanının ek özellikleri (Claude sayfası sürümünde botlar, canlı oda notu vb.).
   const F = socket.features || {};
   const inviteLink = (code) => (F.noLink ? '' : `${location.origin}/#${code}`);
@@ -216,7 +227,7 @@
   function header(extra = '') {
     const m = me();
     const passes = S.passes[S.me];
-    return `<div class="top"><div><div class="stagechip">${extra}</div><small class="muted">Oda ${esc(S.code)} · <button class="linkbtn" id="leavegame">Oyundan çık</button></small></div>
+    return `<div class="top"><div><div class="stagechip">${extra}</div><small class="muted">Oda ${esc(S.code)}</small> <button class="leavebtn" id="leavegame">Odadan çık</button></div>
       <div class="stats"><div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/11</b><small>kadro</small></div></div></div>${steps()}`;
   }
 

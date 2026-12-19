@@ -193,3 +193,4 @@ label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
 .pc .boost.neg { color: #ff7a6b; }
 /* başlıktaki "Oyundan çık" */
 .linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.leavebtn { display: inline-block; margin-left: 6px; min-height: 0; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(0, 0, 0, .2); color: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }

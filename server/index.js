@@ -8,7 +8,22 @@ const { listCategories } = require('./db');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
-app.use(express.static(path.join(__dirname, '..', 'public')));
+const PUBLIC = path.join(__dirname, '..', 'public');
+
+// Sürüm: arayüz dosyalarının özeti. Telefonlar eski app.js'i önbellekten kullanmasın diye
+// sayfa her açılışta yeniden doğrulanır, dosyalar ?v=SÜRÜM ile istenir ve sürüm değişince
+// açık sayfalar kendini yeniler.
+const fs = require('fs');
+const crypto = require('crypto');
+const BUILD = crypto.createHash('sha1')
+  .update(['index.html', 'app.js', 'style.css'].map((f) => fs.readFileSync(path.join(PUBLIC, f))).join('\0'))
+  .digest('hex').slice(0, 8);
+const indexHtml = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8')
+  .replace('href="style.css"', `href="style.css?v=${BUILD}"`)
+  .replace('src="app.js"', `src="app.js?v=${BUILD}"`);
+const sendIndex = (_req, res) => res.set('Cache-Control', 'no-cache').type('html').send(indexHtml);
+app.get(['/', '/index.html'], sendIndex);
+app.use(express.static(PUBLIC, { setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 app.get('/api/categories', (_req, res) => res.json(listCategories()));
 app.get('/healthz', (_req, res) => res.send('ok'));
 
@@ -50,6 +65,7 @@ function detach(socket) {
 }
 
 io.on('connection', (socket) => {
+  socket.emit('build', BUILD);
   const handle = (fn) => (payload, ack) => {
     try {
       fn(payload || {});
