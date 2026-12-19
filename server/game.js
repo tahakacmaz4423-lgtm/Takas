@@ -13,6 +13,11 @@ const CHEM_SKIP = new Set(['Efsane', 'Serbest']);
 const CHEM_MAX = 3;
 // Kapalı zarf: açık artırmaların yaklaşık bu yüzdesi gizli teklifle yapılır (oyunun ilk iki oyuncusu hariç).
 const SEALED_CHANCE = 18;
+// Gizli kutu: açık artırmaların yaklaşık bu yüzdesinde ne çıktığı satılana kadar görünmez.
+const MYSTERY_CHANCE = 12;
+// Tepkiler (emoji ve laf sokma): istemcideki listenin uzunluğu ve kişi başı en sık gönderme aralığı.
+const REACTION_COUNT = 14;
+const REACTION_GAP = 700;
 // Sezon tablosu: oyun sonunda 1. olana 3 puan, 2. olana 1 puan.
 const SEASON_POINTS = [3, 1];
 const JOKER_COUNT = 2; // her oyuncuya rastgele gelen joker sayısı
@@ -390,11 +395,12 @@ function nextAuction(room) {
   const now = Date.now();
   const n = ++room.seq;
   const sealed = eligible.length >= 2 && n > 2 && rnd(100) < SEALED_CHANCE;
+  const mystery = !sealed && n > 2 && rnd(100) < MYSTERY_CHANCE;
   room.auction = {
     n,
     item: item.id,
     slot: slot.key,
-    mode: sealed ? 'sealed' : 'open',
+    mode: sealed ? 'sealed' : mystery ? 'mystery' : 'open',
     sealed: {},
     high: 0,
     bidder: null,
@@ -710,6 +716,106 @@ function seasonView(room) {
   return { games: t.games, rows };
 }
 
+// ---------- oyun sonu: ödül töreni ve karne ----------
+// Kelepir / fiyasko ölçüsü (istemcideki açıklama damgalarıyla aynı kural).
+function stampOf(room, rating, price, type) {
+  const B = room.settings.budget;
+  if (type === 'sold' && ((price >= Math.max(8, B * 0.12) && rating < 80) || (price >= B * 0.25 && rating < 85))) return 'fiasco';
+  if (rating >= 86 && (type === 'wheel' || price <= Math.max(2, B * 0.04))) return 'bargain';
+  return null;
+}
+
+function awards(room) {
+  const c = cat(room);
+  const B = room.settings.budget;
+  const sc = scores(room);
+  const inGame = new Set(sc.map((s) => s.pid));
+  const name = (id) => c.byId[id].name;
+  const rating = (id) => c.byId[id].rating;
+  const results = room.history.flatMap((h) => h.results).filter((r) => inGame.has(r.pid));
+  const out = [];
+  const add = (icon, title, pid, text) => out.push({ icon, title, pid, text });
+
+  // Fiyasko: pahalı alınıp düşük çıkan.
+  const fiasco = results
+    .filter((r) => r.type === 'sold' && r.price >= Math.max(5, B * 0.08) && rating(r.item) < 85)
+    .map((r) => ({ r, score: (r.price / B) * 100 - (rating(r.item) - 70) * 1.5 }))
+    .sort((x, y) => y.score - x.score)[0];
+  if (fiasco) add('💸', 'Fiyasko', fiasco.r.pid, `${name(fiasco.r.item)} için $${fiasco.r.price} verdi, ${rating(fiasco.r.item)} çıktı`);
+
+  // Kelepir: çok ucuza alınan yüksek reyting (çarktan gelenler "Çark şanslısı"na gider).
+  const bargain = results
+    .filter((r) => r.type === 'sold' && r.price <= Math.max(3, B * 0.05) && rating(r.item) >= 84)
+    .sort((x, y) => rating(y.item) - y.price - (rating(x.item) - x.price))[0];
+  if (bargain) add('🤑', 'Kelepir', bargain.pid, `${name(bargain.item)} (${rating(bargain.item)}) için sadece $${bargain.price} verdi`);
+
+  // Çark: en iyi çark çıkışı şanslıya, en kötüsü kurbana.
+  const wheel = results.filter((r) => r.type === 'wheel').sort((x, y) => rating(y.item) - rating(x.item));
+  if (wheel.length && rating(wheel[0].item) >= 80) add('🎡', 'Çark şanslısı', wheel[0].pid, `Çark ona ${name(wheel[0].item)} (${rating(wheel[0].item)}) verdi`);
+  const worstWheel = wheel.at(-1);
+  if (worstWheel && worstWheel !== wheel[0] && rating(worstWheel.item) < 78) add('🤡', 'Çark kurbanı', worstWheel.pid, `İstemediği ${name(worstWheel.item)} (${rating(worstWheel.item)}) çarkla ona kaldı`);
+
+  // Takas kurbanı: takasta ya da hırsız jokerinde en çok kaybeden.
+  const losses = [
+    ...room.tradeResults.filter((t) => t.result === 'done').map((t) => ({ pid: t.target, lost: t.take, got: t.give })),
+    ...room.jokerResults.filter((j) => j.type === 'steal' && j.ok).map((j) => ({ pid: j.target, lost: j.item, got: j.old })),
+  ]
+    .filter((l) => inGame.has(l.pid) && rating(l.lost) > rating(l.got))
+    .sort((x, y) => rating(y.lost) - rating(y.got) - (rating(x.lost) - rating(x.got)));
+  if (losses[0]) add('😭', 'Takas kurbanı', losses[0].pid, `${name(losses[0].lost)} (${rating(losses[0].lost)}) gitti, yerine ${name(losses[0].got)} (${rating(losses[0].got)}) geldi`);
+
+  // Cimri dahi: ilk ikide az harcayan. Müsrif: en çok harcayıp sonuncu olan.
+  if (sc.length >= 2) {
+    const thrifty = sc.slice(0, 2).filter((s) => s.spent <= B * 0.6).sort((x, y) => x.spent - y.spent)[0];
+    if (thrifty && sc.every((s) => s.pid === thrifty.pid || s.spent > thrifty.spent))
+      add('🧠', 'Cimri dahi', thrifty.pid, `Sadece $${thrifty.spent} harcayıp ${sc.indexOf(thrifty) + 1}. oldu`);
+    const last = sc.at(-1);
+    if (sc.every((s) => s.pid === last.pid || s.spent < last.spent)) add('🛍️', 'Müsrif', last.pid, `$${last.spent} harcadı, yine de sonuncu`);
+  }
+
+  // Hiç ödül almayana teselli: kadrosundaki en iyi kayıt.
+  for (const s of sc) {
+    if (out.some((x) => x.pid === s.pid)) continue;
+    const p = player(room, s.pid);
+    const best = p.roster.slice().sort((x, y) => rating(y.itemId) - rating(x.itemId))[0];
+    if (best) add('🥄', 'Teselli ödülü', s.pid, `En azından ${name(best.itemId)} (${rating(best.itemId)}) onda`);
+  }
+  return out;
+}
+
+const DEFAULT_TITLES = [[90, '👑 Efsane kadro'], [86, '🔥 Çok güçlü'], [82, '💪 Sağlam'], [78, '🙂 İdare eder'], [0, '🥲 Zor bir sezon']];
+
+// Karne: her oyuncunun kadrosundan kısa, komik bir özet (yaşam tarzında hayat hikâyesi).
+function reportCards(room) {
+  const c = cat(room);
+  const story = c.story || {};
+  const titles = story.titles || DEFAULT_TITLES;
+  return scores(room).map((s) => {
+    const p = player(room, s.pid);
+    const items = p.roster.map((r) => ({ ...c.byId[r.itemId], value: c.byId[r.itemId].rating + (r.boost || 0) }));
+    const sorted = items.slice().sort((x, y) => y.value - x.value);
+    const best = sorted[0];
+    const worst = sorted.at(-1);
+    const lines = [];
+    // Baskın tarz (yaşam tarzında ikinci bilgi alanı).
+    if (story.styles) {
+      const count = {};
+      for (const it of items) if (it.info[1]) count[it.info[1]] = (count[it.info[1]] || 0) + 1;
+      const [top, n] = Object.entries(count).sort((x, y) => y[1] - x[1])[0] || [];
+      if (top) lines.push(`🎭 ${story.styles[top] || top} (${n}/${items.length} ${top})`);
+    }
+    for (const key of story.spotlight || []) {
+      const it = items.find((x) => x.slot === key);
+      const slot = c.slots.find((x) => x.key === key);
+      if (it && slot) lines.push(`${slot.icon || '•'} ${slot.label}: ${it.name}${story.notes && it.info[0] ? ` (${it.info[0].toLocaleLowerCase('tr')})` : ''}`);
+    }
+    if (best) lines.push(`⭐ ${story.best || 'Yıldızı'}: ${best.name} (${best.value})`);
+    if (worst && worst !== best) lines.push(`🫣 ${story.worst || 'Kara lekesi'}: ${worst.name} (${worst.value})`);
+    if (best && worst && best.value - worst.value >= 20) lines.push(`🤔 ${best.name} var ama ${worst.name}…`);
+    return { pid: s.pid, title: (titles.find(([min]) => s.avg >= min) || titles.at(-1))[1], lines };
+  });
+}
+
 // ---------- oyuncuya gönderilen görünüm ----------
 function view(room, pid, connected) {
   const c = cat(room);
@@ -747,7 +853,10 @@ function view(room, pid, connected) {
     }; }),
     auction: a && {
       n: a.n,
-      item: item(a.item),
+      // Gizli kutu: teklif sürerken ne olduğu kimseye gönderilmez.
+      item: a.mode === 'mystery' && a.state === 'bidding'
+        ? { id: 'gizli', name: 'Gizli kutu', slot: a.slot, info: [], image: null, rating: null, career: null, mystery: true }
+        : item(a.item),
       high: a.high,
       bidder: a.bidder,
       bids: a.bids.slice(-6),
@@ -773,6 +882,8 @@ function view(room, pid, connected) {
     tradeResults: room.phase === 'trade' ? [] : room.tradeResults.map((t) => ({ ...t, take: item(t.take), give: item(t.give) })),
     jokerResults: room.jokerResults.map((j) => ({ ...j, item: j.item && item(j.item), old: j.old && item(j.old) })),
     scores: room.phase === 'final' ? scores(room) : null,
+    awards: room.phase === 'final' ? awards(room) : null,
+    cards: room.phase === 'final' ? reportCards(room) : null,
     season: seasonView(room),
   };
 }
@@ -820,8 +931,19 @@ function loadSaved() {
   }
 }
 
+// Tepki (emoji / laf): geçerliyse ve çok sık değilse yayınlanacak veriyi döndürür.
+function reaction(room, p, i) {
+  i = Number(i);
+  if (!Number.isInteger(i) || i < 0 || i >= REACTION_COUNT || p.left) return null;
+  const now = Date.now();
+  if (now - (p.lastReact || 0) < REACTION_GAP) return null;
+  p.lastReact = now;
+  return { pid: p.id, i };
+}
+
 module.exports = {
   rooms,
+  reaction,
   GameError,
   createRoom,
   joinRoom,

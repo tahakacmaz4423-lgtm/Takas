@@ -8,6 +8,11 @@
     "Ülke"
   ],
   "ratingLabel": "Reyting",
+  "story": {
+    "titles": [[90, "👑 Rüya takım"], [86, "🔥 Şampiyonluk adayı"], [82, "💪 Avrupa kupası takımı"], [78, "🙂 Orta sıra takımı"], [0, "🥲 Küme düşme hattı"]],
+    "best": "Takımın yıldızı",
+    "worst": "Kadrodaki kara leke"
+  },
   "slots": [
     { "key": "GK", "label": "Kaleci", "count": 1 },
     { "key": "CB", "label": "Stoper", "count": 2 },

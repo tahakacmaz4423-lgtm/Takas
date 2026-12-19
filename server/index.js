@@ -116,6 +116,14 @@ io.on('connection', (socket) => {
     }),
   );
 
+  // Emoji / laf sokma: odadaki herkese anında gider, kaydedilmez.
+  socket.on('react', ({ i } = {}) => {
+    const room = game.rooms.get(socket.data.code);
+    const p = room?.players.find((x) => x.id === socket.data.pid);
+    const r = p && game.reaction(room, p, i);
+    if (r) for (const s of conns.get(room.code) || []) s.emit('react', r);
+  });
+
   socket.on('disconnect', () => detach(socket));
 });
 

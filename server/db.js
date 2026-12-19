@@ -48,6 +48,7 @@ function load() {
       chem: raw.chem || (raw.fields || []).slice(0, 2).map((f) => f.toLocaleLowerCase('tr')),
       unit: raw.unit || 'oyuncu', // kayıt için kullanılan kelime (oyuncu, araba, kalem…)
       slotWord: raw.slotWord || 'mevki', // slot için kullanılan kelime (mevki, sınıf, kategori…)
+      story: raw.story || null, // oyun sonu karnesi: başlıklar, tarz adları, öne çıkan slotlar
       slots: raw.slots,
       layout: raw.layout || null,
       items,

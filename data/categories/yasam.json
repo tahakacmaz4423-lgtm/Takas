@@ -7,6 +7,14 @@
   "unit": "kalem",
   "slotWord": "kategori",
   "ratingLabel": "Prestij",
+  "story": {
+    "titles": [[90, "👑 Kraliyet hayatı"], [86, "🥂 Rüya gibi bir hayat"], [82, "😎 Gayet keyifli bir hayat"], [78, "😐 İdare eder bir hayat"], [0, "🥲 Ay sonunu zor getiren bir hayat"]],
+    "styles": { "Lüks": "Sessiz lüks meraklısı", "Sade": "Kafası rahat, sade insan", "Entel": "Mahallenin entelektüeli", "Maceracı": "Bavulu hep hazır maceracı", "Sporcu": "Spor salonunun demirbaşı", "Geleneksel": "Ailesine bağlı, adetlerine sadık" },
+    "spotlight": ["KIZ", "MAAS", "EV"],
+    "notes": true,
+    "best": "Hayatının yıldızı",
+    "worst": "Kimseye söylemediği"
+  },
   "slots": [
     { "key": "KIZ", "label": "Kız arkadaş", "count": 1, "icon": "💕" },
     { "key": "CEVRE", "label": "Arkadaş çevresi", "count": 1, "icon": "👥" },

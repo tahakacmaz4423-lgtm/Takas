@@ -209,3 +209,42 @@ table.season { width: 100%; border-collapse: collapse; font-size: 15px; }
 table.season th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 6px; }
 table.season td { padding: 7px 6px; border-top: 1px solid rgba(255, 255, 255, .08); }
 table.season tr.lead td { color: var(--gold); }
+
+/* Gizli kutu */
+.pos.mysterytag { background: #b45cff; color: #fff; }
+
+/* Açıklama: kartlar sırayla çevrilir, damga basılır */
+.flip { position: relative; }
+.flip.anim { animation: flipin .5s cubic-bezier(.2,.8,.3,1.2) both; animation-delay: calc(.25s + var(--d) * .45s); transform-origin: 50% 50%; }
+@keyframes flipin { from { transform: perspective(600px) rotateX(85deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.stamp { position: absolute; right: 64px; top: 50%; translate: 0 -50%; rotate: -12deg; padding: 2px 10px; border: 3px solid; border-radius: 8px; font-family: "Barlow Condensed"; font-weight: 800; font-size: 22px; letter-spacing: .06em; pointer-events: none; background: rgba(0,0,0,.35); }
+.stamp.fiasco { color: #ff5a5a; border-color: #ff5a5a; }
+.stamp.bargain { color: #3ee08f; border-color: #3ee08f; }
+.flip.anim .stamp { animation: stampin .35s cubic-bezier(.3,1.6,.5,1) both; animation-delay: calc(.5s + var(--d) * .45s); }
+@keyframes stampin { from { scale: 2.6; opacity: 0; } to { scale: 1; opacity: 1; } }
+
+/* Ödül töreni ve karne */
+.award { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); animation: flipin .5s both; animation-delay: calc(.3s + var(--d) * .35s); }
+.award:first-of-type { border-top: 0; }
+.award .aicon { font-size: 34px; flex: none; width: 44px; text-align: center; }
+.award small { color: rgba(255,255,255,.72); }
+.rcard { padding: 10px 12px; margin: 8px 0; border-radius: 12px; background: rgba(255,255,255,.06); }
+.rtitle { font-weight: 700; margin-bottom: 4px; }
+.rtitle .rt-t { display: block; font-family: "Barlow Condensed"; font-size: 22px; color: var(--gold); }
+.rline { font-size: 14px; line-height: 1.45; padding: 2px 0; }
+
+/* Tepkiler */
+#react { position: fixed; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#react[hidden], #tray[hidden] { display: none; }
+#reactbtn { width: 54px; height: 54px; border-radius: 50%; font-size: 28px; padding: 0; background: #ffc21a; border: 0; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+#tray { width: min(320px, calc(100vw - 24px)); display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-radius: 16px; background: #0d2a1f; box-shadow: 0 10px 30px rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.12); }
+#tray button { min-height: 40px; border-radius: 12px; border: 0; background: rgba(255,255,255,.1); color: #fff; font: inherit; font-size: 14px; padding: 6px 10px; }
+#tray button.emo { font-size: 24px; width: calc(25% - 5px); padding: 4px 0; }
+#tray button.phrase { flex: 1 1 calc(50% - 6px); }
+#bubbles { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.bubble { position: absolute; bottom: 90px; max-width: 70vw; padding: 8px 12px; border-radius: 16px; background: rgba(0,0,0,.78); color: #fff; font-size: 15px; animation: floatup 3.2s ease-out forwards; }
+.bubble.emo { font-size: 30px; }
+.bubble.emo b { font-size: 13px; }
+.bubble .dot { vertical-align: middle; }
+@keyframes floatup { 0% { transform: translateY(30px) scale(.6); opacity: 0; } 12% { transform: translateY(0) scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-46vh); opacity: 0; } }
+main#app { padding-bottom: 84px; }

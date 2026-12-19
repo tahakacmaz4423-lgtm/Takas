@@ -227,6 +227,7 @@
   async function handle(ev, p, ack) {
     try {
       if (ev === 'categories') return ack(DB.listCategories());
+      if (ev === 'react') return fire('react', { pid: myId, i: p.i }); // bu sürümde tepkiler sadece kendi ekranında
 
       if (ev === 'bots') {
         reset();

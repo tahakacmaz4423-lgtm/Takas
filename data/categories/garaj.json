@@ -13,6 +13,11 @@
   "unit": "araba",
   "slotWord": "sınıf",
   "ratingLabel": "Puan",
+  "story": {
+    "titles": [[90, "👑 Koleksiyoner garajı"], [86, "🔥 Hayallerin garajı"], [82, "🏎️ Hız tutkunu"], [78, "🔧 Hafta sonu tamircisi"], [0, "🛞 Sanayi müdavimi"]],
+    "best": "Garajın yıldızı",
+    "worst": "Garajın utancı"
+  },
   "wikiMatch": "car|automobile|vehicle|coupé|coupe|sedan|SUV|roadster|hatchback|crossover|grand tourer|racing|manufactur",
   "slots": [
     {

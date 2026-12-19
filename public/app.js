@@ -75,6 +75,10 @@
       wheelTick() { tone(1700, 0.025, 'square', 0.04); },
       wheelWin(mine) { tone(660, 0.12, 'triangle'); tone(990, 0.25, 'triangle', 0.14, 0.12); if (mine) buzz(200); },
       sealed() { tone(600, 0.1, 'sine'); tone(900, 0.12, 'sine', 0.12, 0.1); },
+      mystery() { [700, 500, 900, 1200].forEach((f, i) => tone(f, 0.09, 'triangle', 0.1, i * 0.08)); },
+      flip(good) { tone(good ? 880 : 520, 0.08, 'triangle', 0.1); },
+      stamp(good) { if (good) [784, 1046].forEach((f, i) => tone(f, 0.16, 'triangle', 0.14, i * 0.1)); else { tone(180, 0.3, 'sawtooth', 0.08); } buzz(good ? 60 : [40, 30, 40]); },
+      pop() { tone(1300, 0.05, 'sine', 0.08); },
       reveal() { [392, 523, 659].forEach((f, i) => tone(f, 0.14, 'sine', 0.12, i * 0.07)); },
       win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.16, 'triangle', 0.16, i * 0.14)); buzz([100, 60, 100, 60, 200]); },
     };
@@ -90,7 +94,7 @@
       else if (st.phase === 'final') Sound.reveal();
     }
     if (!a || st.phase !== 'auction') return;
-    if (!pa || pa.n !== a.n) { if (a.mode === 'sealed') Sound.sealed(); return; }
+    if (!pa || pa.n !== a.n) { if (a.mode === 'sealed') Sound.sealed(); else if (a.mode === 'mystery') Sound.mystery(); return; }
     if (a.bids.length && a.high > pa.high && a.state === 'bidding') {
       if (a.bidder === st.me) Sound.myBid();
       else if (pa.bidder === st.me) Sound.outbid();
@@ -116,6 +120,7 @@
   socket.on('joined', (s) => { session = { code: s.code, token: s.token }; store.set('takas.session', session); });
   socket.on('left', () => { session = null; S = null; store.del('takas.session'); render(); });
   socket.on('toast', toast);
+  socket.on('react', showReaction);
   socket.on('livestat', (t) => { const el = $('#livestat'); if (el) el.textContent = t; });
   socket.on('state', (st) => {
     offset = st.now - Date.now();
@@ -171,11 +176,20 @@
   const RL = () => (S.category.ratingLabel || 'Reyting').toLocaleLowerCase('tr');
   const plural = (w) => w + (/[aıou][^aeıioöuü]*$/.test(w) ? 'lar' : 'ler');
   const rosterSize = () => S.category.slots.reduce((s, x) => s + x.count, 0);
+  // Kelepir / fiyasko damgası (sunucudaki ödül kuralıyla aynı).
+  function stampOf(rating, price, type) {
+    const B = S.settings.budget;
+    if (rating == null) return null;
+    if (type === 'sold' && ((price >= Math.max(8, B * 0.12) && rating < 80) || (price >= B * 0.25 && rating < 85))) return 'fiasco';
+    if (rating >= 86 && (type === 'wheel' || price <= Math.max(2, B * 0.04))) return 'bargain';
+    return null;
+  }
+  const STAMP = { fiasco: 'FİYASKO', bargain: 'KELEPİR' };
   const initials = (n) => n.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   // Fotoğraf yoksa ya da yüklenemezse baş harfler gösterilir.
   // Fotoğrafı olmayan kategorilerde (yaşam tarzı gibi) slotun simgesi gösterilir.
   const face = (it, cls = 'face') => {
-    const icon = slotOf(it.slot)?.icon;
+    const icon = it.mystery ? '🎁' : slotOf(it.slot)?.icon;
     const ini = icon || initials(it.name);
     return `<span class="${cls}${icon && !it.image ? ' icon' : ''}${S.category.layout ? '' : ' obj'}" data-ini="${esc(ini)}">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async">` : esc(ini)}</span>`;
   };
@@ -235,10 +249,11 @@
 
   // ---------- ekranlar ----------
   function render() {
-    if (!S) return renderHome();
+    if (!S) { syncReact(); return renderHome(); }
     const fn = { lobby: renderLobby, auction: renderAuction, reveal: renderReveal, protect: renderProtect, trade: renderTrade, tradeResult: renderTradeResult, joker: renderJoker, jokerResult: renderJokerResult, final: renderFinal }[S.phase];
     app.innerHTML = fn();
     syncWheel();
+    syncReact();
   }
 
   function renderHome() {
@@ -394,9 +409,9 @@
       <div class="card">
         <div class="cardtop">
           ${face(a.item, 'photo')}
-          <div><span class="pos">${esc(slot.label)}</span>${sealed ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}
+          <div><span class="pos">${esc(slot.label)}</span>${sealed ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}
           <div class="name">${esc(a.item.name)}</div>
-          <div class="info">${infoLine(a.item)}</div></div>
+          <div class="info">${a.item.mystery ? `Ne olduğu satılınca belli olur. 95'lik de çıkabilir, en kötüsü de!` : infoLine(a.item)}</div></div>
         </div>
         ${chemHint(a.item)}
         <div class="bidline"><div><small style="color:var(--muted)">${sealed && a.state === 'bidding' ? 'Teklifler gizli' : leader ? esc(leader.name) : 'Henüz teklif yok'}</small><div class="num">${sealed && a.state === 'bidding' ? '📩' : '$' + a.high}</div></div></div>
@@ -411,15 +426,28 @@
       ${rosters()}`;
   }
 
+  // Açıklama ekranı: kartlar sırayla çevrilir, kelepir/fiyasko damgası basılır (her aşamada bir kez canlandırılır).
+  let revealAnimFor = null;
   function renderReveal() {
     const slot = slotOf(S.stage.slot);
     const res = S.stage.results;
+    const key = `${S.code}-${S.stageIndex}`;
+    const anim = revealAnimFor !== key;
+    revealAnimFor = key;
+    let k = 0;
+    const plan = [];
     const byPlayer = S.players.map((p) => {
       const got = res.filter((r) => r.type !== 'discarded' && r.pid === p.id);
       return `<div class="panel" style="margin:8px 0"><h3>${dot(p)} ${esc(p.name)}</h3><div class="list">${got
-        .map((r) => itemRow(r.item, { extra: ` · ${r.type === 'wheel' ? 'çarktan bedava' : '$' + r.price}` }))
+        .map((r) => {
+          const st = stampOf(r.item.rating, r.price, r.type);
+          const d = k++;
+          plan.push({ d, st, good: r.item.rating >= 85 });
+          return `<div class="flip ${anim ? 'anim' : ''}" style="--d:${d}">${itemRow(r.item, { extra: ` · ${r.type === 'wheel' ? 'çarktan bedava' : '$' + r.price}` })}${st ? `<span class="stamp ${st}">${STAMP[st]}</span>` : ''}</div>`;
+        })
         .join('') || '<p class="muted">—</p>'}</div></div>`;
     }).join('');
+    if (anim) for (const x of plan) setTimeout(() => { if (S?.phase === 'reveal') (x.st ? Sound.stamp(x.st === 'bargain') : Sound.flip(x.good)); }, 250 + x.d * 450 + (x.st ? 250 : 0));
     const gone = res.filter((r) => r.type === 'discarded');
     return `${header(esc(slot.label) + ' bitti')}
       <h2>${esc(slot.label)}: ${plural(RL())} açıklandı</h2>
@@ -574,10 +602,48 @@
       <h2>${esc(pl(sc[0].pid).name)} kazandı</h2>
       <p class="muted">Sıralama ${rosterSize()} ${U().x} ortalamasına göre: ${RL()} (jokerler dahil) + uyum. Eşitlikte kalan bütçe kazanır.</p>
       ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''} · harcanan $${s.spent} · kalan $${s.budget}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
+      ${S.awards?.length ? `<div class="panel"><h3>🏆 Ödül töreni</h3>${S.awards.map((w, i) => `<div class="award" style="--d:${i}"><span class="aicon">${w.icon}</span><div><b>${esc(w.title)}</b> · ${pname(w.pid)}<br><small>${esc(w.text)}</small></div></div>`).join('')}</div>` : ''}
+      ${S.cards?.length ? `<div class="panel"><h3>${S.category.unit === 'kalem' ? '📖 Hayat hikâyeleri' : S.category.unit === 'araba' ? '📋 Garaj karneleri' : '📋 Takım karneleri'}</h3>${S.cards.map((c) => `<div class="rcard"><div class="rtitle">${pname(c.pid)} <span class="rt-t">${esc(c.title)}</span></div>${c.lines.map((l) => `<div class="rline">${esc(l)}</div>`).join('')}</div>`).join('')}</div>` : ''}
       ${seasonTable()}
       ${isHost() ? '<button class="primary wide bigbtn" data-act="restart">Yeni oyun (aynı oda)</button>' : '<p class="muted" style="text-align:center">Yeni oyunu oda sahibi başlatabilir.</p>'}
       <div class="sp"></div><button class="ghost wide" id="quit">Odadan çık</button>
       ${rosters()}`;
+  }
+
+  // ---------- tepkiler: emoji ve laf sokma ----------
+  // Sıra sunucudaki REACTION_COUNT ile aynı uzunlukta olmalı.
+  const REACTS = ['😂', '🔥', '💸', '🤡', '😱', '👏', '😭', '🤑', 'Çok pahalı kardeşim 💸', 'Hayırlı olsun 😂', 'Bunu da mı alıyorsun?', 'Kelepir kaçtı 🤑', 'Ağlama 😭', 'Bekle sıranı 😏'];
+  const reactBox = document.createElement('div');
+  reactBox.id = 'react';
+  reactBox.hidden = true;
+  reactBox.innerHTML = `<div id="tray" hidden>${REACTS.map((t, i) => `<button data-react="${i}" class="${i < 8 ? 'emo' : 'phrase'}">${t}</button>`).join('')}</div><button id="reactbtn" aria-label="Tepki gönder">😀</button>`;
+  const bubbles = document.createElement('div');
+  bubbles.id = 'bubbles';
+  document.body.append(reactBox, bubbles);
+  reactBox.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    const tray = $('#tray');
+    if (t.id === 'reactbtn') { tray.hidden = !tray.hidden; return; }
+    if (t.dataset.react != null) { socket.emit('react', { i: Number(t.dataset.react) }); tray.hidden = true; }
+  });
+  function syncReact() {
+    const show = !!S && !me()?.left;
+    reactBox.hidden = !show;
+    if (!show) $('#tray').hidden = true;
+  }
+  function showReaction({ pid, i }) {
+    const p = S && pl(pid);
+    const text = REACTS[i];
+    if (!p || !text) return;
+    const el = document.createElement('div');
+    el.className = `bubble ${i < 8 ? 'emo' : ''}`;
+    el.style.left = `${8 + Math.random() * 55}%`;
+    el.innerHTML = `${dot(p)} <b>${esc(p.name)}</b> ${esc(text)}`;
+    bubbles.append(el);
+    while (bubbles.children.length > 6) bubbles.firstChild.remove();
+    setTimeout(() => el.remove(), 3200);
+    if (pid !== S.me) Sound.pop();
   }
 
   // ---------- çark ----------

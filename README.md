@@ -33,6 +33,14 @@ Reytingler o mevkinin turu bitince açıklanır.
   "Efsane" ve "Serbest" kulüp sayılmaz). Açık artırmada "Kadronda 2 Türkiye oyuncusu var" gibi ipucu çıkar.
 - 🏆 **Sezon tablosu**: Aynı odada arka arkaya oynanan oyunlarda 1. olan 3, 2. olan 1 puan alır. Oda sahibi sıfırlayabilir.
 - 🔊 **Ses ve titreşim**: Teklif, geçilme, son 3 saniye, satış, çark ve galibiyet sesleri. Üstteki 🔊 ile kapatılır.
+- 🎁 **Gizli kutu**: Açık artırmaların ~%12'sinde ne çıktığı satılana (ya da çarka düşene) kadar görünmez; sunucu içeriği göndermez.
+- 🃏 **Açıklama anı**: Bir mevki bitince kartlar sırayla çevrilir. Pahalıya alınıp düşük çıkana kırmızı **FİYASKO**,
+  ucuza ya da çarktan gelen 86+ olana yeşil **KELEPİR** damgası basılır.
+- 😂 **Tepkiler**: Sağ alttaki 😀 düğmesiyle emoji ya da hazır laf ("Çok pahalı kardeşim 💸") gönderilir, herkesin ekranında uçar.
+- 🏆 **Ödül töreni**: Oyun sonunda Fiyasko, Kelepir, Çark şanslısı, Çark kurbanı, Takas kurbanı, Cimri dahi, Müsrif;
+  ödül alamayana teselli ödülü.
+- 📖 **Karne / hayat hikâyesi**: Herkese ortalamaya göre bir unvan, yıldızı, kara lekesi ve "X var ama Y…" yorumu.
+  Yaşam tarzında baskın tarz, kız arkadaş, maaş ve ev de yazılır. Ayarı kategori dosyasındaki `story` alanında.
 
 ## İnternete kurma (mobil veriyle oynamak için)
 

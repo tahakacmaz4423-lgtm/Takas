@@ -16,7 +16,7 @@ const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0 };
+const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0 };
 const rnd = (n) => Math.floor(Math.random() * n);
 const fail = (m) => { console.error('HATA:', m); srv.kill(); process.exit(1); };
 setTimeout(() => fail('zaman aşımı'), 120000);
@@ -58,6 +58,10 @@ function play(b, st) {
     if (a.state !== 'bidding') {
       once(b, `res${a.n}`, () => { if (b.i === 0) stats[a.state === 'sold' ? 'sold' : a.state === 'discarded' ? 'discarded' : 'wheel']++; });
       return;
+    }
+    if (a.mode === 'mystery') {
+      if (a.item.id !== 'gizli' || a.item.rating != null || a.item.info.length) fail('Gizli kutu içeriği sızdı');
+      if (b.i === 0) once(b, `m${a.n}`, () => stats.mystery++);
     }
     if (a.status[st.me] !== 'in' || a.bidder === st.me) return;
     if (a.mode === 'sealed') {
@@ -124,6 +128,8 @@ function check(st) {
   if (new Set(all).size !== all.length) fail('Aynı oyuncu iki kadroda');
   if (LEAVE && !st.players.some((p) => p.left)) fail('Ayrılan oyuncu işaretlenmedi');
   if (st.scores.length !== FINISHERS) fail('Sıralamada ayrılan oyuncu var');
+  if (!st.scores.every((s) => st.awards.some((w) => w.pid === s.pid))) fail('Ödülsüz oyuncu kaldı');
+  if (st.cards.length !== FINISHERS || st.cards.some((c) => !c.title || !c.lines.length)) fail('Karne eksik');
   // Joker etkisi skora yansıdı mı: ortalama = (reyting + boost) ortalaması
   for (const sc of st.scores) {
     const p = st.players.find((x) => x.id === sc.pid);
@@ -146,7 +152,9 @@ function check(st) {
   if (st.season.games !== 1) fail('Sezon tablosuna işlenmedi');
   if (st.season.rows[0].pid !== st.scores[0].pid || st.season.rows[0].pts !== 3) fail('Sezon puanı yanlış');
   if (!stats.resumed) fail('Yeniden bağlanma test edilmedi');
-  console.log('Satış:', stats.sold, 'Çark:', stats.wheel, 'Boşa giden:', stats.discarded, 'Kapalı zarf:', stats.sealed);
+  console.log('Satış:', stats.sold, 'Çark:', stats.wheel, 'Boşa giden:', stats.discarded, 'Kapalı zarf:', stats.sealed, 'Gizli kutu:', stats.mystery);
+  console.log('Ödüller:', st.awards.map((w) => `${w.icon} ${w.title}: ${w.text}`).join(' | '));
+  console.log('Karne:', st.cards.map((c) => c.title + ' / ' + c.lines.join(' / ')).join('\n       '));
   console.log('Uyum:', st.players.map((p) => `${p.name} +${p.roster.reduce((s, r) => s + r.chem, 0)}`).join(', '));
   console.log('Sezon:', st.season.rows.map((r) => `${r.name} ${r.pts}`).join(', '));
   console.log('Takaslar:', st.tradeResults.map((t) => t.result).join(', ') || '-');
