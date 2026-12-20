@@ -612,7 +612,7 @@
   }
 
   // ---------- geliştirici modu ----------
-  // Alttaki sürüm yazısına 2,5 saniye içinde 5 kez dokununca açılır/kapanır. Şifre sunucuda.
+  // Alttaki sürüm yazısına 2,5 saniye içinde 5 kez dokununca açılır/kapanır.
   const devLine = (showCur) => (S.dev ? `<div class="dvline">${showCur && S.dev.cur ? `${esc(S.dev.cur.name)} ${S.dev.cur.rating} · ` : ''}${S.dev.next ? `› ${esc(S.dev.next.name)} ${S.dev.next.rating}` : ''}</div>` : '');
   let devTaps = [];
   document.querySelector('.credit')?.addEventListener('click', () => {
@@ -621,9 +621,7 @@
     if (devTaps.length < 5 || !S) return;
     devTaps = [];
     const buzz = () => navigator.vibrate && navigator.vibrate(30);
-    if (S.dev) return socket.emit('dev', { off: true }, buzz);
-    const pin = prompt('Kod');
-    if (pin) socket.emit('dev', { pin }, (r) => r?.ok && buzz());
+    socket.emit('dev', { off: !!S.dev }, (r) => r?.ok && buzz());
   });
 
   // ---------- tepkiler: emoji ve laf sokma ----------
