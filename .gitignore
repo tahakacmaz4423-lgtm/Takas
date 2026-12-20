@@ -1,3 +1,4 @@
 node_modules/
 data/rooms.json
 dist/
+.shots/

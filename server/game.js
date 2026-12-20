@@ -62,8 +62,8 @@ const player = (room, pid) => room.players.find((p) => p.id === pid);
 const active = (room) => room.players.filter((p) => !p.left);
 const need = (room, p, slot) => slot.count - p.roster.filter((r) => r.slot === slot.key).length;
 const owned = (room) => new Set(room.players.flatMap((p) => p.roster.map((r) => r.itemId)));
-// Pas hakkı bitmişse "istemiyorum" çarka girer; geliştirici modundaki oyuncu çarka girmez.
-const passState = (room, id) => (room.stage.passes[id] > 0 || player(room, id)?.dev ? 'passed' : 'refused');
+// Pas hakkı bitmişse "istemiyorum" çarka girer.
+const passState = (room, id) => (room.stage.passes[id] > 0 ? 'passed' : 'refused');
 
 function drawItem(room, slotKey) {
   const c = cat(room);
@@ -487,8 +487,10 @@ function noBid(room) {
     if (st === 'passed') room.stage.passes[id] = Math.max(0, room.stage.passes[id] - 1);
     if (st === 'refused') refused.push(id);
   }
-  if (refused.length) {
-    const winner = pick(refused);
+  // Geliştirici modundaki oyuncu çarkta görünür ama çark onda durmaz; çarkta tek başınaysa kayıt geri gider.
+  const winners = refused.filter((id) => !player(room, id)?.dev);
+  if (winners.length) {
+    const winner = pick(winners);
     a.state = 'wheel';
     a.result = { type: 'wheel', pid: winner, candidates: shuffle(refused), price: 0 };
     room.stage.results.push({ item: a.item, ...a.result });
