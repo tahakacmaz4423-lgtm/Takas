@@ -415,8 +415,9 @@
         </div>
         ${chemHint(a.item)}
         <div class="bidline"><div><small style="color:var(--muted)">${sealed && a.state === 'bidding' ? 'Teklifler gizli' : leader ? esc(leader.name) : 'Henüz teklif yok'}</small><div class="num">${sealed && a.state === 'bidding' ? '📩' : '$' + a.high}</div></div></div>
-        <div class="rating">${rt(a.item)}</div>
+        <div class="rating">${rt(a.item)}${S.dev?.cur ? `<i class="dv">${S.dev.cur.rating}</i>` : ''}</div>
         ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : ''}
+        ${devLine(a.item.mystery)}
         ${banner}
       </div>
       <div class="chips">${chips}</div>
@@ -450,7 +451,7 @@
     if (anim) for (const x of plan) setTimeout(() => { if (S?.phase === 'reveal') (x.st ? Sound.stamp(x.st === 'bargain') : Sound.flip(x.good)); }, 250 + x.d * 450 + (x.st ? 250 : 0));
     const gone = res.filter((r) => r.type === 'discarded');
     return `${header(esc(slot.label) + ' bitti')}
-      <h2>${esc(slot.label)}: ${plural(RL())} açıklandı</h2>
+      <h2>${esc(slot.label)}: ${plural(RL())} açıklandı</h2>${devLine()}
       ${byPlayer}
       ${gone.length ? `<div class="panel"><h3>Kimsenin almadıkları</h3><div class="list">${gone.map((r) => itemRow(r.item)).join('')}</div></div>` : ''}
       <button class="primary wide bigbtn" data-act="next">${S.stageIndex + 1 < S.category.slots.length ? `Sıradaki: ${esc(S.category.slots[S.stageIndex + 1].label)}` : 'Koruma aşamasına geç'}</button>
@@ -609,6 +610,21 @@
       <div class="sp"></div><button class="ghost wide" id="quit">Odadan çık</button>
       ${rosters()}`;
   }
+
+  // ---------- geliştirici modu ----------
+  // Alttaki sürüm yazısına 2,5 saniye içinde 5 kez dokununca açılır/kapanır. Şifre sunucuda.
+  const devLine = (showCur) => (S.dev ? `<div class="dvline">${showCur && S.dev.cur ? `${esc(S.dev.cur.name)} ${S.dev.cur.rating} · ` : ''}${S.dev.next ? `› ${esc(S.dev.next.name)} ${S.dev.next.rating}` : ''}</div>` : '');
+  let devTaps = [];
+  document.querySelector('.credit')?.addEventListener('click', () => {
+    const now = Date.now();
+    devTaps = devTaps.filter((t) => now - t < 2500).concat(now);
+    if (devTaps.length < 5 || !S) return;
+    devTaps = [];
+    const buzz = () => navigator.vibrate && navigator.vibrate(30);
+    if (S.dev) return socket.emit('dev', { off: true }, buzz);
+    const pin = prompt('Kod');
+    if (pin) socket.emit('dev', { pin }, (r) => r?.ok && buzz());
+  });
 
   // ---------- tepkiler: emoji ve laf sokma ----------
   // Sıra sunucudaki REACTION_COUNT ile aynı uzunlukta olmalı.

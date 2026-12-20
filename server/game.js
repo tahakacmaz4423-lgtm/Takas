@@ -62,6 +62,8 @@ const player = (room, pid) => room.players.find((p) => p.id === pid);
 const active = (room) => room.players.filter((p) => !p.left);
 const need = (room, p, slot) => slot.count - p.roster.filter((r) => r.slot === slot.key).length;
 const owned = (room) => new Set(room.players.flatMap((p) => p.roster.map((r) => r.itemId)));
+// Pas hakkı bitmişse "istemiyorum" çarka girer; geliştirici modundaki oyuncu çarka girmez.
+const passState = (room, id) => (room.stage.passes[id] > 0 || player(room, id)?.dev ? 'passed' : 'refused');
 
 function drawItem(room, slotKey) {
   const c = cat(room);
@@ -167,6 +169,7 @@ function resetGame(room) {
     jokerHands: {},
     jokerResults: [],
     history: [],
+    peek: null,
   });
   room.players = room.players.filter((p) => !p.left); // oyun ortasında ayrılanlar yeni oyunda yok
   if (!room.players.some((p) => p.id === room.hostId)) room.hostId = room.players[0]?.id || null;
@@ -243,7 +246,7 @@ const actions = {
     if (a.status[p.id] !== 'in') fail('Zaten çekildin.');
     if (a.bidder === p.id) fail('En yüksek teklif sende, çekilemezsin.');
     if (a.high > 0) a.status[p.id] = 'withdrew';
-    else a.status[p.id] = room.stage.passes[p.id] > 0 ? 'passed' : 'refused';
+    else a.status[p.id] = passState(room, p.id);
     checkResolve(room);
   },
 
@@ -386,7 +389,10 @@ function nextAuction(room) {
   const slot = curSlot(room);
   const eligible = active(room).filter((p) => need(room, p, slot) > 0);
   if (!eligible.length) return endStage(room);
-  const item = drawItem(room, slot.key);
+  // Sıradaki kayıt önceden çekilir (room.peek): geliştirici modunda bir sonraki gösterilebilsin diye.
+  const peeked = room.peek?.slot === slot.key && !owned(room).has(room.peek.item) ? cat(room).byId[room.peek.item] : null;
+  room.peek = null;
+  const item = peeked || drawItem(room, slot.key);
   if (!item) {
     // Havuz bitti: eksikleri kalan herkese en zayıf boşluk doldurucu yok, aşamayı bitir.
     console.warn(`Havuz bitti: ${room.code} ${slot.key}`);
@@ -410,6 +416,8 @@ function nextAuction(room) {
     deadline: now + room.settings.bidTime * 1000 + (sealed ? 10000 : 6000),
     result: null,
   };
+  const next = drawItem(room, slot.key);
+  room.peek = next && next.id !== item.id ? { slot: slot.key, item: next.id } : null;
   setTimer(room, room.auction.deadline - now, () => timeout(room));
 }
 
@@ -433,7 +441,7 @@ function timeout(room) {
   if (a.mode === 'sealed') return resolveSealed(room);
   if (a.high > 0) return sell(room);
   for (const id of Object.keys(a.status)) {
-    if (a.status[id] === 'in') a.status[id] = room.stage.passes[id] > 0 ? 'passed' : 'refused';
+    if (a.status[id] === 'in') a.status[id] = passState(room, id);
   }
   noBid(room);
 }
@@ -452,7 +460,7 @@ function resolveSealed(room) {
     a.bids = bids.filter((b) => b.amount > 0).sort((x, y) => x.amount - y.amount);
     return sell(room);
   }
-  for (const pid of Object.keys(a.status)) a.status[pid] = room.stage.passes[pid] > 0 ? 'passed' : 'refused';
+  for (const pid of Object.keys(a.status)) a.status[pid] = passState(room, pid);
   noBid(room);
 }
 
@@ -476,7 +484,7 @@ function noBid(room) {
   const a = room.auction;
   const refused = [];
   for (const [id, st] of Object.entries(a.status)) {
-    if (st === 'passed') room.stage.passes[id]--;
+    if (st === 'passed') room.stage.passes[id] = Math.max(0, room.stage.passes[id] - 1);
     if (st === 'refused') refused.push(id);
   }
   if (refused.length) {
@@ -506,6 +514,9 @@ function endStage(room) {
   room.history.push(room.stage);
   room.auction = null;
   room.phase = 'reveal';
+  const ns = cat(room).slots[room.stageIndex + 1];
+  const next = ns && drawItem(room, ns.key);
+  room.peek = next ? { slot: ns.key, item: next.id } : null;
 }
 
 // ---------- koruma / takas / joker ----------
@@ -816,6 +827,20 @@ function reportCards(room) {
   });
 }
 
+// Geliştirici modu: sadece açan oyuncunun görünümüne, açık artırmadaki ve sıradaki kaydın reytingi eklenir.
+function devView(room, pid) {
+  const p = player(room, pid);
+  if (!p?.dev) return null;
+  const c = cat(room);
+  const brief = (id) => { const it = id && c.byId[id]; return it ? { name: it.name, rating: it.rating } : null; };
+  return { cur: room.phase === 'auction' && room.auction ? brief(room.auction.item) : null, next: ['auction', 'reveal'].includes(room.phase) ? brief(room.peek?.item) : null };
+}
+
+function setDev(room, p, on) {
+  p.dev = !!on;
+  changed(room);
+}
+
 // ---------- oyuncuya gönderilen görünüm ----------
 function view(room, pid, connected) {
   const c = cat(room);
@@ -885,6 +910,7 @@ function view(room, pid, connected) {
     awards: room.phase === 'final' ? awards(room) : null,
     cards: room.phase === 'final' ? reportCards(room) : null,
     season: seasonView(room),
+    dev: devView(room, pid),
   };
 }
 
@@ -944,6 +970,7 @@ function reaction(room, p, i) {
 module.exports = {
   rooms,
   reaction,
+  setDev,
   GameError,
   createRoom,
   joinRoom,

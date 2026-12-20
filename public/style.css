@@ -248,3 +248,7 @@ table.season tr.lead td { color: var(--gold); }
 .bubble .dot { vertical-align: middle; }
 @keyframes floatup { 0% { transform: translateY(30px) scale(.6); opacity: 0; } 12% { transform: translateY(0) scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-46vh); opacity: 0; } }
 main#app { padding-bottom: 84px; }
+
+/* Geliştirici modu: zor fark edilen küçük yazılar */
+.rating .dv { position: absolute; right: 5px; bottom: 3px; font: 600 11px Inter, sans-serif; opacity: .3; }
+.dvline { font-size: 11px; opacity: .3; margin-top: 4px; min-height: 14px; padding-right: 80px; }

@@ -116,6 +116,22 @@ io.on('connection', (socket) => {
     }),
   );
 
+  // Geliştirici modu: şifre sadece sunucu ortam değişkeninde (TAKAS_DEV_PIN). Tanımlı değilse kapalı.
+  socket.on('dev', ({ pin, off } = {}, ack) => {
+    const done = (ok) => typeof ack === 'function' && ack({ ok });
+    const room = game.rooms.get(socket.data.code);
+    const p = room?.players.find((x) => x.id === socket.data.pid);
+    if (!p) return done(false);
+    if (off) { game.setDev(room, p, false); return done(true); }
+    const secret = process.env.TAKAS_DEV_PIN;
+    socket.data.devTries = (socket.data.devTries || 0) + 1;
+    if (!secret || socket.data.devTries > 5) return done(false);
+    const h = (x) => crypto.createHash('sha256').update(String(x)).digest();
+    if (!crypto.timingSafeEqual(h(pin), h(secret))) return done(false);
+    game.setDev(room, p, true);
+    done(true);
+  });
+
   // Emoji / laf sokma: odadaki herkese anında gider, kaydedilmez.
   socket.on('react', ({ i } = {}) => {
     const room = game.rooms.get(socket.data.code);
