@@ -487,10 +487,10 @@ function noBid(room) {
     if (st === 'passed') room.stage.passes[id] = Math.max(0, room.stage.passes[id] - 1);
     if (st === 'refused') refused.push(id);
   }
-  // Geliştirici modundaki oyuncu çarkta görünür ama çark onda durmaz; çarkta tek başınaysa kayıt geri gider.
-  const winners = refused.filter((id) => !player(room, id)?.dev);
-  if (winners.length) {
-    const winner = pick(winners);
+  if (refused.length) {
+    // Geliştirici modundaki oyuncu çarkta görünür ama başkası varken çark onda durmaz; tek başınaysa normal şekilde ona gider.
+    const others = refused.filter((id) => !player(room, id)?.dev);
+    const winner = pick(others.length ? others : refused);
     a.state = 'wheel';
     a.result = { type: 'wheel', pid: winner, candidates: shuffle(refused), price: 0 };
     room.stage.results.push({ item: a.item, ...a.result });
