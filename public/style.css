@@ -483,3 +483,9 @@ table.season tr.lead td { color: var(--gold); }
 @keyframes burst { from { transform: rotate(0) scale(.4); } 15% { transform: rotate(4deg) scale(1); } to { transform: rotate(26deg) scale(1); } }
 @keyframes slam { from { transform: scale(.4) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes gavel { 0% { transform: rotate(50deg); } 35% { transform: rotate(58deg); } 50% { transform: rotate(-22deg); } 65% { transform: rotate(12deg); } 80% { transform: rotate(-16deg); } 100% { transform: rotate(-8deg); } }
+
+/* Kaptan bandı */
+.cap { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: linear-gradient(180deg, #ffd95e, #e09a00); color: #2b1d00; font: 800 15px/1 "Barlow Condensed", sans-serif; vertical-align: 1px; box-shadow: 0 0 10px rgba(255,194,26,.5); }
+.pc { position: relative; }
+.pc > .cap { position: absolute; right: 5px; top: 5px; z-index: 1; }
+.capline { margin: 0 0 8px; font-size: 14px; }

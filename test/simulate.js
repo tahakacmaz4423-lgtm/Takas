@@ -90,7 +90,9 @@ function play(b, st) {
   } else if (['reveal', 'tradeResult', 'jokerResult'].includes(st.phase)) {
     if (b.i === 0) once(b, `next-${st.phase}-${st.stageIndex}`, () => act(b, 'next'));
   } else if (st.phase === 'protect' && !me.protected) {
-    once(b, 'protect', () => act(b, 'protect', { ids: me.roster.slice(0, st.protectCount).map((r) => r.id) }));
+    once(b, 'protect', () => act(b, 'protect', { ids: me.roster.slice(0, st.protectCount).map((r) => r.id), captain: me.roster.at(-1 - b.i).id }));
+  } else if (st.phase === 'protect' && st.players.some((p) => p.id !== st.me && p.captain)) {
+    fail('Rakibin kaptanı koruma bitmeden göründü');
   } else if (st.phase === 'trade' && !st.myTrade) {
     once(b, 'trade', () => {
       const prot = new Set(me.protected);
@@ -142,7 +144,12 @@ function check(st) {
   // Joker etkisi skora yansıdı mı: ortalama = (reyting + boost) ortalaması
   for (const sc of st.scores) {
     const p = st.players.find((x) => x.id === sc.pid);
-    const avg = Math.round((p.roster.reduce((s, r) => s + r.rating + (r.boost || 0) + (r.chem || 0), 0) / p.roster.length) * 10) / 10;
+    if (!p.captain) fail(`${p.name} kaptanı yok`);
+    const val = (r) => r.rating + (r.boost || 0) + (r.chem || 0);
+    const cap = p.roster.find((r) => r.id === p.captain); // el değiştirdiyse bonus yok
+    if (!cap !== (sc.cap === null)) fail(`${p.name} kaptan bonusu yanlış`);
+    console.log(`Kaptan ${p.name}:`, cap ? cap.name : 'kaptırdı');
+    const avg = Math.round(((p.roster.reduce((s, r) => s + val(r), 0) + (cap ? val(cap) : 0)) / (p.roster.length + (cap ? 1 : 0))) * 10) / 10;
     if (p.roster.some((r) => r.chem < 0 || r.chem > 3)) fail('Uyum bonusu sınır dışı');
     if (avg !== sc.avg) fail(`${p.name} skoru tutmuyor ${avg} != ${sc.avg}`);
   }

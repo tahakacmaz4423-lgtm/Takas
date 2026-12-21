@@ -31,6 +31,8 @@
   let draft = 1;
   let rosterTab = null;
   let protectSel = new Set();
+  let capSel = null;
+  let protTab = 'cap'; // koruma ekranı: 'cap' | 'prot'
   let tradeSel = {};
   let jokerSel = {};
   let lastPhase = null;
@@ -137,7 +139,7 @@
     S = st;
     if (helpFor && helpFor !== S.phase) helpFor = null;
     try { soundsFor(prev, st); } catch {}
-    if (S.phase !== lastPhase) { protectSel = new Set(); tradeSel = {}; jokerSel = {}; lastPhase = S.phase; window.scrollTo(0, 0); }
+    if (S.phase !== lastPhase) { protectSel = new Set(); capSel = null; protTab = 'cap'; tradeSel = {}; jokerSel = {}; lastPhase = S.phase; window.scrollTo(0, 0); }
     render();
     syncSold(prev);
     motion(prev);
@@ -261,10 +263,14 @@
   };
   const ready = () => S.players.filter((p) => !p.left).map((p) => `<span class="chip ${p.ready ? 'rdy' : 'wait'}">${dot(p)}${esc(p.name)} ${p.ready ? '✓' : '…'}</span>`).join('');
 
+  // Kaptan bandı: kayıt hâlâ sahibindeyse gösterilir.
+  const isCap = (id) => (S.phase === 'protect' ? id === capSel : false) || S.players.some((p) => p.captain === id && p.roster.some((r) => r.id === id));
+  const CAP = '<span class="cap" title="kaptan">C</span>';
+
   function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '', compact = false, below = '', stamp = '' } = {}) {
     return `<button class="li ${tier(it, boost)} ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
       ${face(it)}
-      <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(S.category.layout ? it.slot : slotOf(it.slot)?.label || it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career && !compact ? `<small class="car">${esc(it.career)}</small>` : ''}${below ? `<small class="opp">${below}</small>` : ''}</span>
+      <span class="nm">${esc(it.name)}${isCap(it.id) ? ` ${CAP}` : ''}<small><span class="pos sm">${esc(S.category.layout ? it.slot : slotOf(it.slot)?.label || it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career && !compact ? `<small class="car">${esc(it.career)}</small>` : ''}${below ? `<small class="opp">${below}</small>` : ''}</span>
       ${stamp ? '<span class="rcol">' : ''}<span class="rt ${boost < 0 ? 'neg' : boost > 0 ? 'pos' : ''}">${rt(it, boost)}</span>${stamp ? `<span class="stamp ${stamp}">${STAMP[stamp]}</span></span>` : ''}</button>`;
   }
 
@@ -276,7 +282,7 @@
       const i = (used[key] = (used[key] || 0) + 1) - 1;
       const r = p.roster.filter((x) => x.slot === key)[i];
       if (!r) return `<div class="pc empty"><b>${esc(slotOf(key)?.label || key)}</b>&nbsp;</div>`;
-      return `<div class="pc ${tier(r, r.boost)} ${prot.has(r.id) ? 'prot' : ''}">${face(r, 'face sm')}<b>${esc(short(r.name))}</b>
+      return `<div class="pc ${tier(r, r.boost)} ${prot.has(r.id) ? 'prot' : ''}">${isCap(r.id) ? CAP : ''}${face(r, 'face sm')}<b>${esc(short(r.name))}</b>
         <div class="r">${rt(r, r.boost)}${r.boost > 0 ? '<span class="boost">↑</span>' : r.boost < 0 ? '<span class="boost neg">↓</span>' : ''}${r.chem ? `<span class="chem" title="takım uyumu">+${r.chem}</span>` : ''}</div>$${r.price}${r.via === 'wheel' ? ' · çark' : r.via === 'trade' ? ' · takas' : r.via === 'joker' ? ' · joker' : ''}</div>`;
     };
     if (!lay) return `<div class="list">${p.roster.map((r) => itemRow(r, { boost: r.boost, extra: r.chem ? ` · <span class="chemtxt">uyum +${r.chem}</span>` : '' })).join('')}</div>`;
@@ -431,10 +437,11 @@
         <li>Her ${SW().de}, o ${SW().nin} ${U().x} sayısı kadar pas hakkın var${(() => { const two = S.category.slots.find((s) => s.count > 1); return two ? ` (${esc(two.label.toLocaleLowerCase('tr'))} için ${two.count})` : ''; })()}.</li>
         <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, ${U().x} bedavaya ona gider.</li>`}
         <li>Kadrolar (${rosterSize()}) dolunca herkes ${Math.min(n, 5)} ${U().sunu} gizlice korur, sonra her rakipten aynı ${SW().de} bir ${U().x} takas etmeye çalışır. Korunan ${U().u} istersen hakkın yanar.</li>
+        <li>${CAP} <b>Kaptan</b>: korumadan önce bir kaptan seçersin, ortalamada iki kez sayılır. Kaptanlar takasta herkese açılır; takasla ya da hırsızla giderse bonusun da gider.</li>
         <li>En son jokerler: herkese rastgele 2 joker gelir (+10 ${RL()}, ücretsiz iade, sabotaj −8, hırsız${S.category.layout ? ', hat güçlendirme' : ''}).</li>
         <li>Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin; diğerleri sensiz devam eder.</li>
         <li>🧪 <b>Uyum</b>: ${[S.category.chem?.[0] && `aynı ${esc(S.category.chem[0])}: 2 ${U().x} +1, 3+ ${U().x} +2`, S.category.chem?.[1] && `aynı ${esc(S.category.chem[1])}: 3 ${U().x} +1, 4+ ${U().x} +2`].filter(Boolean).join('; ')} (${U().x} başına en fazla +3).</li>
-        <li>En yüksek ortalama (${RL()} + uyum) kazanır. Aynı odada oynanan oyunlar 🏆 sezon tablosuna işlenir.</li></ul></details>
+        <li>En yüksek ortalama (${RL()} + uyum, kaptan iki kez) kazanır. Aynı odada oynanan oyunlar 🏆 sezon tablosuna işlenir.</li></ul></details>
       ${isHost() ? `<button class="primary wide bigbtn" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'En az 2 kişi gerekli' : 'Oyunu başlat'}</button>` : '<p class="muted" style="text-align:center">Oda sahibinin başlatması bekleniyor…</p>'}`;
   }
 
@@ -597,12 +604,24 @@
     const n = S.protectCount;
     const done = m.protected;
     if (done && !protectSel.size) protectSel = new Set(done);
+    if (!capSel && m.captain) { capSel = m.captain; protTab = 'prot'; }
+    const cap = m.roster.find((r) => r.id === capSel);
+    const val = (r) => r.rating + (r.boost || 0) + (r.chem || 0);
+    const avg = m.roster.reduce((s, r) => s + val(r), 0) / m.roster.length;
+    const bonus = (r) => (val(r) - avg) / (m.roster.length + 1);
+    const capTab = protTab === 'cap';
+    const row = (r) => {
+      if (capTab) { const b = bonus(r); return itemRow(r, { sel: r.id === capSel, compact: true, attr: `data-cap="${esc(r.id)}"`, extra: ` · <b class="${b >= 0 ? 'gain' : 'risk'}">${b >= 0 ? '+' : '−'}${Math.abs(b).toFixed(1)}</b>` }); }
+      const o = oppLine(r);
+      return itemRow(r, { sel: protectSel.has(r.id), compact: true, attr: `data-prot="${esc(r.id)}"`, below: o.html, extra: `${o.risk ? ` · <b class="risk">🎯 +${o.risk}</b>` : ''}` });
+    };
     return `${header('Koruma')}
-      ${intro(`${n} ${U().nu} korumaya al`, `Gizli kalır. 🎯 büyükse rakip çok ister.`, `Rakip korunan ${U().nu} takasla isterse hakkı yanar. Her satırın altında rakiplerin aynı ${SW().de}ki ${plural(U().x)}${plural(U().x).endsWith('lar') ? 'ı' : 'i'} yazar. <b>🎯 +8</b>: bir rakip bunu alırsa o ${SW().de} 8 puan kazanır. Hırsız jokeri korumayı dinlemez.`)}
+      ${intro(capTab ? 'Kaptanını seç' : `${n} ${U().nu} korumaya al`, capTab ? 'İki kez sayılır. Yeşil sayı ortalamana katkısı.' : 'Gizli kalır. 🎯 büyükse rakip çok ister.', `<b>Kaptan</b> ortalamada iki ${U().x} sayılır. Takas başlayınca kaptanını herkes görür ama koruyup korumadığını bilemez: koruma hakkını ona mı harcarsın, yoksa blöf mü yaparsın? Kaptanın giderse bonusun da gider.<br><br><b>Koruma:</b> rakip korunan ${U().nu} takasla isterse hakkı yanar. Her satırın altında rakiplerin aynı ${SW().de}ki ${plural(U().x)}${plural(U().x).endsWith('lar') ? 'ı' : 'i'} yazar. <b>🎯 +8</b>: bir rakip bunu alırsa o ${SW().de} 8 puan kazanır. Hırsız jokeri korumayı dinlemez.`)}
       <div class="chips">${ready()}</div>
-      <div class="list">${m.roster.map((r) => { const o = oppLine(r); return itemRow(r, { sel: protectSel.has(r.id), compact: true, attr: `data-prot="${esc(r.id)}"`, below: o.html, extra: o.risk ? ` · <b class="risk">🎯 +${o.risk}</b>` : '' }); }).join('')}</div>
+      <div class="seg"><button data-ptab="cap" class="${capTab ? 'on' : ''}">${CAP} ${cap ? esc(short(cap.name)) : 'Kaptan'}</button><button data-ptab="prot" class="${capTab ? '' : 'on'}">🛡️ Koruma ${protectSel.size}/${n}</button></div>
+      <div class="list">${(capTab ? m.roster.slice().sort((x, y) => val(y) - val(x)) : m.roster).map(row).join('')}</div>
       <div class="sp"></div>
-      <button class="primary wide bigbtn" data-act="protect" ${protectSel.size !== n ? 'disabled' : ''}>${done ? 'Güncelle' : 'Korumayı onayla'} (${protectSel.size}/${n})</button>
+      <button class="primary wide bigbtn" data-act="protect" ${protectSel.size !== n || !cap ? 'disabled' : ''}>${!cap ? 'Önce kaptanını seç' : `${done ? 'Güncelle' : 'Onayla'} (koruma ${protectSel.size}/${n})`}</button>
       ${done ? '<p class="muted" style="text-align:center">Gönderildi. Diğerleri bekleniyor, istersen değiştirebilirsin.</p>' : ''}`;
   }
 
@@ -631,11 +650,12 @@
         const gives = m.roster.filter((x) => x.slot === r.slot);
         const free = gives.filter((x) => !prot.has(x.id) && !usedGives.has(x.id));
         return `${row}<div class="givebox"><b>Karşılığında vereceğin ${esc(slotOf(r.slot).label)}:</b>
-          <div class="list">${gives.map((x) => itemRow(x, { sel: sel.give === x.id, compact: true, dis: prot.has(x.id) || usedGives.has(x.id), extra: prot.has(x.id) ? ' · korumada' : usedGives.has(x.id) ? ' · başka takasta' : '', attr: `data-give="${esc(p.id)}|${esc(x.id)}"` })).join('')}</div>
+          <div class="list">${gives.map((x) => itemRow(x, { sel: sel.give === x.id, compact: true, dis: prot.has(x.id) || usedGives.has(x.id), extra: prot.has(x.id) ? ' · korumada' : usedGives.has(x.id) ? ' · başka takasta' : isCap(x.id) ? ' · <b class="risk">kaptanın, verirsen bonus gider</b>' : '', attr: `data-give="${esc(p.id)}|${esc(x.id)}"` })).join('')}</div>
           ${free.length ? '' : `<p class="muted">Bu ${SW().de} verebileceğin ${U().x} yok (korumada ya da başka takasta).</p>`}
           <button class="ghost wide" data-clear="${esc(p.id)}">Vazgeç</button></div>`;
       }).join('');
-      return `<div class="list">${rows || `<p class="muted">Bu rakiple takas edebileceğin ${U().x} yok.</p>`}</div>${hiddenN && rows ? `<p class="muted hid">${hiddenN} ${U().x} gizlendi: karşılığında verebileceğin yok (korumada ya da başka takasta).</p>` : ''}`;
+      const pc = p.roster.find((r) => r.id === p.captain);
+      return `${pc ? `<p class="capline">${CAP} Kaptanı: <b>${esc(pc.name)}</b> ${val(pc)}</p>` : ''}<div class="list">${rows || `<p class="muted">Bu rakiple takas edebileceğin ${U().x} yok.</p>`}</div>${hiddenN && rows ? `<p class="muted hid">${hiddenN} ${U().x} gizlendi: karşılığında verebileceğin yok (korumada ya da başka takasta).</p>` : ''}`;
     }).join('');
     const list = Object.entries(tradeSel).filter(([k, v]) => k !== '_init' && v && v.take && v.give).map(([target, v]) => ({ target, ...v }));
     return `${header('Takas')}
@@ -651,7 +671,7 @@
   function renderTradeResult() {
     const label = { done: '<span class="badge ok">gerçekleşti</span>', burned: '<span class="badge burn">yandı · korumadaydı</span>', conflict: '<span class="badge">iptal · çakıştı</span>' };
     const rows = S.tradeResults.map((t) => `<div class="panel" style="margin:8px 0">
-      <p>${pname(t.from)} → ${pname(t.target)} ${label[t.result]}</p>
+      <p>${pname(t.from)} → ${pname(t.target)} ${label[t.result]}${t.cap ? ' <span class="badge burn">💥 kaptan gitti!</span>' : ''}</p>
       <div class="list">${itemRow(t.take, { extra: ' · alınmak istendi' })}${itemRow(t.give, { extra: ' · verilecekti' })}</div></div>`).join('');
     return `${header('Takas sonuçları')}
       <h2>Takaslar açıklandı</h2>
@@ -672,7 +692,7 @@
     return used;
   }
   function enemyOptions(key, cur) {
-    return `<option value="">— seç —</option>${S.players.filter((p) => p.id !== S.me && !p.left).map((p) => `<optgroup label="${esc(p.name)}">${p.roster.map((r) => `<option value="${esc(p.id)}|${esc(r.id)}" ${cur === `${p.id}|${r.id}` ? 'selected' : ''}>${esc(r.name)} · ${esc(r.slot)} · ${rt(r, r.boost)}</option>`).join('')}</optgroup>`).join('')}`;
+    return `<option value="">— seç —</option>${S.players.filter((p) => p.id !== S.me && !p.left).map((p) => `<optgroup label="${esc(p.name)}">${p.roster.map((r) => `<option value="${esc(p.id)}|${esc(r.id)}" ${cur === `${p.id}|${r.id}` ? 'selected' : ''}>${isCap(r.id) ? '(C) ' : ''}${esc(r.name)} · ${esc(r.slot)} · ${rt(r, r.boost)}</option>`).join('')}</optgroup>`).join('')}`;
   }
   function renderJoker() {
     const m = me();
@@ -716,7 +736,7 @@
       if (j.type === 'boost') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge ok">+${j.amount} ${RL()}</span></p>${itemRow(j.item, { boost: j.amount, compact: true })}</div>`;
       if (j.type === 'sabotage') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge burn">Sabotaj ${j.amount}</span> → ${pname(j.target)}</p>${itemRow(j.item, { boost: j.amount, compact: true })}</div>`;
       if (j.type === 'reroll') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge">iade</span></p><div class="list">${itemRow(j.old, { extra: ' · gitti', compact: true })}${itemRow(j.item, { extra: ' · geldi', compact: true })}</div></div>`;
-      if (j.type === 'steal') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge burn">Hırsız</span> ← ${pname(j.target)}</p><div class="list">${itemRow(j.item, { extra: ' · çalındı', compact: true })}${itemRow(j.old, { extra: ' · karşılığında verildi', compact: true })}</div></div>`;
+      if (j.type === 'steal') return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge burn">Hırsız</span> ← ${pname(j.target)}${j.cap ? ' <span class="badge burn">💥 kaptan gitti!</span>' : ''}</p><div class="list">${itemRow(j.item, { extra: ' · çalındı', compact: true })}${itemRow(j.old, { extra: ' · karşılığında verildi', compact: true })}</div></div>`;
       return `<div class="panel" style="margin:8px 0"><p>${pname(j.pid)} <span class="badge ok">${name(j.type)}</span> ${j.count} ${U().a} +${j.amount}</p></div>`;
     }).join('');
     return `${header('Joker sonuçları')}<h2>Jokerler açıklandı</h2>${rows || '<p class="muted">Kimse joker kullanmadı.</p>'}
@@ -738,7 +758,7 @@
     const sc = S.scores;
     return `${header('Final')}
       <div class="champ"><div class="crown">👑</div><h2>${esc(pl(sc[0].pid).name)} kazandı${sc[0].pid === S.me ? '!' : ''}</h2>${sc[0].pid === S.me ? '<small>Tebrikler, kupa senin 🏆</small>' : ''}</div>
-      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''}${isDraft() ? "" : ` · harcanan $${s.spent} · kalan $${s.budget}`}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
+      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''}${s.cap ? ` ${s.cap > 0 ? '+' : '−'} kaptan ${Math.abs(s.cap).toFixed(1)}` : s.cap === null ? ' · kaptansız' : ''}${isDraft() ? "" : ` · harcanan $${s.spent} · kalan $${s.budget}`}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
       ${S.awards?.length ? `<div class="panel"><h3>🏆 Ödül töreni</h3>${S.awards.map((w, i) => `<div class="award" style="--d:${i}"><span class="aicon">${w.icon}</span><div><b>${esc(w.title)}</b> · ${pname(w.pid)}<br><small>${esc(w.text)}</small></div></div>`).join('')}</div>` : ''}
       ${S.cards?.length ? `<div class="panel"><h3>${{ kalem: '📖 Hayat hikâyeleri', araba: '📋 Garaj karneleri', 'rapçi': '🎤 Ekip karneleri' }[S.category.unit] || '📋 Takım karneleri'}</h3>${S.cards.map((c) => `<div class="rcard"><div class="rtitle">${pname(c.pid)} <span class="rt-t">${esc(c.title)}</span></div>${c.lines.map((l) => `<div class="rline">${esc(l)}</div>`).join('')}</div>`).join('')}</div>` : ''}
       ${seasonTable()}
@@ -939,6 +959,12 @@
     if (d.bid) { send('bid', { amount: Number(d.bid) }); return; }
     if (d.pick) { send('pick', { itemId: d.pick }); return; }
     if (d.seal != null) { send('seal', { amount: Number(d.seal) }); return; }
+    if (d.ptab) { protTab = d.ptab; render(); return; }
+    if (d.cap) {
+      // Kaptan seçilince koruma sekmesine geçilir.
+      capSel = d.cap; protTab = 'prot'; render(); window.scrollTo(0, 0);
+      return;
+    }
     if (d.prot) {
       if (protectSel.has(d.prot)) protectSel.delete(d.prot);
       else if (protectSel.size < S.protectCount) protectSel.add(d.prot);
@@ -968,7 +994,7 @@
     }
     if (d.act) {
       const t = d.act;
-      if (t === 'protect') send('protect', { ids: [...protectSel] });
+      if (t === 'protect') send('protect', { ids: [...protectSel], captain: capSel });
       else if (t === 'trade' && Object.entries(tradeSel).some(([k, v]) => k !== '_init' && v && v.take && !v.give)) toast(`Seçtiğin kaydın altından vereceğin ${U().u} seç ya da Vazgeç'e bas.`);
       else if (t === 'trade') send('trade', { list: Object.entries(tradeSel).filter(([k, v]) => k !== '_init' && v && v.take && v.give).map(([target, v]) => ({ target, take: v.take, give: v.give })) });
       else if (t === 'joker') {

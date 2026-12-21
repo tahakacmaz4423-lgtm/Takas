@@ -168,6 +168,7 @@ function resetGame(room) {
     shown: [],
     revealedSlots: [],
     protect: {},
+    captain: {},
     trades: {},
     tradeResults: [],
     jokers: {},
@@ -301,12 +302,16 @@ const actions = {
     else fail('Şu an devam edilemez.');
   },
 
-  protect(room, p, { ids }) {
+  protect(room, p, { ids, captain }) {
     if (room.phase !== 'protect') fail('Koruma aşamasında değiliz.');
     const count = protectCount(room);
     ids = [...new Set(Array.isArray(ids) ? ids : [])];
     if (ids.length !== count) fail(`${count} oyuncu seçmelisin.`);
     if (!ids.every((id) => p.roster.some((r) => r.itemId === id))) fail('Kadronda olmayan oyuncu seçildi.');
+    // Kaptan: ortalamada iki kayıt sayılır. Seçilmezse en yüksek reytingli olur.
+    if (captain && !p.roster.some((r) => r.itemId === captain)) fail('Kaptan kendi kadrondan olmalı.');
+    const byId = cat(room).byId;
+    room.captain[p.id] = captain || p.roster.slice().sort((x, y) => byId[y.itemId].rating - byId[x.itemId].rating)[0].itemId;
     room.protect[p.id] = ids;
     if (active(room).every((x) => room.protect[x.id])) startTrade(room);
   },
@@ -602,7 +607,11 @@ const protectCount = (room) => Math.min(room.players.length, 5);
 function startProtect(room) {
   room.phase = 'protect';
   room.protect = {};
+  room.captain = {};
 }
+
+// Kaptan el değiştirirse eski sahibi bonusu kaybeder (geri alırsa döner); alan için normal kayıttır.
+const isCaptain = (room, pid, itemId) => room.captain?.[pid] === itemId;
 
 function startTrade(room) {
   room.phase = 'trade';
@@ -627,7 +636,7 @@ function resolveTrades(room) {
     from.roster[fi] = { ...takeEntry, via: 'trade' };
     moved.add(t.take);
     moved.add(t.give);
-    return { ...t, result: 'done' };
+    return { ...t, result: 'done', cap: isCaptain(room, t.target, t.take) };
   });
   room.phase = 'tradeResult';
 }
@@ -664,7 +673,7 @@ function resolveJokers(room) {
     const take = t.roster[ti];
     t.roster[ti] = { ...p.roster[fi], via: 'joker' };
     p.roster[fi] = { ...take, via: 'joker' };
-    res.push({ pid: p.id, type: 'steal', ok: true, target: t.id, item: s.take, old: s.give });
+    res.push({ pid: p.id, type: 'steal', ok: true, target: t.id, item: s.take, old: s.give, cap: isCaptain(room, t.id, s.take) });
   }
   // 2) İade
   for (const p of order) {
@@ -771,11 +780,14 @@ function scores(room) {
       const chem = chemistry(room, p);
       const base = p.roster.reduce((s, r) => s + c.byId[r.itemId].rating + (r.boost || 0), 0);
       const chemSum = p.roster.reduce((s, r) => s + (chem[r.itemId] || 0), 0);
-      const total = base + chemSum;
       const n = p.roster.length || 1;
+      const cp = p.roster.find((r) => isCaptain(room, p.id, r.itemId));
+      const total = base + chemSum + (cp ? c.byId[cp.itemId].rating + (cp.boost || 0) + (chem[cp.itemId] || 0) : 0);
       const spent = p.roster.reduce((s, r) => s + r.price, 0);
       const r1 = (x) => Math.round(x * 10) / 10;
-      return { pid: p.id, avg: r1(total / n), base: r1(base / n), chem: r1(chemSum / n), total, spent, budget: p.budget };
+      const avg = r1(total / (n + (cp ? 1 : 0)));
+      const [b1, c1] = [r1(base / n), r1(chemSum / n)];
+      return { pid: p.id, avg, base: b1, chem: c1, cap: cp ? r1(avg - b1 - c1) : null, total, spent, budget: p.budget };
     })
     .sort((a, b) => b.avg - a.avg || b.budget - a.budget);
 }
@@ -854,6 +866,13 @@ function awards(room) {
     .sort((x, y) => rating(y.lost) - rating(y.got) - (rating(x.lost) - rating(x.got)));
   if (losses[0]) add('😭', 'Takas kurbanı', losses[0].pid, `${name(losses[0].lost)} (${rating(losses[0].lost)}) gitti, yerine ${name(losses[0].got)} (${rating(losses[0].got)}) geldi`);
 
+  // Kaptan avcısı: takasla ya da hırsızla rakip kaptanı alan.
+  const hunt = [
+    ...room.tradeResults.filter((t) => t.cap).map((t) => ({ pid: t.from, item: t.take })),
+    ...room.jokerResults.filter((j) => j.cap).map((j) => ({ pid: j.pid, item: j.item })),
+  ].filter((h) => inGame.has(h.pid)).sort((x, y) => rating(y.item) - rating(x.item))[0];
+  if (hunt) add('🎯', 'Kaptan avcısı', hunt.pid, `Rakibin kaptanı ${name(hunt.item)} (${rating(hunt.item)}) elinden alındı`);
+
   // Draft: geç turda seçilen en yüksek reyting (gizli cevher) ve ilk seçimde gelen hayal kırıklığı.
   const drafts = results.filter((r) => r.type === 'draft');
   const gem = drafts.filter((r) => r.pick >= 3 && r.pick > r.of / 2 && rating(r.item) >= 85).sort((x, y) => rating(y.item) - rating(x.item))[0];
@@ -907,6 +926,8 @@ function reportCards(room) {
       if (it && slot) lines.push(`${slot.icon || '•'} ${slot.label}: ${it.name}${story.notes && it.info[0] ? ` (${it.info[0].toLocaleLowerCase('tr')})` : ''}`);
     }
     if (best) lines.push(`⭐ ${story.best || 'Yıldızı'}: ${best.name} (${best.value})`);
+    const capId = room.captain?.[s.pid];
+    if (capId) { const it = items.find((x) => x.id === capId); lines.push(it ? `🅒 Kaptan: ${it.name} (${it.value})` : `💔 Kaptanı ${c.byId[capId].name} gitti, bonussuz kaldı`); }
     if (worst && worst !== best) lines.push(`🫣 ${story.worst || 'Kara lekesi'}: ${worst.name} (${worst.value})`);
     if (best && worst && best.value - worst.value >= 20) lines.push(`🤔 ${best.name} var ama ${worst.name}…`);
     return { pid: s.pid, title: (titles.find(([min]) => s.avg >= min) || titles.at(-1))[1], lines };
@@ -962,6 +983,8 @@ function view(room, pid, connected) {
       online: connected.has(p.id),
       left: !!p.left,
       roster: p.roster.map((r) => ({ ...item(r.itemId), price: r.price, boost: r.boost, via: r.via, chem: chem[r.itemId] || 0 })),
+      // Kaptan takasta herkese açılır; korunup korunmadığı gizli kalır.
+      captain: p.id === pid || showProtect || room.phase === 'trade' ? room.captain?.[p.id] || null : null,
       protected: showProtect || p.id === pid ? room.protect[p.id] || null : null,
       ready:
         (room.phase === 'protect' && !!room.protect[p.id]) ||

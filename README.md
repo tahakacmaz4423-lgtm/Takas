@@ -12,7 +12,8 @@ Reytingler o mevkinin turu bitince açıklanır.
    - Kimse teklif vermezse pas hakkı olanlar pas geçer. Pas hakkı bitip “istemiyorum” diyenler arasında
      **çarkıfelek** çevrilir, oyuncu kime gelirse ona bedava gider.
    - Mevkiyi tamamlayan o turu izler. Herkes tamamlayınca reytingler açıklanır.
-2. **Koruma**: Herkes gizlice oyuncu sayısı kadar (en fazla 5) oyuncusunu korumaya alır.
+2. **Kaptan ve koruma**: Herkes bir kaptan seçer; kaptan ortalamada iki kez sayılır. Kaptanlar takas başlayınca herkese açılır ama
+   korunup korunmadıkları gizli kalır. Kaptanı takasla ya da hırsızla giden bonusunu kaybeder. Ardından herkes gizlice oyuncu sayısı kadar (en fazla 5) oyuncusunu korumaya alır.
 3. **Takas**: Her rakipten aynı mevkide bir oyuncu alıp karşılığında kendi oyuncunu verebilirsin.
    İstediğin oyuncu korumadaysa hakkın yanar. Aynı oyuncu iki takasta istenirse ilki geçerli olur.
 4. **Jokerler**: Herkese aşağıdakilerden rastgele 2 farklı joker gelir, rakipler kimde ne olduğunu sonuca kadar görmez:
@@ -24,7 +25,7 @@ Reytingler o mevkinin turu bitince açıklanır.
 
    Sıra: önce hırsızlar, sonra iadeler, en son reyting jokerleri. Oyuncu o ana kadar el değiştirdiyse joker boşa gider.
 5. **Oyundan çıkma**: Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin. Kadron sonuçlarda görünür ama sıralamaya girmez; açık artırmada teklifin varsa geri alınır. Tek kişi kalırsa oda lobiye döner.
-6. **Final**: 11 oyuncunun ortalaması (reyting + jokerler + takım uyumu) en yüksek olan kazanır. Eşitlikte kalan bütçe kazanır.
+6. **Final**: 11 oyuncunun ortalaması (reyting + jokerler + takım uyumu, kaptan iki kez) en yüksek olan kazanır. Eşitlikte kalan bütçe kazanır.
 
 **Draft modu** (lobide "Oyun modu" → "Draft (sırayla seçim)"): Para ve teklif yok. Her mevkide yapılacak seçimden oyuncu sayısı kadar
 (en az 2) fazla kişilik bir havuz açılır, isimler ve kulüpler görünür ama reytingler gizlidir. Herkes sırayla birini seçer; sıra yılan
