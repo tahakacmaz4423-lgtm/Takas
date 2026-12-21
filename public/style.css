@@ -259,3 +259,13 @@ main#app { padding-bottom: 84px; }
 .li .nm small.opp b.lo { color: #ff8f7a; }
 .li .nm small.opp b.hi { color: #7dffb5; }
 .li .nm b.risk { color: #ffc21a; }
+
+/* Draft */
+.pos.drafttag { background: #2f80ff; color: #fff; }
+.draftcard .name { font-size: 34px; }
+.dorder { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 12px; }
+.dchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,.07); font-size: 13px; font-weight: 600; }
+.dchip.done { opacity: .4; text-decoration: line-through; }
+.dchip.now { background: var(--gold); }
+.darr { font-style: normal; opacity: .4; }
+.dvi { font-style: normal; font-size: 11px; opacity: .3; }

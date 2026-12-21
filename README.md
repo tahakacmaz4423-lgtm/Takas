@@ -26,6 +26,12 @@ Reytingler o mevkinin turu bitince açıklanır.
 5. **Oyundan çıkma**: Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin. Kadron sonuçlarda görünür ama sıralamaya girmez; açık artırmada teklifin varsa geri alınır. Tek kişi kalırsa oda lobiye döner.
 6. **Final**: 11 oyuncunun ortalaması (reyting + jokerler + takım uyumu) en yüksek olan kazanır. Eşitlikte kalan bütçe kazanır.
 
+**Draft modu** (lobide "Oyun modu" → "Draft (sırayla seçim)"): Para ve teklif yok. Her mevkide yapılacak seçimden oyuncu sayısı kadar
+(en az 2) fazla kişilik bir havuz açılır, isimler ve kulüpler görünür ama reytingler gizlidir. Herkes sırayla birini seçer; sıra yılan
+düzeninde döner (1-2-3-3-2-1) ve her mevkide başlayan kişi değişir. Süre dolarsa rastgele seçilir. Mevki bitince
+reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam eder. Draft'a özel ödüller: 💎 Gizli cevher
+(geç turda seçilen yıldız) ve 📉 Draft hayal kırıklığı (ilk seçilip düşük çıkan).
+
 **Ekstralar**
 - 📩 **Kapalı zarf**: Açık artırmaların ~%18'i gizli teklifle olur (ilk iki oyuncu hariç). Herkes bir kez yazar (0 = istemiyorum),
   en yüksek teklif kazanır, eşitlikte kura. Kimse yazmazsa normal pas/çark kuralı.
@@ -64,7 +70,7 @@ Alternatif (bilgisayardan): `npm install && npm start`, ardından başka bir ter
 ```bash
 npm install
 npm start        # http://localhost:3000
-npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4, kategori için CAT=garaj ya da CAT=yasam)
+npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4, kategori için CAT=garaj, CAT=yasam ya da CAT=rap, draft için MODE=draft)
 ```
 
 - `server/game.js`: oyun kuralları
@@ -133,6 +139,11 @@ Adı başka biriyle karışan oyuncular (ör. "Fred") için dosyadaki `wikiTitle
 - **Yaşam Tarzı** (`yasam.json`): 12 kalemlik hayat; kız arkadaş, arkadaş çevresi, maaş, giyim, ev, tatil, meslek,
   ulaşım, yaşadığın yer, hobi, evcil hayvan, hafta sonu. `[kalem, not, tarz, prestij]`. Uyum sadece tarzdan
   (Lüks, Sade, Entel, Maceracı, Sporcu, Geleneksel): `"chem": [null, "tarz"]`. Fotoğraf yerine slot simgesi (`icon`) gösterilir.
+
+- **Rapçiler** (`rap.json`): 10 kişilik ekip; Türkçe rap efsanesi 1, Lirik usta 1, Yeni nesil 2, Gurbet (Almanya) 1,
+  Rap kraliçesi 1, ABD efsanesi 1, Global yıldız 2, Prodüktör 1. `[isim, ülke, tarz, puan]`. Uyum sadece tarzdan
+  (Old school, Lirik, Trap, Drill, Melodik, Gangsta). Fotoğraflar Wikipedia'dan; aynı adlı sayfalar için
+  `wikiSuffixes` (" (rapper)" gibi) ekleri denenir.
 
 Oda sahibi kategoriyi oda kurarken ya da lobide "Kategori" menüsünden seçer.
 

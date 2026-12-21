@@ -79,6 +79,7 @@
       flip(good) { tone(good ? 880 : 520, 0.08, 'triangle', 0.1); },
       stamp(good) { if (good) [784, 1046].forEach((f, i) => tone(f, 0.16, 'triangle', 0.14, i * 0.1)); else { tone(180, 0.3, 'sawtooth', 0.08); } buzz(good ? 60 : [40, 30, 40]); },
       pop() { tone(1300, 0.05, 'sine', 0.08); },
+      myTurn() { [660, 880].forEach((f, i) => tone(f, 0.12, 'triangle', 0.14, i * 0.1)); buzz([60, 40, 60]); },
       reveal() { [392, 523, 659].forEach((f, i) => tone(f, 0.14, 'sine', 0.12, i * 0.07)); },
       win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.16, 'triangle', 0.16, i * 0.14)); buzz([100, 60, 100, 60, 200]); },
     };
@@ -92,6 +93,13 @@
       if (st.phase === 'reveal') Sound.reveal();
       if (st.phase === 'final' && st.scores?.[0]?.pid === st.me) Sound.win();
       else if (st.phase === 'final') Sound.reveal();
+    }
+    const d = st.draft;
+    if (st.phase === 'draft' && d) {
+      const pd = prev?.draft;
+      if (pd && pd.n === d.n && pd.turn !== d.turn) Sound.bid();
+      if (d.current === st.me && (!pd || pd.n !== d.n || pd.turn !== d.turn)) { Sound.myTurn(); }
+      return;
     }
     if (!a || st.phase !== 'auction') return;
     if (!pa || pa.n !== a.n) { if (a.mode === 'sealed') Sound.sealed(); else if (a.mode === 'mystery') Sound.mystery(); return; }
@@ -165,6 +173,7 @@
     oyuncu: { x: 'oyuncu', u: 'oyuncuyu', a: 'oyuncuya', dan: 'oyuncudan', nu: 'oyuncunu', su: 'oyuncusu', sunu: 'oyuncusunu' },
     araba: { x: 'araba', u: 'arabayı', a: 'arabaya', dan: 'arabadan', nu: 'arabanı', su: 'arabası', sunu: 'arabasını' },
     kalem: { x: 'kalem', u: 'kalemi', a: 'kaleme', dan: 'kalemden', nu: 'kalemini', su: 'kalemi', sunu: 'kalemini' },
+    'rapçi': { x: 'rapçi', u: 'rapçiyi', a: 'rapçiye', dan: 'rapçiden', nu: 'rapçini', su: 'rapçisi', sunu: 'rapçisini' },
   };
   const SLOTW = {
     mevki: { x: 'mevki', de: 'mevkide', yi: 'mevkiyi', nin: 'mevkinin' },
@@ -176,6 +185,7 @@
   const RL = () => (S.category.ratingLabel || 'Reyting').toLocaleLowerCase('tr');
   const plural = (w) => w + (/[aıou][^aeıioöuü]*$/.test(w) ? 'lar' : 'ler');
   const rosterSize = () => S.category.slots.reduce((s, x) => s + x.count, 0);
+  const isDraft = () => S.settings.mode === 'draft';
   // Kelepir / fiyasko damgası (sunucudaki ödül kuralıyla aynı).
   function stampOf(rating, price, type) {
     const B = S.settings.budget;
@@ -223,7 +233,7 @@
     const avgKnown = p.roster.filter((r) => r.rating != null);
     return `<div class="panel"><h3>Kadrolar</h3>
       <div class="tabs">${S.players.map((x) => `<button data-tab="${esc(x.id)}" class="${x.id === rosterTab ? 'on' : ''}">${dot(x)} ${esc(x.name)}${x.left ? ' (ayrıldı)' : ''}</button>`).join('')}</div>
-      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/${rosterSize()} ${U().x} · kalan $${p.budget}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}${chemSum(p) ? ` · <span class="chemtxt">uyum +${chemSum(p)}</span>` : ''}</p>
+      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/${rosterSize()} ${U().x}${isDraft() ? "" : ` · kalan $${p.budget}`}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}${chemSum(p) ? ` · <span class="chemtxt">uyum +${chemSum(p)}</span>` : ''}</p>
       ${pitch(p)}</div>`;
   }
 
@@ -243,14 +253,14 @@
 
   function steps() {
     const total = S.category.slots.length;
-    const after = !['auction', 'reveal'].includes(S.phase);
+    const after = !['auction', 'draft', 'reveal'].includes(S.phase);
     return `<div class="steps">${S.category.slots.map((s, i) => `<i class="${after || i < S.stageIndex ? 'done' : i === S.stageIndex ? 'cur' : ''}" title="${esc(s.label)}"></i>`).join('')}<i class="${after ? 'cur' : ''}"></i></div>`;
   }
 
   // ---------- ekranlar ----------
   function render() {
     if (!S) { syncReact(); return renderHome(); }
-    const fn = { lobby: renderLobby, auction: renderAuction, reveal: renderReveal, protect: renderProtect, trade: renderTrade, tradeResult: renderTradeResult, joker: renderJoker, jokerResult: renderJokerResult, final: renderFinal }[S.phase];
+    const fn = { lobby: renderLobby, auction: renderAuction, draft: renderDraft, reveal: renderReveal, protect: renderProtect, trade: renderTrade, tradeResult: renderTradeResult, joker: renderJoker, jokerResult: renderJokerResult, final: renderFinal }[S.phase];
     app.innerHTML = fn();
     syncWheel();
     syncReact();
@@ -319,18 +329,21 @@
       </div>
       <div class="panel"><h3>Ayarlar</h3>
         <label for="lcat">Kategori</label><select id="lcat" ${isHost() ? '' : 'disabled'} style="margin-bottom:8px">${(categories.some((c) => c.id === S.category.id) ? categories : [...categories, { id: S.category.id, name: S.category.name }]).map((c) => `<option ${c.id === S.category.id ? 'selected' : ''} value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+        <label for="lmode">Oyun modu</label><select id="lmode" ${isHost() ? '' : 'disabled'} style="margin-bottom:8px">${[['auction', '💰 Açık artırma'], ['draft', '🔁 Draft (sırayla seçim)']].map(([v, t]) => `<option ${v === (S.settings.mode || 'auction') ? 'selected' : ''} value="${v}">${t}</option>`).join('')}</select>
         <div class="grid2">
-          <div><label for="budget">Kişi başı bütçe</label><select id="budget" ${isHost() ? '' : 'disabled'}>${[50, 100, 150, 200].map((v) => `<option ${v === S.settings.budget ? 'selected' : ''} value="${v}">$${v}</option>`).join('')}</select></div>
-          <div><label for="bidtime">Teklif süresi</label><select id="bidtime" ${isHost() ? '' : 'disabled'}>${[6, 8, 10, 15, 20].map((v) => `<option ${v === S.settings.bidTime ? 'selected' : ''} value="${v}">${v} sn</option>`).join('')}</select></div>
+          <div ${isDraft() ? 'hidden' : ''}><label for="budget">Kişi başı bütçe</label><select id="budget" ${isHost() ? '' : 'disabled'}>${[50, 100, 150, 200].map((v) => `<option ${v === S.settings.budget ? 'selected' : ''} value="${v}">$${v}</option>`).join('')}</select></div>
+          <div><label for="bidtime">${isDraft() ? 'Seçim süresi' : 'Teklif süresi'}</label><select id="bidtime" ${isHost() ? '' : 'disabled'}>${[6, 8, 10, 15, 20].map((v) => `<option ${v === S.settings.bidTime ? 'selected' : ''} value="${v}">${isDraft() ? v + 10 : v} sn</option>`).join('')}</select></div>
         </div>
       </div>
       ${seasonTable()}
       <div class="panel"><h3>Kurallar</h3><ul class="rules">
         <li>${esc(SW().x[0].toLocaleUpperCase('tr') + SW().x.slice(1))} ${esc(SW().x)} gidilir: ${S.category.slots.map((s) => `${esc(s.label)} ${s.count}`).join(', ')}.</li>
-        <li>Rastgele bir ${U().x} açık artırmaya çıkar. ${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır.</li>
+        ${isDraft() ? `<li>🔁 <b>Draft</b>: Her ${SW().de} önüne birkaç ${U().x} çıkar, sırayla birer tane seçersiniz. Sıra yılan gibi döner (1-2-3, sonra 3-2-1) ve her ${SW().de} başlayan kişi değişir.</li>
+        <li>${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır. Süren biterse senin yerine rastgele seçilir.</li>` : `<li>Rastgele bir ${U().x} açık artırmaya çıkar. ${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır.</li>
         <li>📩 Ara sıra <b>kapalı zarf</b> turu gelir: herkes bir kez gizli teklif yazar, en yüksek teklif kazanır.</li>
+        <li>🎁 Ara sıra <b>gizli kutu</b> gelir: ne olduğu satılınca belli olur.</li>
         <li>Her ${SW().de}, o ${SW().nin} ${U().x} sayısı kadar pas hakkın var${(() => { const two = S.category.slots.find((s) => s.count > 1); return two ? ` (${esc(two.label.toLocaleLowerCase('tr'))} için ${two.count})` : ''; })()}.</li>
-        <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, ${U().x} bedavaya ona gider.</li>
+        <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, ${U().x} bedavaya ona gider.</li>`}
         <li>Kadrolar (${rosterSize()}) dolunca herkes ${Math.min(n, 5)} ${U().sunu} gizlice korur, sonra her rakipten aynı ${SW().de} bir ${U().x} takas etmeye çalışır. Korunan ${U().u} istersen hakkın yanar.</li>
         <li>En son jokerler: herkese rastgele 2 joker gelir (+10 ${RL()}, ücretsiz iade, sabotaj −8, hırsız${S.category.layout ? ', hat güçlendirme' : ''}).</li>
         <li>Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin; diğerleri sensiz devam eder.</li>
@@ -343,7 +356,7 @@
     const m = me();
     const passes = S.passes[S.me];
     return `<div class="top"><div><div class="stagechip">${extra}</div><small class="muted">Oda ${esc(S.code)}</small> <button class="leavebtn" id="leavegame">Odadan çık</button> <button class="leavebtn" id="sound" aria-label="Ses">${Sound.on ? '🔊' : '🔇'}</button></div>
-      <div class="stats"><div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/${rosterSize()}</b><small>kadro</small></div></div></div>${steps()}`;
+      <div class="stats">${isDraft() ? "" : `<div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>`}${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/${rosterSize()}</b><small>kadro</small></div></div></div>${steps()}`;
   }
 
   function renderAuction() {
@@ -427,6 +440,29 @@
       ${rosters()}`;
   }
 
+  // Draft ekranı: sıra kimde, havuzdaki seçenekler, son seçim.
+  function renderDraft() {
+    const d = S.draft;
+    const slot = slotOf(d.slot);
+    const mine = d.current === S.me;
+    const cur = pl(d.current);
+    const need = slot.count - me().roster.filter((r) => r.slot === d.slot).length;
+    const order = d.order.map((pid, i) => `<span class="dchip ${i < d.turn ? 'done' : i === d.turn && !d.done ? 'now' : ''}">${dot(pl(pid) || { color: '#888' })}${esc(pl(pid)?.name || '?')}</span>`).join('<i class="darr">›</i>');
+    const last = d.last ? `<div class="feed">${pname(d.last.pid)} seçti: <b>${esc(d.last.item.name)}</b>${d.last.auto ? ' (süre doldu, rastgele)' : ''}</div>` : '';
+    const pool = d.pool.map((it) => itemRow(it, { attr: mine ? `data-pick="${esc(it.id)}"` : '', dis: !mine, compact: true, extra: S.dev?.pool?.[it.id] != null ? ` <i class="dvi">${S.dev.pool[it.id]}</i>` : '' })).join('');
+    return `${header(`${esc(slot.label)} <small class="muted">· ${need > 0 ? `${need} eksik` : 'tamam'}</small>`)}
+      <div class="card draftcard">
+        <span class="pos">${esc(slot.label)}</span> <span class="pos drafttag">🔁 DRAFT</span>
+        <div class="name" style="margin-top:8px">${d.done ? 'Seçimler bitti' : mine ? 'Sıra sende!' : `Sıra: ${esc(cur?.name || '?')}`}</div>
+        <p style="margin:4px 0 0;color:#5b6472;font-size:13px">${d.done ? `${plural(RL())} birazdan açıklanıyor…` : mine ? `Aşağıdan bir ${U().x} seç.` : `${esc(cur?.name || '')} seçiyor, sıran gelince seçeceksin.`}</p>
+        ${d.done ? '' : '<div class="timer"><i id="tbar"></i></div>'}
+        <div class="dorder">${order}</div>
+      </div>
+      ${last}
+      <div class="panel"><h3>Seçenekler (${d.pool.length})</h3><div class="list">${pool || '<p class="muted">—</p>'}</div></div>
+      ${rosters()}`;
+  }
+
   // Açıklama ekranı: kartlar sırayla çevrilir, kelepir/fiyasko damgası basılır (her aşamada bir kez canlandırılır).
   let revealAnimFor = null;
   function renderReveal() {
@@ -444,7 +480,7 @@
           const st = stampOf(r.item.rating, r.price, r.type);
           const d = k++;
           plan.push({ d, st, good: r.item.rating >= 85 });
-          return `<div class="flip ${anim ? 'anim' : ''}" style="--d:${d}">${itemRow(r.item, { extra: ` · ${r.type === 'wheel' ? 'çarktan bedava' : '$' + r.price}` })}${st ? `<span class="stamp ${st}">${STAMP[st]}</span>` : ''}</div>`;
+          return `<div class="flip ${anim ? 'anim' : ''}" style="--d:${d}">${itemRow(r.item, { extra: ` · ${r.type === 'wheel' ? 'çarktan bedava' : r.type === 'draft' ? `${r.pick}. seçim${r.auto ? ' (süre doldu)' : ''}` : '$' + r.price}` })}${st ? `<span class="stamp ${st}">${STAMP[st]}</span>` : ''}</div>`;
         })
         .join('') || '<p class="muted">—</p>'}</div></div>`;
     }).join('');
@@ -618,9 +654,9 @@
     return `${header('Final')}
       <h2>${esc(pl(sc[0].pid).name)} kazandı</h2>
       <p class="muted">Sıralama ${rosterSize()} ${U().x} ortalamasına göre: ${RL()} (jokerler dahil) + uyum. Eşitlikte kalan bütçe kazanır.</p>
-      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''} · harcanan $${s.spent} · kalan $${s.budget}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
+      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''}${isDraft() ? "" : ` · harcanan $${s.spent} · kalan $${s.budget}`}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
       ${S.awards?.length ? `<div class="panel"><h3>🏆 Ödül töreni</h3>${S.awards.map((w, i) => `<div class="award" style="--d:${i}"><span class="aicon">${w.icon}</span><div><b>${esc(w.title)}</b> · ${pname(w.pid)}<br><small>${esc(w.text)}</small></div></div>`).join('')}</div>` : ''}
-      ${S.cards?.length ? `<div class="panel"><h3>${S.category.unit === 'kalem' ? '📖 Hayat hikâyeleri' : S.category.unit === 'araba' ? '📋 Garaj karneleri' : '📋 Takım karneleri'}</h3>${S.cards.map((c) => `<div class="rcard"><div class="rtitle">${pname(c.pid)} <span class="rt-t">${esc(c.title)}</span></div>${c.lines.map((l) => `<div class="rline">${esc(l)}</div>`).join('')}</div>`).join('')}</div>` : ''}
+      ${S.cards?.length ? `<div class="panel"><h3>${{ kalem: '📖 Hayat hikâyeleri', araba: '📋 Garaj karneleri', 'rapçi': '🎤 Ekip karneleri' }[S.category.unit] || '📋 Takım karneleri'}</h3>${S.cards.map((c) => `<div class="rcard"><div class="rtitle">${pname(c.pid)} <span class="rt-t">${esc(c.title)}</span></div>${c.lines.map((l) => `<div class="rline">${esc(l)}</div>`).join('')}</div>`).join('')}</div>` : ''}
       ${seasonTable()}
       ${isHost() ? '<button class="primary wide bigbtn" data-act="restart">Yeni oyun (aynı oda)</button>' : '<p class="muted" style="text-align:center">Yeni oyunu oda sahibi başlatabilir.</p>'}
       <div class="sp"></div><button class="ghost wide" id="quit">Odadan çık</button>
@@ -723,7 +759,14 @@
   let lastTick = '';
   function tick() {
     const bar = $('#tbar');
-    if (bar && S && S.auction && S.auction.state === 'bidding') {
+    if (bar && S && S.phase === 'draft' && S.draft && !S.draft.done) {
+      const left = S.draft.deadline - (Date.now() + offset);
+      bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / (S.settings.bidTime * 1000 + 10000)))})`;
+      bar.style.background = left < 3000 ? '#d9230f' : '';
+      const sec = Math.ceil(left / 1000);
+      const key = `d${S.draft.n}-${S.draft.turn}-${sec}`;
+      if (sec >= 1 && sec <= 3 && key !== lastTick && S.draft.current === S.me) { lastTick = key; Sound.tick(sec === 1); }
+    } else if (bar && S && S.auction && S.auction.state === 'bidding') {
       const left = S.auction.deadline - (Date.now() + offset);
       const full = S.auction.bids.length ? S.settings.bidTime * 1000 : S.settings.bidTime * 1000 + 6000;
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / full))})`;
@@ -763,6 +806,7 @@
       return;
     }
     if (d.bid) { send('bid', { amount: Number(d.bid) }); return; }
+    if (d.pick) { send('pick', { itemId: d.pick }); return; }
     if (d.seal != null) { send('seal', { amount: Number(d.seal) }); return; }
     if (d.prot) {
       if (protectSel.has(d.prot)) protectSel.delete(d.prot);
@@ -821,6 +865,7 @@
       return;
     }
     if (e.target.id === 'lcat') send('settings', { categoryId: e.target.value });
+    if (e.target.id === 'lmode') send('settings', { mode: e.target.value });
     if (e.target.id === 'budget') send('settings', { budget: Number(e.target.value) });
     if (e.target.id === 'bidtime') send('settings', { bidTime: Number(e.target.value) });
   });

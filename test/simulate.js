@@ -10,13 +10,14 @@ const N = Number(process.env.BOTS) || 3;
 // LEAVE=1: son bot oyun ortasında (stoper turunda, mümkünse en yüksek teklifi vermişken) ayrılır.
 const LEAVE = !!process.env.LEAVE;
 const CAT = process.env.CAT || 'futbol';
+const MODE = process.env.MODE || 'auction'; // auction ya da draft
 const FINISHERS = LEAVE ? N - 1 : N;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
   env: { ...process.env, PORT, TAKAS_SPEED: '40', TAKAS_SAVE: require('os').tmpdir() + '/takas-test-rooms.json' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0 };
+const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0 };
 const rnd = (n) => Math.floor(Math.random() * n);
 const fail = (m) => { console.error('HATA:', m); srv.kill(); process.exit(1); };
 setTimeout(() => fail('zaman aşımı'), 120000);
@@ -50,9 +51,17 @@ function play(b, st) {
   if (b.gone) return;
   const me = st.players.find((p) => p.id === st.me);
   const a = st.auction;
-  if (LEAVE && b.i === N - 1 && st.phase === 'auction' && st.stageIndex === 1 && a && a.state === 'bidding' && (a.bidder === st.me || a.high > 0)) {
+  if (LEAVE && b.i === N - 1 && st.stageIndex === 1 && ((st.phase === 'auction' && a && a.state === 'bidding' && (a.bidder === st.me || a.high > 0)) || (st.phase === 'draft' && st.draft?.current === st.me))) {
     b.gone = true;
     return act(b, 'leave');
+  }
+  if (st.phase === 'draft' && st.draft) {
+    const d = st.draft;
+    if (d.last && b.i === 0) once(b, `dl${d.n}-${d.turn}`, () => { stats.picks++; if (d.last.auto) stats.autoPicks++; });
+    if (d.pool.some((it) => it.rating != null)) fail('Draft havuzunda reyting sızdı');
+    // Bot 1 hiç seçmez: süre dolunca otomatik seçim test edilir.
+    if (d.current === st.me && b.i !== 1) once(b, `p${d.n}-${d.turn}`, () => act(b, 'pick', { itemId: d.pool[rnd(d.pool.length)].id }));
+    return;
   }
   if (st.phase === 'auction' && a) {
     if (a.state !== 'bidding') {
@@ -147,8 +156,13 @@ function check(st) {
     }
     if (p.roster.some((r) => r.rating == null)) fail('Finalde gizli reyting kaldı');
   }
-  if (!stats.wheel) fail('Çark hiç çalışmadı');
-  if (!stats.sealed) fail('Kapalı zarf turu hiç gelmedi');
+  if (MODE === 'draft') {
+    if (!stats.picks || !stats.autoPicks) fail('Draft seçimleri ya da süre dolunca otomatik seçim olmadı');
+    console.log('Draft seçimi:', stats.picks, 'otomatik:', stats.autoPicks);
+  } else {
+    if (!stats.wheel) fail('Çark hiç çalışmadı');
+    if (!stats.sealed) fail('Kapalı zarf turu hiç gelmedi');
+  }
   if (st.season.games !== 1) fail('Sezon tablosuna işlenmedi');
   if (st.season.rows[0].pid !== st.scores[0].pid || st.season.rows[0].pts !== 3) fail('Sezon puanı yanlış');
   if (!stats.resumed) fail('Yeniden bağlanma test edilmedi');
@@ -173,5 +187,6 @@ srv.stdout.once('data', async () => {
   // Bir botun bağlantısını oyun ortasında koparıp geri bağla (mobil veri kopması).
   const dc = LEAVE ? 1 : 2 % N;
   setTimeout(() => { bots[dc].s.disconnect(); setTimeout(() => bots[dc].s.connect(), 300); }, 1500);
+  if (MODE !== 'auction') await act(host, 'settings', { mode: MODE });
   act(host, 'start');
 });

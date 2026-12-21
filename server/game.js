@@ -170,6 +170,7 @@ function resetGame(room) {
     jokerResults: [],
     history: [],
     peek: null,
+    draft: null,
   });
   room.players = room.players.filter((p) => !p.left); // oyun ortasında ayrılanlar yeni oyunda yok
   if (!room.players.some((p) => p.id === room.hostId)) room.hostId = room.players[0]?.id || null;
@@ -196,12 +197,13 @@ function resume(code, token) {
 
 // ---------- aksiyonlar ----------
 const actions = {
-  settings(room, p, { budget, bidTime, categoryId }) {
+  settings(room, p, { budget, bidTime, categoryId, mode }) {
     if (p.id !== room.hostId) fail('Ayarları sadece oda sahibi değiştirebilir.');
     if (room.phase !== 'lobby') fail('Oyun başladı.');
     if (budget != null) room.settings.budget = clampInt(budget, 20, 1000);
     if (bidTime != null) room.settings.bidTime = clampInt(bidTime, 5, 30);
     if (categoryId && getCategory(categoryId)) room.categoryId = categoryId;
+    if (mode === 'auction' || mode === 'draft') room.settings.mode = mode;
     for (const x of room.players) x.budget = room.settings.budget;
   },
 
@@ -266,6 +268,15 @@ const actions = {
     if (p.id !== room.hostId) fail('Tabloyu oda sahibi sıfırlar.');
     if (!['lobby', 'final'].includes(room.phase)) fail('Tablo oyun arasında sıfırlanabilir.');
     room.season = { games: 0, table: {} };
+  },
+
+  // Draft: sırası gelen oyuncu havuzdan bir kayıt seçer.
+  pick(room, p, { itemId }) {
+    const d = room.draft;
+    if (room.phase !== 'draft' || !d || d.done) fail('Şu an seçim yapılamaz.');
+    if (d.order[d.turn] !== p.id) fail('Sıra sende değil.');
+    if (!d.pool.includes(itemId)) fail('Bu kayıt havuzda yok.');
+    draftPick(room, p, itemId, false);
   },
 
   next(room) {
@@ -375,6 +386,7 @@ function act(room, p, type, payload = {}) {
 
 // ---------- açık artırma ----------
 function startStage(room) {
+  if (room.settings.mode === 'draft') return startDraft(room);
   const slot = curSlot(room);
   room.phase = 'auction';
   room.stage = {
@@ -509,12 +521,63 @@ function noBid(room) {
   }
 }
 
+// ---------- draft (sırayla seçim) ----------
+// Her slotta yılan sırasıyla seçilir (1-2-3, sonra 3-2-1). Başlangıç sırası her slotta bir kayar.
+// Havuzda gereken kayıt sayısından birkaç fazlası olur; süresi biten için rastgele seçilir.
+const draftTime = (room) => room.settings.bidTime * 1000 + 10000;
+
+function startDraft(room) {
+  const slot = curSlot(room);
+  room.phase = 'draft';
+  room.stage = { slot: slot.key, passes: {}, results: [] };
+  const ps = active(room).map((p) => p.id);
+  const rot = room.stageIndex % ps.length;
+  const base = [...ps.slice(rot), ...ps.slice(0, rot)];
+  const order = [];
+  for (let r = 0; r < slot.count; r++) order.push(...(r % 2 ? base.slice().reverse() : base));
+  const pool = [];
+  for (let i = 0; i < order.length + Math.max(2, ps.length); i++) {
+    const it = drawItem(room, slot.key);
+    if (it && !pool.includes(it.id)) pool.push(it.id);
+  }
+  room.draft = { n: ++room.seq, slot: slot.key, order, turn: 0, pool, last: null, done: false, deadline: 0 };
+  draftTurn(room);
+}
+
+function draftTurn(room) {
+  const d = room.draft;
+  while (d.turn < d.order.length && (player(room, d.order[d.turn])?.left || !d.pool.length)) d.turn++;
+  if (d.turn >= d.order.length) {
+    d.done = true;
+    for (const id of d.pool) room.stage.results.push({ item: id, type: 'discarded' });
+    d.pool = [];
+    setTimer(room, 1800, () => endStage(room));
+    return;
+  }
+  d.deadline = Date.now() + draftTime(room);
+  setTimer(room, draftTime(room), () => {
+    const p = player(room, d.order[d.turn]);
+    if (p && d.pool.length) draftPick(room, p, pick(d.pool), true);
+  });
+}
+
+function draftPick(room, p, itemId, auto) {
+  const d = room.draft;
+  addToRoster(room, p, itemId, 0, 'draft');
+  d.pool = d.pool.filter((id) => id !== itemId);
+  room.stage.results.push({ item: itemId, type: 'draft', pid: p.id, price: 0, pick: d.turn + 1, of: d.order.length, auto });
+  d.last = { pid: p.id, item: itemId, auto };
+  d.turn++;
+  draftTurn(room);
+}
+
 function endStage(room) {
   clearTimer(room);
   const slot = curSlot(room);
   if (!room.revealedSlots.includes(slot.key)) room.revealedSlots.push(slot.key);
   room.history.push(room.stage);
   room.auction = null;
+  room.draft = null;
   room.phase = 'reveal';
   const ns = cat(room).slots[room.stageIndex + 1];
   const next = ns && drawItem(room, ns.key);
@@ -657,6 +720,7 @@ function leaveMidGame(room, p) {
       if (!checkResolve(room) && !Object.keys(a.status).length) nextAuction(room);
     }
   }
+  if (room.phase === 'draft' && room.draft && !room.draft.done && room.draft.order[room.draft.turn] === p.id) draftTurn(room);
   if (room.phase === 'protect' && rest.every((x) => room.protect[x.id])) startTrade(room);
   else if (room.phase === 'trade' && rest.every((x) => room.trades[x.id])) resolveTrades(room);
   else if (room.phase === 'joker' && rest.every((x) => room.jokers[x.id])) resolveJokers(room);
@@ -777,6 +841,13 @@ function awards(room) {
     .sort((x, y) => rating(y.lost) - rating(y.got) - (rating(x.lost) - rating(x.got)));
   if (losses[0]) add('😭', 'Takas kurbanı', losses[0].pid, `${name(losses[0].lost)} (${rating(losses[0].lost)}) gitti, yerine ${name(losses[0].got)} (${rating(losses[0].got)}) geldi`);
 
+  // Draft: geç turda seçilen en yüksek reyting (gizli cevher) ve ilk seçimde gelen hayal kırıklığı.
+  const drafts = results.filter((r) => r.type === 'draft');
+  const gem = drafts.filter((r) => r.pick >= 3 && r.pick > r.of / 2 && rating(r.item) >= 85).sort((x, y) => rating(y.item) - rating(x.item))[0];
+  if (gem) add('💎', 'Gizli cevher', gem.pid, `${name(gem.item)} (${rating(gem.item)}) ${gem.pick}. sırada kaldı, o aldı`);
+  const bust = drafts.filter((r) => r.pick === 1 && rating(r.item) < 82).sort((x, y) => rating(x.item) - rating(y.item))[0];
+  if (bust) add('📉', 'Draft hayal kırıklığı', bust.pid, `İlk seçim hakkıyla ${name(bust.item)} (${rating(bust.item)}) aldı`);
+
   // Cimri dahi: ilk ikide az harcayan. Müsrif: en çok harcayıp sonuncu olan.
   if (sc.length >= 2) {
     const thrifty = sc.slice(0, 2).filter((s) => s.spent <= B * 0.6).sort((x, y) => x.spent - y.spent)[0];
@@ -835,7 +906,11 @@ function devView(room, pid) {
   if (!p?.dev) return null;
   const c = cat(room);
   const brief = (id) => { const it = id && c.byId[id]; return it ? { name: it.name, rating: it.rating } : null; };
-  return { cur: room.phase === 'auction' && room.auction ? brief(room.auction.item) : null, next: ['auction', 'reveal'].includes(room.phase) ? brief(room.peek?.item) : null };
+  return {
+    cur: room.phase === 'auction' && room.auction ? brief(room.auction.item) : null,
+    next: ['auction', 'reveal'].includes(room.phase) ? brief(room.peek?.item) : null,
+    pool: room.phase === 'draft' && room.draft ? Object.fromEntries(room.draft.pool.map((id) => [id, c.byId[id].rating])) : null,
+  };
 }
 
 function setDev(room, p, on) {
@@ -897,6 +972,9 @@ function view(room, pid, connected) {
       deadline: a.deadline,
       result: a.result,
     },
+    draft: room.phase === 'draft' && room.draft
+      ? (() => { const d = room.draft; return { n: d.n, slot: d.slot, order: d.order, turn: d.turn, current: d.done ? null : d.order[d.turn], pool: d.pool.map(item), last: d.last && { pid: d.last.pid, auto: d.last.auto, item: item(d.last.item) }, done: d.done, deadline: d.deadline }; })()
+      : null,
     stage:
       room.phase === 'reveal'
         ? { slot: room.history.at(-1).slot, results: room.history.at(-1).results.map((r) => ({ ...r, item: item(r.item) })) }
@@ -938,6 +1016,10 @@ function loadSaved() {
     for (const room of list) {
       if (!getCategory(room.categoryId)) continue;
       rooms.set(room.code, room);
+      if (room.phase === 'draft' && room.draft) {
+        if (room.draft.done) setTimer(room, 1000, () => endStage(room));
+        else draftTurn(room);
+      }
       const a = room.auction;
       if (room.phase === 'auction' && a) {
         if (a.state === 'bidding') {
