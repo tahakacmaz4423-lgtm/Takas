@@ -1,0 +1,266 @@
+{
+  "id": "rap",
+  "name": "Rapçiler",
+  "description": "10 kişilik hayalindeki rap ekibini kur: Türkçe rap efsaneleri, yeni nesil, gurbetçiler, ABD efsaneleri, global yıldızlar ve prodüktör. Puanlar tur sonunda açıklanır.",
+  "fields": [
+    "Ülke",
+    "Tarz"
+  ],
+  "chem": [
+    null,
+    "tarz"
+  ],
+  "unit": "rapçi",
+  "slotWord": "kategori",
+  "ratingLabel": "Puan",
+  "story": {
+    "titles": [
+      [
+        90,
+        "👑 Efsane kadro"
+      ],
+      [
+        86,
+        "🔥 Stadyum kapalı gişe"
+      ],
+      [
+        82,
+        "🎤 Festival ana sahnesi"
+      ],
+      [
+        78,
+        "🎧 Kulüp turnesi"
+      ],
+      [
+        0,
+        "🥲 Kadıköy'de açık mikrofon gecesi"
+      ]
+    ],
+    "styles": {
+      "Old school": "Eski usul, 90'lar ruhu",
+      "Lirik": "Kelimelerin ustası",
+      "Trap": "808'ler gümbür gümbür",
+      "Drill": "Sokağın sesi",
+      "Melodik": "Nakaratlar dillerde",
+      "Gangsta": "Sert ve tavizsiz"
+    },
+    "best": "Ekibin yıldızı",
+    "worst": "Ekibin zayıf halkası"
+  },
+  "wikiMatch": "rapper|hip.?hop|\\brap\\b|musician|singer|record producer|songwriter|\\bDJ\\b",
+  "wikiSuffixes": [
+    " (rapper)",
+    " (musician)",
+    " (record producer)"
+  ],
+  "slots": [
+    {
+      "key": "EFSANE",
+      "label": "Türkçe rap efsanesi",
+      "count": 1,
+      "icon": "📼"
+    },
+    {
+      "key": "LIRIK",
+      "label": "Lirik ve battle",
+      "count": 1,
+      "icon": "✍️"
+    },
+    {
+      "key": "YENI",
+      "label": "Yeni nesil",
+      "count": 2,
+      "icon": "🔥"
+    },
+    {
+      "key": "GURBET",
+      "label": "Gurbetçi",
+      "count": 1,
+      "icon": "🌍"
+    },
+    {
+      "key": "KRALICE",
+      "label": "Kraliçe",
+      "count": 1,
+      "icon": "👑"
+    },
+    {
+      "key": "ABD",
+      "label": "ABD efsanesi",
+      "count": 1,
+      "icon": "🗽"
+    },
+    {
+      "key": "GLOBAL",
+      "label": "Global yıldız",
+      "count": 2,
+      "icon": "🌟"
+    },
+    {
+      "key": "PROD",
+      "label": "Prodüktör",
+      "count": 1,
+      "icon": "🎛️"
+    }
+  ],
+  "items": {
+    "EFSANE": [
+      ["Ceza", "Türkiye", "Old school", 96],
+      ["Sagopa Kajmer", "Türkiye", "Melodik", 95],
+      ["Fuat Ergin", "Türkiye", "Lirik", 86],
+      ["Sansar Salvo", "Türkiye", "Gangsta", 85],
+      ["Joker", "Türkiye", "Old school", 84],
+      ["Kolera", "Türkiye", "Melodik", 84],
+      ["Dr. Fuchs", "Türkiye", "Old school", 82],
+      ["Hayki", "Türkiye", "Lirik", 80],
+      ["Server Uraz", "Türkiye", "Old school", 79],
+      ["Kamufle", "Türkiye", "Gangsta", 78]
+    ],
+    "LIRIK": [
+      ["Şanışer", "Türkiye", "Lirik", 89],
+      ["Hidra", "Türkiye", "Lirik", 88],
+      ["Norm Ender", "Türkiye", "Lirik", 88],
+      ["Gazapizm", "Türkiye", "Lirik", 87],
+      ["Allame", "Türkiye", "Old school", 87],
+      ["Saian", "Türkiye", "Lirik", 86],
+      ["Contra", "Türkiye", "Lirik", 85],
+      ["Tahribad-ı İsyan", "Türkiye", "Gangsta", 84],
+      ["Pit10", "Türkiye", "Gangsta", 82],
+      ["Defkhan", "Türkiye", "Gangsta", 81]
+    ],
+    "YENI": [
+      ["Ezhel", "Türkiye", "Melodik", 93],
+      ["Ben Fero", "Türkiye", "Gangsta", 88],
+      ["Uzi", "Türkiye", "Trap", 87],
+      ["Lvbel C5", "Türkiye", "Trap", 86],
+      ["Blok3", "Türkiye", "Drill", 86],
+      ["Mavi", "Türkiye", "Lirik", 86],
+      ["Cakal", "Türkiye", "Melodik", 85],
+      ["Motive", "Türkiye", "Trap", 85],
+      ["Sefo", "Türkiye", "Melodik", 84],
+      ["Organize", "Türkiye", "Gangsta", 84],
+      ["Heijan", "Türkiye", "Drill", 83],
+      ["Khontkar", "Türkiye", "Trap", 83],
+      ["Tepki", "Türkiye", "Trap", 82],
+      ["Batuflex", "Türkiye", "Drill", 82],
+      ["Era7capone", "Türkiye", "Drill", 81],
+      ["Reynmen", "Türkiye", "Melodik", 79]
+    ],
+    "GURBET": [
+      ["Kool Savas", "Almanya", "Lirik", 90],
+      ["Murda", "Hollanda", "Trap", 88],
+      ["Haftbefehl", "Almanya", "Gangsta", 87],
+      ["Ufo361", "Almanya", "Trap", 83],
+      ["Summer Cem", "Almanya", "Gangsta", 82],
+      ["Killa Hakan", "Almanya", "Gangsta", 82],
+      ["Eko Fresh", "Almanya", "Old school", 81],
+      ["Mero", "Almanya", "Melodik", 80]
+    ],
+    "KRALICE": [
+      ["Lauryn Hill", "ABD", "Lirik", 94],
+      ["Missy Elliott", "ABD", "Old school", 93],
+      ["Nicki Minaj", "ABD", "Melodik", 92],
+      ["Cardi B", "ABD", "Gangsta", 88],
+      ["Doja Cat", "ABD", "Melodik", 87],
+      ["Megan Thee Stallion", "ABD", "Trap", 86],
+      ["Queen Latifah", "ABD", "Old school", 86],
+      ["Little Simz", "İngiltere", "Lirik", 85],
+      ["Lil' Kim", "ABD", "Gangsta", 85],
+      ["Ayben", "Türkiye", "Lirik", 82],
+      ["Eve", "ABD", "Gangsta", 80],
+      ["Ice Spice", "ABD", "Drill", 78],
+      ["Latto", "ABD", "Trap", 76]
+    ],
+    "ABD": [
+      ["Tupac Shakur", "ABD", "Gangsta", 98],
+      ["Eminem", "ABD", "Lirik", 97],
+      ["The Notorious B.I.G.", "ABD", "Old school", 97],
+      ["Jay-Z", "ABD", "Lirik", 96],
+      ["Nas", "ABD", "Lirik", 94],
+      ["Dr. Dre", "ABD", "Gangsta", 94],
+      ["Kanye West", "ABD", "Melodik", 93],
+      ["Snoop Dogg", "ABD", "Gangsta", 92],
+      ["Lil Wayne", "ABD", "Trap", 92],
+      ["50 Cent", "ABD", "Gangsta", 90],
+      ["Ice Cube", "ABD", "Gangsta", 89],
+      ["Rakim", "ABD", "Old school", 88],
+      ["DMX", "ABD", "Gangsta", 88],
+      ["Busta Rhymes", "ABD", "Old school", 87]
+    ],
+    "GLOBAL": [
+      ["Kendrick Lamar", "ABD", "Lirik", 96],
+      ["Drake", "Kanada", "Melodik", 95],
+      ["J. Cole", "ABD", "Lirik", 92],
+      ["Travis Scott", "ABD", "Trap", 91],
+      ["Tyler, the Creator", "ABD", "Melodik", 89],
+      ["Future", "ABD", "Trap", 88],
+      ["Post Malone", "ABD", "Melodik", 87],
+      ["21 Savage", "ABD", "Trap", 87],
+      ["A$AP Rocky", "ABD", "Trap", 86],
+      ["Lil Baby", "ABD", "Trap", 86],
+      ["Central Cee", "İngiltere", "Drill", 86],
+      ["Skepta", "İngiltere", "Gangsta", 86],
+      ["Stormzy", "İngiltere", "Gangsta", 85],
+      ["Dave", "İngiltere", "Lirik", 85],
+      ["Playboi Carti", "ABD", "Trap", 85],
+      ["Young Thug", "ABD", "Trap", 85],
+      ["Lil Uzi Vert", "ABD", "Melodik", 84],
+      ["Gunna", "ABD", "Trap", 82]
+    ],
+    "PROD": [
+      ["Pharrell Williams", "ABD", "Melodik", 93],
+      ["Metro Boomin", "ABD", "Trap", 92],
+      ["Timbaland", "ABD", "Melodik", 92],
+      ["J Dilla", "ABD", "Lirik", 92],
+      ["DJ Premier", "ABD", "Old school", 91],
+      ["Rick Rubin", "ABD", "Old school", 90],
+      ["Swizz Beatz", "ABD", "Gangsta", 87],
+      ["Mike Will Made-It", "ABD", "Trap", 85],
+      ["Boi-1da", "Kanada", "Melodik", 85],
+      ["Mustard", "ABD", "Gangsta", 84],
+      ["Hit-Boy", "ABD", "Lirik", 84],
+      ["Southside", "ABD", "Trap", 82],
+      ["Murda Beatz", "Kanada", "Trap", 82]
+    ]
+  },
+  "wikiTitles": {
+    "Ceza": "Ceza (rapper)",
+    "Joker": "Joker (rapper)",
+    "Uzi": "Uzi (rapper)",
+    "Murda": "Murda (rapper)",
+    "Mero": "Mero (rapper)",
+    "Eve": "Eve (rapper)",
+    "Dave": "Dave (rapper)",
+    "Future": "Future (rapper)",
+    "Mustard": "Mustard (record producer)",
+    "Southside": "Southside (record producer)",
+    "Nas": "Nas",
+    "Kool Savas": "Kool Savas"
+  },
+  "images": {
+    "Sagopa Kajmer": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Sagopa%C3%A7erkezk%C3%B6y.png/330px-Sagopa%C3%A7erkezk%C3%B6y.png",
+    "Fuat Ergin": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/78/Fuat_Ergin.jpg/330px-Fuat_Ergin.jpg",
+    "Norm Ender": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cb/Norm_Ender.jpg/330px-Norm_Ender.jpg",
+    "Allame": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/48/Allame.jpg/330px-Allame.jpg",
+    "Ezhel": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Ezhel_-_15._Radyo_Bo%C4%9Fazi%C3%A7i_%C3%96d%C3%BClleri_%283%29.jpg/330px-Ezhel_-_15._Radyo_Bo%C4%9Fazi%C3%A7i_%C3%96d%C3%BClleri_%283%29.jpg",
+    "Lvbel C5": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f1/Lvbel_C5_%282023%29_%28cropped%29.png/330px-Lvbel_C5_%282023%29_%28cropped%29.png",
+    "Mavi": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b7/MAVI_Pitchfork_Interview_Profile.jpg/330px-MAVI_Pitchfork_Interview_Profile.jpg",
+    "Reynmen": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Reynmen_M%C3%BCzikonair.jpg/330px-Reynmen_M%C3%BCzikonair.jpg",
+    "Kool Savas": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Kool_Savas_-_Pressefoto_2019_-_1_%28cropped%29.jpg/330px-Kool_Savas_-_Pressefoto_2019_-_1_%28cropped%29.jpg",
+    "Haftbefehl": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Haftbefehl_-_2020192204932_2020-07-10_Haftbefehl_-_Sven_-_1D_X_MK_II_-_158_-_B70I9581.jpg/330px-Haftbefehl_-_2020192204932_2020-07-10_Haftbefehl_-_Sven_-_1D_X_MK_II_-_158_-_B70I9581.jpg",
+    "Ufo361": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Ufo361_at_Sputnik_Spring_Break_2018_%28crop%29.jpg/330px-Ufo361_at_Sputnik_Spring_Break_2018_%28crop%29.jpg",
+    "Summer Cem": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b0/Summer_Cem_-_Rock_am_Ring_2018-2899_%28cropped%29.jpg/330px-Summer_Cem_-_Rock_am_Ring_2018-2899_%28cropped%29.jpg",
+    "Killa Hakan": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7e/Hakan12.jpg/330px-Hakan12.jpg",
+    "Eko Fresh": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Out4Fame-Festival_2015_-_Eko_Fresh_-_1.JPG/330px-Out4Fame-Festival_2015_-_Eko_Fresh_-_1.JPG",
+    "Mero": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f5/Mero_%28Jul_2024%29.png/330px-Mero_%28Jul_2024%29.png",
+    "Lauryn Hill": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6e/Lauryn_Hill_Kongsberg_Jazzfestival_2019_%28221758%29_%28cropped%29.jpg/330px-Lauryn_Hill_Kongsberg_Jazzfestival_2019_%28221758%29_%28cropped%29.jpg",
+    "Missy Elliott": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/77/Missy_Elliot.jpg/330px-Missy_Elliot.jpg",
+    "Nicki Minaj": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Nicki_Minaj_2025_%283x4_cropped%29.jpg/330px-Nicki_Minaj_2025_%283x4_cropped%29.jpg",
+    "Cardi B": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/27/Cardi_B_at_2026_Essence_Festival_of_Culture_02_%28cropped%29_%28cropped%29.jpg/330px-Cardi_B_at_2026_Essence_Festival_of_Culture_02_%28cropped%29_%28cropped%29.jpg",
+    "Doja Cat": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/29/Doja_Cat_x_Amazon1.1_%28cropped%29.jpg/330px-Doja_Cat_x_Amazon1.1_%28cropped%29.jpg",
+    "Megan Thee Stallion": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/Megan_Thee_Stallion_Adweek_pose.jpg/330px-Megan_Thee_Stallion_Adweek_pose.jpg",
+    "Şanışer": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/%C5%9Ean%C4%B1%C5%9Fer_-_A%C3%9CAKS_-_23.11.18_%28cropped%29.jpg/330px-%C5%9Ean%C4%B1%C5%9Fer_-_A%C3%9CAKS_-_23.11.18_%28cropped%29.jpg",
+    "Contra": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e7/%C3%87a%C4%9Fda%C5%9F_Terzi_%28cropped%29.png/330px-%C3%87a%C4%9Fda%C5%9F_Terzi_%28cropped%29.png",
+    "Queen Latifah": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/96/Queen_Latifah_by_Gage_Skidmore.jpg/330px-Queen_Latifah_by_Gage_Skidmore.jpg"
+  }
+}

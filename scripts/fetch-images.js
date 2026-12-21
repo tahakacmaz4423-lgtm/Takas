@@ -23,7 +23,7 @@ async function summary(title) {
   const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`;
   for (let i = 0; i < 8; i++) {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA } });
+      const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
       if (res.status === 404) return null;
       if (res.status === 429 || res.status >= 500) { await sleep(1500 * (i + 1)); continue; }
       if (!res.ok) return null;
@@ -37,7 +37,8 @@ async function summary(title) {
 
 async function find(name) {
   const forced = raw.wikiTitles?.[name];
-  const titles = forced ? [forced] : [name, `${name} (footballer)`];
+  // Aynı adlı başka sayfalar için kategori dosyasındaki eklerle de denenir (ör. " (rapper)").
+  const titles = forced ? [forced] : [name, ...(raw.wikiSuffixes || [' (footballer)']).map((x) => name + x)];
   for (const t of titles) {
     const s = await summary(t);
     await sleep(400);
