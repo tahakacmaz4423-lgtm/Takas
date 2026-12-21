@@ -52,6 +52,7 @@ function load() {
       story: raw.story || null, // oyun sonu karnesi: başlıklar, tarz adları, öne çıkan slotlar
       slots: raw.slots,
       layout: raw.layout || null,
+      fast: raw.fast || raw.slots.slice(0, 6).map((s) => s.key), // hızlı modda oynanan slotlar (her birinden bir kayıt)
       items,
       byId,
     });

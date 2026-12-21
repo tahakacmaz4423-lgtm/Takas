@@ -20,6 +20,7 @@
     "worst": "Garajın utancı"
   },
   "wikiMatch": "car|automobile|vehicle|coupé|coupe|sedan|SUV|roadster|hatchback|crossover|grand tourer|racing|manufactur",
+  "fast": ["HIPER", "SUPER", "KLASIK", "SUV", "SEDAN", "KULT"],
   "slots": [
     {
       "key": "HIPER",

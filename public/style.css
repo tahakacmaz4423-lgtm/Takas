@@ -269,7 +269,8 @@ label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
 /* çark */
 #overlay { position: fixed; inset: 0; background: var(--over); z-index: 50; display: grid; place-items: center; padding: 20px; text-align: center; }
 #overlay[hidden] { display: none; }
-.wheelwrap { position: relative; width: min(78vw, 340px); aspect-ratio: 1; margin: 18px auto; }
+:root { --wh: min(78vw, 340px); }
+.wheelwrap { position: relative; width: var(--wh); aspect-ratio: 1; margin: 18px auto; }
 .wheel { width: 100%; height: 100%; border-radius: 50%; border: 6px solid var(--chalk); position: relative; transition: transform 5s cubic-bezier(.12,.75,.12,1); }
 .wheel span { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 /* Çark dönerken yazı aynı hızda ters döner, hep düz okunur. */
@@ -489,3 +490,92 @@ table.season tr.lead td { color: var(--gold); }
 .pc { position: relative; }
 .pc > .cap { position: absolute; right: 5px; top: 5px; z-index: 1; }
 .capline { margin: 0 0 8px; font-size: 14px; }
+
+/* Lobi ekstraları */
+.extras { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.extras button { display: grid; grid-template-columns: 30px minmax(0,1fr); text-align: left; align-items: center; column-gap: 8px; padding: 8px 10px; min-height: 58px; background: rgba(0,0,0,.3); color: rgba(255,255,255,.6); border: 1px solid var(--edge); position: relative; }
+.extras button:disabled { opacity: 1; }
+.extras span { grid-row: 1 / 3; font-size: 24px; filter: grayscale(1); opacity: .5; }
+.extras b { font-size: 14px; line-height: 1.2; align-self: end; }
+.extras small { font-size: 12px; font-weight: 500; align-self: start; line-height: 1.2; }
+.extras i { position: absolute; right: 8px; top: 6px; font: 700 10px Inter, sans-serif; opacity: .8; }
+.extras button.on { color: var(--chalk); border-color: var(--ok); background: rgba(25,168,102,.16); }
+.extras button.on span { filter: none; opacity: 1; }
+.extras button.on i { color: #7dffb5; }
+.tvhint { font-size: 13px; margin: 12px 0 0; }
+
+/* Casus kutusu, tahmin, tefeci, form */
+.card.auc button.rating { padding: 0; min-height: 0; width: 64px; border: 1px solid var(--gold); background: rgba(0,0,0,.55); font-size: 24px; line-height: 1; display: grid; place-content: center; justify-items: center; gap: 3px; }
+.card.auc .rating small { font: 700 9.5px/1 Inter, sans-serif; color: var(--muted); white-space: nowrap; letter-spacing: 0; }
+.card.auc button.rating.arm { background: var(--gold); color: var(--ink); font-size: 18px; }
+.card.auc button.rating.arm small { color: var(--ink); }
+.card.auc .rating.spied { display: grid; place-content: center; justify-items: center; gap: 1px; border-color: #7dffb5; color: #7dffb5; line-height: 1; }
+.guess { padding: 12px; border-radius: 14px; background: var(--glass); border: 1px solid var(--edge); text-align: center; }
+.guess small { display: block; color: var(--muted); margin: 2px 0 10px; }
+.gopts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gopts button { font: 800 22px "Barlow Condensed", sans-serif; min-height: 48px; }
+.loan { background: linear-gradient(180deg, #14596b, #0b3541); color: #d9f6ff; margin-bottom: 10px; line-height: 1.2; }
+.loan small { display: block; font-weight: 500; opacity: .8; }
+.fm { font: 700 12px/1 Inter, sans-serif; white-space: nowrap; }
+.fm.up { color: #7dffb5; } .fm.dn { color: #ff9a8c; }
+.shit { margin-top: 8px; font-weight: 700; color: #7dffb5; }
+.pos.crisistag { background: #7a1fd1; color: #fff; }
+
+/* Kriz kartı */
+.crisis { margin: 18px 0; padding: 26px 18px; text-align: center; border-radius: 22px; background: radial-gradient(ellipse at 50% 0, rgba(255,70,48,.45), transparent 70%), linear-gradient(160deg, #3a0d16, #14060a); border: 2px solid var(--danger); box-shadow: 0 0 50px rgba(255,70,48,.35); animation: slam .5s cubic-bezier(.2,1.5,.4,1) both; }
+.cicon { font-size: 84px; line-height: 1.1; }
+.crisis > small { font-weight: 800; letter-spacing: .2em; color: #ff9a8c; }
+.crisis h2 { font-size: 44px; margin: 4px 0; }
+.crow { display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin-top: 8px; border-radius: 12px; background: rgba(0,0,0,.35); text-align: left; }
+.crow span:not(.dot) { margin-left: auto; font: 800 26px/1 "Barlow Condensed", sans-serif; }
+.crow .up { color: #7dffb5; } .crow .dn { color: #ff9a8c; }
+.crow small { color: var(--muted); }
+
+/* Ceza çarkı ve kadro resmi */
+#penwheel, #cardview { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: 16px; text-align: center; background: var(--over); overflow: auto; }
+#penwheel[hidden], #cardview[hidden] { display: none; }
+#penwheel h2 { margin: 0; } #penwheel p { margin: 4px 0; }
+#penwheel .wheelwrap { --wh: min(66vw, 38vh); }
+.penlist { list-style: none; margin: 0 auto; padding: 0; display: grid; gap: 5px; max-width: 420px; text-align: left; font-size: 14px; }
+.penlist li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.07); transition: .3s; }
+.penlist i { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; font: 800 14px Inter, sans-serif; }
+.penlist .win { background: var(--gold); color: var(--ink); font-weight: 700; transform: scale(1.04); }
+.penlist .lose { opacity: .35; }
+.pen { border-color: rgba(180,92,255,.6); background: linear-gradient(150deg, rgba(122,31,209,.35), rgba(0,0,0,.3)); }
+.pentext { font: 800 26px/1.15 "Barlow Condensed", sans-serif; margin: 4px 0; }
+#cardview img { max-width: 100%; max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px); border-radius: 14px; box-shadow: 0 20px 60px #000; }
+#cardview .row { justify-content: center; margin-top: 12px; }
+#cardview .row > * { flex: 1; max-width: 220px; }
+a.btn { display: grid; place-items: center; min-height: 48px; border-radius: 12px; font-weight: 700; text-decoration: none; color: var(--ink); background: var(--gold); }
+
+/* TV modu: yatay ekran, uzaktan okunur */
+body.tv { font-size: clamp(14px, 1.35vw, 28px); overflow: hidden; }
+body.tv main { max-width: none; height: 100vh; padding: 1.6vh 1.6vw; display: flex; flex-direction: column; gap: 1.6vh; }
+body.tv .credit { display: none; }
+body.tv #app [data-act], body.tv #app .season + p { display: none; }
+.tvtop { display: flex; align-items: center; gap: 1.5vw; font-size: 1.5vw; }
+.tvtop .logo { font: 800 italic 3vw/1 "Barlow Condensed", sans-serif; } .tvtop .logo span { color: var(--gold); }
+.tvtop .steps { flex: 1; margin: 0; } .tvtop .tvc { margin-left: auto; font: 800 2.2vw/1 "Barlow Condensed", sans-serif; letter-spacing: .1em; }
+.tvmain { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 27vw; gap: 1.6vw; }
+.tvstage { min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+.tvside { display: grid; gap: 1.2vh; align-content: center; grid-auto-rows: minmax(0, 24%); min-height: 0; }
+.tvp { padding: 1.2vh 1vw; border-radius: 1vw; background: var(--glass); border: 2px solid var(--edge); border-left: .6vw solid var(--c); overflow: hidden; }
+.tvp.lead { border-color: var(--c); box-shadow: 0 0 2vw var(--c); }
+.tvn { display: flex; align-items: center; gap: .5vw; font-size: 1.5vw; } .tvn em { margin-left: auto; font-style: normal; font-weight: 700; color: var(--gold); }
+.tvm { display: flex; align-items: baseline; gap: 1vw; } .tvm span { font: 800 3vw/1.1 "Barlow Condensed", sans-serif; color: var(--gold); } .tvm small { font-size: 1.2vw; color: var(--muted); }
+.tvr { display: flex; gap: .3vw; margin-top: .4vh; } .tvr .face.sm { width: 2.5vw; height: 2.5vw; margin: 0; font-size: 1vw; }
+body.tv .dot.em { width: 1.6em; height: 1.6em; font-size: 1em; }
+.card.auc.tvcard { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2.4vw; align-items: center; padding: 2vw; }
+.card.auc.tvcard .photo { height: 62vh; width: auto; max-width: 30vw; font-size: 8vw; } .card.auc.tvcard .photo.icon { font-size: 14vw; width: 28vw; height: auto; }
+.card.auc.tvcard .name { font-size: 5.4vw; line-height: 1; margin: 1.5vh 0; } .card.auc.tvcard .info { font-size: 1.8vw; }
+.card.auc.tvcard .bidline { display: block; margin-top: 4vh; } .card.auc.tvcard .bidline small { font-size: 2vw; } .card.auc.tvcard .bidline .num { font-size: 10vw; line-height: 1; }
+.card.auc.tvcard .timer { margin: 3vh 0 0; height: 2vh; border-radius: 1vh; } body.tv .pos { font-size: 1.3vw; } body.tv .card .count { font-size: 30vw; }
+.tvlobby, .tvwait, .tvhome { text-align: center; } .tvlobby p, .tvwait p { font-size: 2.2vw; } .tvlobby .code { font-size: 16vw; line-height: 1.05; } .tvwait h2 { font-size: 6vw; margin: 0; } .tvwait .chips { justify-content: center; } .tvwait .chip { font-size: 1.8vw; padding: .6vw 1.2vw; }
+.tvhome { margin: auto; display: grid; gap: 2vh; justify-items: center; } .tvhome h1 { font-size: 12vw; margin: 0; } .tvhome h1 span { color: var(--gold); } .tvhome form { display: flex; gap: 12px; } .tvhome .codein { margin: 0; width: 9em; }
+body.tv .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(22vw, 1fr)); gap: 1vw; }
+body.tv .crisis { margin: 0; padding: 4vh 3vw; } body.tv .cicon { font-size: 12vw; } body.tv .crisis h2 { font-size: 6vw; } body.tv .crisis p { font-size: 2.2vw; } body.tv .crow { font-size: 1.6vw; max-width: 40vw; margin: 1vh auto 0; }
+body.tv .tvpool { display: grid; grid-template-columns: 1fr 1fr; gap: 1vh 1vw; margin-top: 2vh; } body.tv .draftcard .name { font-size: 4vw; }
+.tvstage.p-final { display: block; columns: 2; column-gap: 1.6vw; } .tvstage.p-final > * { break-inside: avoid; } .tvstage.p-final .award { padding: .5vh 0; }
+.tvstage.p-tradeResult, .tvstage.p-jokerResult { display: block; columns: 2; column-gap: 1.6vw; } .tvstage.p-tradeResult > *, .tvstage.p-jokerResult > * { break-inside: avoid; }
+body.tv { --wh: 58vh; } body.tv .scard { width: 34vw; } body.tv .scard .photo.mid { width: 15vw; } body.tv .sname { font-size: 3vw; } body.tv .sword { font-size: 6vw; } body.tv .sprice { font-size: 5vw; } body.tv .swho { font-size: 2vw; }
+body.tv .li .car { display: none; } body.tv .tvstage .li .nm { font-size: 1.6vw; } body.tv .tvstage .li .nm small { font-size: 1.15vw; } body.tv .tvstage .li .rt { font-size: 3vw; } body.tv .tvstage .li .face { width: 4.4vw; height: 4.4vw; } body.tv .tvstage .stamp { font-size: 1.6vw; } body.tv .tvstage .fm { font-size: 1.2vw; } body.tv .tvstage h2 { font-size: 3.4vw; } body.tv .tvstage h3 { font-size: 2vw; }

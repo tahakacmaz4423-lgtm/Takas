@@ -96,6 +96,18 @@ io.on('connection', (socket) => {
     }),
   );
 
+  // TV modu: odayı sadece izler, hiçbir gizli bilgi almaz ve hamle yapamaz.
+  socket.on('tv', handle(({ code }) => {
+    const room = game.rooms.get(String(code || '').toUpperCase().trim());
+    if (!room) throw new game.GameError('Oda bulunamadı. Kodu kontrol et.');
+    detach(socket);
+    socket.data.code = room.code;
+    socket.data.pid = null;
+    if (!conns.has(room.code)) conns.set(room.code, new Set());
+    conns.get(room.code).add(socket);
+    socket.emit('state', game.view(room, null, online(room.code)));
+  }));
+
   socket.on('resume', ({ code, token } = {}, ack) => {
     const r = game.resume(code, token);
     if (r) attach(socket, r.room, r.p);

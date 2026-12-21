@@ -16,6 +16,7 @@
     "best": "Hayatının yıldızı",
     "worst": "Kimseye söylemediği"
   },
+  "fast": ["KIZ", "MAAS", "EV", "MESLEK", "ARABA", "PET"],
   "slots": [
     { "key": "KIZ", "label": "Kız arkadaş", "count": 1, "icon": "💕" },
     { "key": "CEVRE", "label": "Arkadaş çevresi", "count": 1, "icon": "👥" },

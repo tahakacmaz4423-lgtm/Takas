@@ -11,6 +11,7 @@
     "best": "Takımın yıldızı",
     "worst": "Kadrodaki kara leke"
   },
+  "fast": ["GK", "CB", "RB", "CM", "LW", "ST"],
   "slots": [
     { "key": "GK", "label": "Kaleci", "count": 1 },
     { "key": "CB", "label": "Stoper", "count": 2 },

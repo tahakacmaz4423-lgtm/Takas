@@ -54,6 +54,7 @@
     " (musician)",
     " (record producer)"
   ],
+  "fast": ["EFSANE", "YENI", "KRALICE", "ABD", "GLOBAL", "PROD"],
   "slots": [
     {
       "key": "EFSANE",
@@ -312,6 +313,8 @@
     "Mustard": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0a/DJ_Mustard_2019_by_Glenn_Francis_%28cropped%29.jpg/330px-DJ_Mustard_2019_by_Glenn_Francis_%28cropped%29.jpg",
     "Hit-Boy": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/ff/HitBoy_in_2026.png/330px-HitBoy_in_2026.png",
     "Southside": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ea/Southside-mtuma-reid-main_%281%29.jpg/330px-Southside-mtuma-reid-main_%281%29.jpg",
-    "Murda Beatz": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Murda_Beatz_2022.png/330px-Murda_Beatz_2022.png"
+    "Murda Beatz": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Murda_Beatz_2022.png/330px-Murda_Beatz_2022.png",
+    "Defkhan": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Defkhan.jpg/330px-Defkhan.jpg",
+    "Dr. Dre": "https://upload.wikimedia.org/wikipedia/commons/d/de/Dr._Dre_in_2011.jpg"
   }
 }

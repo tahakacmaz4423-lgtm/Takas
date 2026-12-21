@@ -44,6 +44,16 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
 - 🃏 **Açıklama anı**: Bir mevki bitince kartlar sırayla çevrilir. Pahalıya alınıp düşük çıkana kırmızı **FİYASKO**,
   ucuza ya da çarktan gelen 86+ olana yeşil **KELEPİR** damgası basılır.
 - 🦁 **Profil emojisi**: Lobide herkes 24 emojiden birini seçer (odada herkesinki farklı), isminin yanında ve çarkta görünür; telefon hatırlar.
+- 📈 **Form**: Her oyunda reytingler gizlice en fazla ±5 oynar, açıklanınca yanında yazar. Ezber işe yaramaz.
+- 🕵️ **Casus**: Oyun başına 3 kez, $10 verip karttaki reytingi sadece kendin görürsün; baktığını herkes bilir.
+- 🎯 **Kaça gider?**: Teklif veremeyen son fiyatı tahmin eder, tam bilen $1 kazanır.
+- 🦈 **Tefeci**: Bütçesi $5 ve altına inen bir kez $20 borç alabilir, finalde ortalamasından 0.5 düşer.
+- 🌪️ **Kriz kartı**: Tur başında herkesi etkileyen olay (vergi, prim, soygun, pas yasağı, zarf günü…), oyunda en çok 2 kez.
+- ⚡ **Hızlı mod**: 6 tur, kısa süreler. Hangi turların oynanacağını kategorideki `fast` listesi belirler.
+- 😈 **Ceza çarkı** (şimdilik kapalı, `TAKAS_PENALTY=1` ile açılır): Lobide herkes gizlice bir ceza yazar, finalde sonuncu çevirir.
+- 📸 **Kadro resmi**: Finalde paylaşmalık resim telefonda çizilir.
+- 📺 **TV modu**: TV tarayıcısında `site-adresi/#tv` açılıp oda kodu yazılır. Sadece izler, gizli bilgi almaz.
+  Form, casus, tefeci ve krizi oda sahibi lobide açıp kapatır. Kural testleri: `test/rules.js`.
 - 🔨 **Satış anı**: Teklif bitince çekiç iner, kart alanın rengiyle ekranı kaplar; kapalı zarfta herkesin teklifi de burada yazar.
 - 😂 **Tepkiler**: Sağ alttaki 😀 düğmesiyle emoji ya da hazır laf ("Çok pahalı kardeşim 💸") gönderilir, herkesin ekranında uçar.
 - 🏆 **Ödül töreni**: Oyun sonunda Fiyasko, Kelepir, Çark şanslısı, Çark kurbanı, Takas kurbanı, Cimri dahi, Müsrif;

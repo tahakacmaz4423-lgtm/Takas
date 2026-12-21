@@ -11,13 +11,14 @@ const N = Number(process.env.BOTS) || 3;
 const LEAVE = !!process.env.LEAVE;
 const CAT = process.env.CAT || 'futbol';
 const MODE = process.env.MODE || 'auction'; // auction ya da draft
+const FAST = !!process.env.FAST; // FAST=1: hızlı mod
 const FINISHERS = LEAVE ? N - 1 : N;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
   env: { ...process.env, PORT, TAKAS_SPEED: '40', TAKAS_SAVE: require('os').tmpdir() + `/takas-test-rooms-${PORT}.json` },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0 };
+const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, spies: 0, guesses: 0, loans: 0, crises: [] };
 const rnd = (n) => Math.floor(Math.random() * n);
 const fail = (m) => { console.error('HATA:', m); srv.kill(); process.exit(1); };
 setTimeout(() => fail('zaman aşımı'), 120000);
@@ -55,6 +56,8 @@ function play(b, st) {
     b.gone = true;
     return act(b, 'leave');
   }
+  for (const p of st.players) if (p.budget < 0) fail(`${p.name} bütçesi eksi`);
+  if (st.phase === 'crisis' && b.i === 0) once(b, `c${st.stageIndex}`, () => stats.crises.push(st.crisis.title));
   if (st.phase === 'draft' && st.draft) {
     const d = st.draft;
     if (d.last && b.i === 0) once(b, `dl${d.n}-${d.turn}`, () => { stats.picks++; if (d.last.auto) stats.autoPicks++; });
@@ -72,6 +75,11 @@ function play(b, st) {
       if (a.item.id !== 'gizli' || a.item.rating != null || a.item.info.length) fail('Gizli kutu içeriği sızdı');
       if (b.i === 0) once(b, `m${a.n}`, () => stats.mystery++);
     }
+    if (a.item.rating != null) fail('Açık artırmada reyting sızdı');
+    if ((a.spied != null) !== a.spies.includes(st.me)) fail('Casus bilgisi yanlış kişiye gitti');
+    if (a.status[st.me] !== 'in' && a.myGuess == null) once(b, `g${a.n}`, () => { stats.guesses++; act(b, 'guess', { amount: a.high + 1 + rnd(4) }); });
+    if (!me.loan && me.budget <= 5) once(b, 'loan', () => { stats.loans++; act(b, 'loan'); });
+    if (a.status[st.me] === 'in' && b.i === 2 && me.spyLeft && me.budget > 30) once(b, `spy${a.n}`, () => { stats.spies++; act(b, 'spy'); });
     if (a.status[st.me] !== 'in' || a.bidder === st.me) return;
     if (a.mode === 'sealed') {
       once(b, `seal${a.n}`, () => {
@@ -151,7 +159,8 @@ function check(st) {
     console.log(`Kaptan ${p.name}:`, cap ? cap.name : 'kaptırdı');
     const avg = Math.round(((p.roster.reduce((s, r) => s + val(r), 0) + (cap ? val(cap) : 0)) / (p.roster.length + (cap ? 1 : 0))) * 10) / 10;
     if (p.roster.some((r) => r.chem < 0 || r.chem > 3)) fail('Uyum bonusu sınır dışı');
-    if (avg !== sc.avg) fail(`${p.name} skoru tutmuyor ${avg} != ${sc.avg}`);
+    const want = Math.round((avg - (p.loan ? 0.5 : 0)) * 10) / 10;
+    if (want !== sc.avg) fail(`${p.name} skoru tutmuyor ${want} != ${sc.avg}`);
   }
   for (const p of st.players.filter((x) => !x.left)) {
     const size = st.category.slots.reduce((t, x) => t + x.count, 0);
@@ -168,7 +177,9 @@ function check(st) {
     console.log('Draft seçimi:', stats.picks, 'otomatik:', stats.autoPicks);
   } else {
     if (!stats.wheel) fail('Çark hiç çalışmadı');
-    if (!stats.sealed) fail('Kapalı zarf turu hiç gelmedi');
+    if (!stats.crises.length) fail('Kriz kartı hiç çıkmadı');
+    console.log('Casus:', stats.spies, 'Tahmin:', stats.guesses, 'Borç:', stats.loans, 'Kriz:', stats.crises.join(', '));
+    if (!FAST && !stats.sealed) fail('Kapalı zarf turu hiç gelmedi');
   }
   if (st.season.games !== 1) fail('Sezon tablosuna işlenmedi');
   if (st.season.rows[0].pid !== st.scores[0].pid || st.season.rows[0].pts !== 3) fail('Sezon puanı yanlış');
@@ -195,5 +206,6 @@ srv.stdout.once('data', async () => {
   const dc = LEAVE ? 1 : 2 % N;
   setTimeout(() => { bots[dc].s.disconnect(); setTimeout(() => bots[dc].s.connect(), 300); }, 1500);
   if (MODE !== 'auction') await act(host, 'settings', { mode: MODE });
+  if (FAST) await act(host, 'settings', { fast: true });
   act(host, 'start');
 });
