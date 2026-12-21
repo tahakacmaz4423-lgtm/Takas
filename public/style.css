@@ -252,3 +252,10 @@ main#app { padding-bottom: 84px; }
 /* Geliştirici modu: zor fark edilen küçük yazılar */
 .rating .dv { position: absolute; right: 5px; bottom: 3px; font: 600 11px Inter, sans-serif; opacity: .3; }
 .dvline { font-size: 11px; opacity: .3; margin-top: 4px; min-height: 14px; padding-right: 80px; }
+
+/* Koruma ekranında rakiplerin aynı slottaki kayıtları */
+.li .nm small.opp { margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: rgba(246,247,242,.8); }
+.li .nm small.opp .dot { width: 8px; height: 8px; margin-right: 3px; }
+.li .nm small.opp b.lo { color: #ff8f7a; }
+.li .nm small.opp b.hi { color: #7dffb5; }
+.li .nm b.risk { color: #ffc21a; }

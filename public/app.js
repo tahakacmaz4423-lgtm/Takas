@@ -195,10 +195,10 @@
   };
   const ready = () => S.players.filter((p) => !p.left).map((p) => `<span class="chip ${p.ready ? '' : 'out'}">${dot(p)}${esc(p.name)} ${p.ready ? '✓' : '…'}</span>`).join('');
 
-  function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '', compact = false } = {}) {
+  function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '', compact = false, below = '' } = {}) {
     return `<button class="li ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
       ${face(it)}
-      <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(S.category.layout ? it.slot : slotOf(it.slot)?.label || it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career && !compact ? `<small class="car">${esc(it.career)}</small>` : ''}</span>
+      <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(S.category.layout ? it.slot : slotOf(it.slot)?.label || it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career && !compact ? `<small class="car">${esc(it.career)}</small>` : ''}${below ? `<small class="opp">${below}</small>` : ''}</span>
       <span class="rt ${boost < 0 ? 'neg' : boost > 0 ? 'pos' : ''}">${rt(it, boost)}</span></button>`;
   }
 
@@ -458,6 +458,21 @@
       ${rosters()}`;
   }
 
+  // Koruma ekranı: kendi kaydının altında rakiplerin aynı slottaki kayıtları ve reytingleri.
+  // Rakibin o slottaki bir kaydı seninkinden düşükse senin kaydın onun için hedeftir.
+  function oppLine(r) {
+    const val = (x) => (x.rating ?? 0) + (x.boost || 0);
+    const mine = val(r);
+    let risk = false;
+    const parts = S.players.filter((p) => p.id !== S.me && !p.left).map((p) => {
+      const same = p.roster.filter((x) => x.slot === r.slot);
+      if (!same.length) return '';
+      if (same.some((x) => val(x) < mine)) risk = true;
+      return `${dot(p)}${esc(p.name)}: ${same.map((x) => `${esc(short(x.name))} <b class="${val(x) < mine ? 'lo' : 'hi'}">${val(x)}</b>`).join(', ')}`;
+    }).filter(Boolean);
+    return { html: parts.join(' &nbsp;·&nbsp; '), risk };
+  }
+
   function renderProtect() {
     const m = me();
     const n = S.protectCount;
@@ -467,7 +482,8 @@
       <h2>${n} ${U().nu} korumaya al</h2>
       <p class="muted">Korumalar gizli. Rakipler korunan ${U().nu} takas etmeye çalışırsa hakları yanar.</p>
       <div class="chips">${ready()}</div>
-      <div class="list">${m.roster.map((r) => itemRow(r, { sel: protectSel.has(r.id), attr: `data-prot="${esc(r.id)}"` })).join('')}</div>
+      <p class="muted" style="font-size:14px">Altında rakiplerin aynı ${SW().de}ki ${plural(U().x)}${plural(U().x).endsWith('lar') ? 'ı' : 'i'} yazar. 🎯 hedef: rakibin o ${SW().de}ki ${U().su} seninkinden zayıf, bunu almak isteyebilir.</p>
+      <div class="list">${m.roster.map((r) => { const o = oppLine(r); return itemRow(r, { sel: protectSel.has(r.id), compact: true, attr: `data-prot="${esc(r.id)}"`, below: o.html, extra: o.risk ? ' · <b class="risk">🎯 hedef</b>' : '' }); }).join('')}</div>
       <div class="sp"></div>
       <button class="primary wide bigbtn" data-act="protect" ${protectSel.size !== n ? 'disabled' : ''}>${done ? 'Güncelle' : 'Korumayı onayla'} (${protectSel.size}/${n})</button>
       ${done ? '<p class="muted" style="text-align:center">Gönderildi. Diğerleri bekleniyor, istersen değiştirebilirsin.</p>' : ''}`;
