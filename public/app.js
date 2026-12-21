@@ -91,6 +91,7 @@
     const pa = prev && prev.auction;
     if (st.phase !== prev?.phase) {
       if (st.phase === 'reveal') Sound.reveal();
+      if (st.phase === 'final' && prev) confetti(st.scores?.[0]?.pid === st.me ? 90 : 40);
       if (st.phase === 'final' && st.scores?.[0]?.pid === st.me) Sound.win();
       else if (st.phase === 'final') Sound.reveal();
     }
@@ -317,7 +318,7 @@
     const link = inviteLink(S.code);
     const n = S.players.length;
     return `
-      <div class="top"><span class="stagechip">${esc(S.category.name)}</span><button class="ghost" data-act="leave" style="min-height:40px">Ayrıl</button></div>
+      <div class="top"><span class="stagechip">${esc(S.category.name)}</span><div class="tools"><button class="leavebtn reacttgl" aria-label="Tepki gönder">😀</button><button class="ghost" data-act="leave" style="min-height:40px">Ayrıl</button></div></div>
       <div class="panel" style="text-align:center">
         <p class="muted" style="margin:0">Oda kodu</p>
         <div class="code">${esc(S.code)}</div>
@@ -336,7 +337,7 @@
         </div>
       </div>
       ${seasonTable()}
-      <div class="panel"><h3>Kurallar</h3><ul class="rules">
+      <details class="panel rulesbox"><summary><h3>📖 Kurallar</h3><small class="muted">dokun, aç</small></summary><ul class="rules">
         <li>${esc(SW().x[0].toLocaleUpperCase('tr') + SW().x.slice(1))} ${esc(SW().x)} gidilir: ${S.category.slots.map((s) => `${esc(s.label)} ${s.count}`).join(', ')}.</li>
         ${isDraft() ? `<li>🔁 <b>Draft</b>: Her ${SW().de} önüne birkaç ${U().x} çıkar, sırayla birer tane seçersiniz. Sıra yılan gibi döner (1-2-3, sonra 3-2-1) ve her ${SW().de} başlayan kişi değişir.</li>
         <li>${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır. Süren biterse senin yerine rastgele seçilir.</li>` : `<li>Rastgele bir ${U().x} açık artırmaya çıkar. ${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır.</li>
@@ -348,15 +349,15 @@
         <li>En son jokerler: herkese rastgele 2 joker gelir (+10 ${RL()}, ücretsiz iade, sabotaj −8, hırsız${S.category.layout ? ', hat güçlendirme' : ''}).</li>
         <li>Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin; diğerleri sensiz devam eder.</li>
         <li>🧪 <b>Uyum</b>: ${[S.category.chem?.[0] && `aynı ${esc(S.category.chem[0])}: 2 ${U().x} +1, 3+ ${U().x} +2`, S.category.chem?.[1] && `aynı ${esc(S.category.chem[1])}: 3 ${U().x} +1, 4+ ${U().x} +2`].filter(Boolean).join('; ')} (${U().x} başına en fazla +3).</li>
-        <li>En yüksek ortalama (${RL()} + uyum) kazanır. Aynı odada oynanan oyunlar 🏆 sezon tablosuna işlenir.</li></ul></div>
+        <li>En yüksek ortalama (${RL()} + uyum) kazanır. Aynı odada oynanan oyunlar 🏆 sezon tablosuna işlenir.</li></ul></details>
       ${isHost() ? `<button class="primary wide bigbtn" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'En az 2 kişi gerekli' : 'Oyunu başlat'}</button>` : '<p class="muted" style="text-align:center">Oda sahibinin başlatması bekleniyor…</p>'}`;
   }
 
   function header(extra = '') {
     const m = me();
     const passes = S.passes[S.me];
-    return `<div class="top"><div><div class="stagechip">${extra}</div><small class="muted">Oda ${esc(S.code)}</small> <button class="leavebtn" id="leavegame">Odadan çık</button> <button class="leavebtn" id="sound" aria-label="Ses">${Sound.on ? '🔊' : '🔇'}</button></div>
-      <div class="stats">${isDraft() ? "" : `<div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>`}${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/${rosterSize()}</b><small>kadro</small></div></div></div>${steps()}`;
+    return `<div class="hdr"><div class="top"><div><div class="stagechip">${extra}</div><div class="tools"><small class="muted roomcode">#${esc(S.code)}</small><button class="leavebtn" id="sound" aria-label="Ses">${Sound.on ? '🔊' : '🔇'}</button><button class="leavebtn reacttgl" aria-label="Tepki gönder">😀</button><button class="leavebtn" id="leavegame">Çık</button></div></div>
+      <div class="stats">${isDraft() ? "" : `<div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>`}${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/${rosterSize()}</b><small>kadro</small></div></div></div>${steps()}</div>`;
   }
 
   function renderAuction() {
@@ -499,14 +500,14 @@
   function oppLine(r) {
     const val = (x) => (x.rating ?? 0) + (x.boost || 0);
     const mine = val(r);
-    let risk = false;
+    let risk = 0;
     const parts = S.players.filter((p) => p.id !== S.me && !p.left).map((p) => {
       const same = p.roster.filter((x) => x.slot === r.slot);
       if (!same.length) return '';
-      if (same.some((x) => val(x) < mine)) risk = true;
+      risk = Math.max(risk, mine - Math.min(...same.map(val)));
       return `${dot(p)}${esc(p.name)}: ${same.map((x) => `${esc(short(x.name))} <b class="${val(x) < mine ? 'lo' : 'hi'}">${val(x)}</b>`).join(', ')}`;
     }).filter(Boolean);
-    return { html: parts.join(' &nbsp;·&nbsp; '), risk };
+    return { html: parts.join(' &nbsp;·&nbsp; '), risk: risk >= 3 ? risk : 0 };
   }
 
   function renderProtect() {
@@ -518,8 +519,8 @@
       <h2>${n} ${U().nu} korumaya al</h2>
       <p class="muted">Korumalar gizli. Rakipler korunan ${U().nu} takas etmeye çalışırsa hakları yanar.</p>
       <div class="chips">${ready()}</div>
-      <p class="muted" style="font-size:14px">Altında rakiplerin aynı ${SW().de}ki ${plural(U().x)}${plural(U().x).endsWith('lar') ? 'ı' : 'i'} yazar. 🎯 hedef: rakibin o ${SW().de}ki ${U().su} seninkinden zayıf, bunu almak isteyebilir.</p>
-      <div class="list">${m.roster.map((r) => { const o = oppLine(r); return itemRow(r, { sel: protectSel.has(r.id), compact: true, attr: `data-prot="${esc(r.id)}"`, below: o.html, extra: o.risk ? ' · <b class="risk">🎯 hedef</b>' : '' }); }).join('')}</div>
+      <p class="muted" style="font-size:14px">Altında rakiplerin aynı ${SW().de}ki ${plural(U().x)}${plural(U().x).endsWith('lar') ? 'ı' : 'i'} yazar. 🎯 +8: bir rakip bunu alırsa o ${SW().de} 8 puan kazanır. Sayı büyüdükçe takasla istenme ihtimali artar.</p>
+      <div class="list">${m.roster.map((r) => { const o = oppLine(r); return itemRow(r, { sel: protectSel.has(r.id), compact: true, attr: `data-prot="${esc(r.id)}"`, below: o.html, extra: o.risk ? ` · <b class="risk">🎯 +${o.risk}</b>` : '' }); }).join('')}</div>
       <div class="sp"></div>
       <button class="primary wide bigbtn" data-act="protect" ${protectSel.size !== n ? 'disabled' : ''}>${done ? 'Güncelle' : 'Korumayı onayla'} (${protectSel.size}/${n})</button>
       ${done ? '<p class="muted" style="text-align:center">Gönderildi. Diğerleri bekleniyor, istersen değiştirebilirsin.</p>' : ''}`;
@@ -652,7 +653,7 @@
   function renderFinal() {
     const sc = S.scores;
     return `${header('Final')}
-      <h2>${esc(pl(sc[0].pid).name)} kazandı</h2>
+      <div class="champ"><div class="crown">👑</div><h2>${esc(pl(sc[0].pid).name)} kazandı${sc[0].pid === S.me ? '!' : ''}</h2>${sc[0].pid === S.me ? '<small>Tebrikler, kupa senin 🏆</small>' : ''}</div>
       <p class="muted">Sıralama ${rosterSize()} ${U().x} ortalamasına göre: ${RL()} (jokerler dahil) + uyum. Eşitlikte kalan bütçe kazanır.</p>
       ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''}${isDraft() ? "" : ` · harcanan $${s.spent} · kalan $${s.budget}`}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
       ${S.awards?.length ? `<div class="panel"><h3>🏆 Ödül töreni</h3>${S.awards.map((w, i) => `<div class="award" style="--d:${i}"><span class="aicon">${w.icon}</span><div><b>${esc(w.title)}</b> · ${pname(w.pid)}<br><small>${esc(w.text)}</small></div></div>`).join('')}</div>` : ''}
@@ -682,7 +683,7 @@
   const reactBox = document.createElement('div');
   reactBox.id = 'react';
   reactBox.hidden = true;
-  reactBox.innerHTML = `<div id="tray" hidden>${REACTS.map((t, i) => `<button data-react="${i}" class="${i < 8 ? 'emo' : 'phrase'}">${t}</button>`).join('')}</div><button id="reactbtn" aria-label="Tepki gönder">😀</button>`;
+  reactBox.innerHTML = `<div id="tray" hidden>${REACTS.map((t, i) => `<button data-react="${i}" class="${i < 8 ? 'emo' : 'phrase'}">${t}</button>`).join('')}</div>`;
   const bubbles = document.createElement('div');
   bubbles.id = 'bubbles';
   document.body.append(reactBox, bubbles);
@@ -690,7 +691,6 @@
     const t = e.target.closest('button');
     if (!t) return;
     const tray = $('#tray');
-    if (t.id === 'reactbtn') { tray.hidden = !tray.hidden; return; }
     if (t.dataset.react != null) { socket.emit('react', { i: Number(t.dataset.react) }); tray.hidden = true; }
   });
   function syncReact() {
@@ -710,6 +710,25 @@
     while (bubbles.children.length > 6) bubbles.firstChild.remove();
     setTimeout(() => el.remove(), 3200);
     if (pid !== S.me) Sound.pop();
+  }
+
+  // Oyun sonu konfeti: kazanana daha çok.
+  function confetti(n) {
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    const colors = ['#ffc21a', '#ff5a36', '#19a866', '#3b82f6', '#f6f7f2', '#e879f9'];
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('i');
+      c.style.left = `${Math.random() * 100}%`;
+      c.style.background = colors[i % colors.length];
+      c.style.animationDelay = `${Math.random() * 0.8}s`;
+      c.style.animationDuration = `${2.2 + Math.random() * 1.6}s`;
+      c.style.setProperty('--dx', `${(Math.random() - 0.5) * 120}px`);
+      c.style.setProperty('--rot', `${360 + Math.random() * 720}deg`);
+      box.append(c);
+    }
+    document.body.append(box);
+    setTimeout(() => box.remove(), 4800);
   }
 
   // ---------- çark ----------
@@ -793,6 +812,7 @@
       return;
     }
     if (b.id === 'sound') { Sound.toggle(); render(); return; }
+    if (b.classList.contains('reacttgl')) { const tray = $('#tray'); tray.hidden = !tray.hidden; return; }
     if (b.id === 'leavegame') {
       if (confirm('Oyundan çıkmak istiyor musun? Bir daha bu oyuna dönemezsin; diğerleri sensiz devam eder.')) send('leave');
       return;
