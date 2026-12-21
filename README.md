@@ -46,6 +46,7 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
 - 🦁 **Profil emojisi**: Lobide herkes 24 emojiden birini seçer (odada herkesinki farklı), isminin yanında ve çarkta görünür; telefon hatırlar.
 - 🤖 **Botlar**: Ana sayfadan tek başına oynanır ya da oda sahibi lobide bot ekler (en fazla 3). Üç karakter var; gizli puanı görmezler, tahmin ederler (`server/bots.js`, testi `test/bots.js`).
 - ⭐ **Kadro gücü**: Finalde 90 ve üstü her kayıt 6 puan fazla sayılır (jokerler dahil).
+- ⏬ **Ters artırma modu**: Lobide oyun modu olarak seçilir. Fiyat bütçenin %40'ından $1'e düşer, ilk basan o fiyata alır; istemeyenler gizli kalır. Zarf, gizli kutu ve düello bu modda yoktur.
 - ⚔️ **Düello**: İki kişi art arda 6 teklif verip bütçenin %12'sini geçince kalanlar son tekliflerini gizli yazar; çok yazan alır. Oyunda en çok 3 kez.
 - 🏁 **Sonuç gösterisi**: Finalde kadrolar tek tek açılır, puanlar yarışır; "Atla" ile geçilir.
 - 📈 **Form**: Her oyunda reytingler gizlice en fazla ±5 oynar, açıklanınca yanında yazar. Ezber işe yaramaz.

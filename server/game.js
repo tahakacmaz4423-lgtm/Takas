@@ -32,6 +32,8 @@ const LOAN = { limit: 5, amount: 20, cost: 0.5 }; // tefeci: bütçe limit ya da
 const GUESS_PRIZE = 1;
 const STAR = { min: 90, bonus: Number(process.env.TAKAS_STAR) || 6 }; // kadro gücü: finalde min ve üstü her kayıt bu kadar fazla sayılır
 // Düello: iki kişi art arda bu kadar teklif verip bütçenin bu payını geçince kalanlar son tekliflerini gizli yazar.
+// Ters artırma modu: fiyat bütçenin start payından $1'e iner, ilk basan o fiyata alır. Düşüş süresi teklif süresi ayarıdır.
+const REVERSE = { start: 0.4, alone: 10, lead: 1500, hold: 1200 };
 const DUEL = { bids: 6, share: 0.12, max: 3, ms: 12000 };
 const CRISIS_CHANCE = 30;
 const CRISIS_MS = 7000;
@@ -160,8 +162,9 @@ const botTimers = new Map();
 const humans = (room) => active(room).filter((p) => !p.bot);
 function botView(room) {
   const c = cat(room);
-  return { cat: c, rules: { loan: LOAN }, on: (k) => extra(room, k) && room.settings.mode !== 'draft', size: c.slots.reduce((s, x) => s + x.count, 0), protectCount: protectCount(room) };
+  return { cat: c, rules: { loan: LOAN }, on: (k) => extra(room, k) && room.settings.mode !== 'draft', size: c.slots.reduce((s, x) => s + x.count, 0), protectCount: protectCount(room), price: priceNow(room.auction) };
 }
+const falling = (room) => room.phase === 'auction' && room.auction?.mode === 'reverse' && room.auction.state === 'bidding';
 function botTick(room) {
   clearTimeout(botTimers.get(room.code));
   if (!rooms.has(room.code) || !room.players.some((p) => p.bot && !p.left)) { botTimers.delete(room.code); return; }
@@ -183,7 +186,8 @@ function botTick(room) {
         if (!(e instanceof GameError)) console.error(e);
       }
     }
-  }, (700 + rnd(1100)) / SPEED));
+    if (falling(room)) botTick(room); // fiyat kendiliğinden düşüyor, tekrar bak
+  }, (falling(room) ? 250 + rnd(350) : 700 + rnd(1100)) / SPEED));
 }
 
 function addBot(room) {
@@ -327,7 +331,7 @@ const actions = {
     if (categoryId && getCategory(categoryId)) room.categoryId = categoryId;
     if (fast != null && !!fast !== !!room.settings.fast) { room.settings.fast = !!fast; room.settings.bidTime = fast ? 6 : 10; }
     if (extras && typeof extras === 'object') for (const k of EXTRAS) if (typeof extras[k] === 'boolean') room.settings.extras = { ...room.settings.extras, [k]: extras[k] };
-    if (mode === 'auction' || mode === 'draft') room.settings.mode = mode;
+    if (['auction', 'reverse', 'draft'].includes(mode)) room.settings.mode = mode;
     for (const x of room.players) x.budget = room.settings.budget;
   },
 
@@ -373,6 +377,7 @@ const actions = {
   bid(room, p, { amount }) {
     const a = room.auction;
     if (room.phase !== 'auction' || !a || a.state !== 'bidding') fail('Şu an teklif verilemez.');
+    if (a.mode === 'reverse') fail('Ters artırmada teklif yazılmaz, fiyat düşerken bas.');
     if (a.mode !== 'open' && a.mode !== 'mystery') return actions.seal(room, p, { amount });
     if (a.status[p.id] !== 'in') fail('Bu oyuncu için artık teklif veremezsin.');
     amount = Math.floor(Number(amount));
@@ -386,6 +391,23 @@ const actions = {
     a.total = bidMs(room);
     if (checkResolve(room) || startDuel(room)) return;
     setTimer(room, a.deadline - Date.now(), () => timeout(room));
+  },
+
+  // Ters artırma: ilk basan, bastığı andaki fiyata alır.
+  grab(room, p, { seen }) {
+    const a = room.auction;
+    if (room.phase !== 'auction' || !a || a.mode !== 'reverse') fail('Şu an ters artırma yok.');
+    if (a.state !== 'bidding') fail('Geç kaldın, senden önce bastılar!');
+    if (a.status[p.id] !== 'in') fail('Bu tur için teklif veremezsin.');
+    // İnternet gecikmesi: ekranda birkaç dolar ucuzunu gördüyse gördüğü fiyat geçerli.
+    const now = priceNow(a);
+    seen = Math.floor(Number(seen));
+    const price = Number.isFinite(seen) ? Math.min(now, Math.max(seen, now - 3, 1)) : now;
+    if (price > p.budget) fail('Paran henüz yetmiyor, biraz daha düşsün.');
+    a.high = price;
+    a.bidder = p.id;
+    a.bids.push({ pid: p.id, amount: price });
+    sell(room);
   },
 
   pass(room, p) {
@@ -430,6 +452,7 @@ const actions = {
     p.budget -= SPY_COST;
     p.spyLeft--;
     a.spies.push(p.id);
+    if (a.mode === 'reverse') return; // fiyat düşmeye devam eder
     // Düşünmek için en az birkaç saniye kalsın.
     a.deadline = Math.max(a.deadline, Date.now() + 5000);
     setTimer(room, a.deadline - Date.now(), () => timeout(room));
@@ -444,6 +467,7 @@ const actions = {
     amount = Math.floor(Number(amount));
     if (!Number.isFinite(amount) || amount < 1 || amount > 9999) fail('Geçersiz tahmin.');
     if (amount <= a.high) fail(`Tahmin $${a.high} üstünde olmalı.`);
+    if (a.mode === 'reverse' && amount >= priceNow(a)) fail(`Fiyat $${priceNow(a)} oldu, daha düşük bir tahmin seç.`);
     a.guesses[p.id] = amount;
   },
 
@@ -606,7 +630,7 @@ function drawCrisis(room) {
   if (room.crisisCount >= (room.settings.fast ? 1 : 2)) return null;
   const due = !room.crisisCount && room.stageIndex >= cat(room).slots.length - 2;
   if (!due && rnd(100) >= CRISIS_CHANCE) return null;
-  const id = pick(Object.keys(CRISES).filter((k) => k !== room.crisis?.id));
+  const id = pick(Object.keys(CRISES).filter((k) => k !== room.crisis?.id && !(room.settings.mode === 'reverse' && CRISES[k].mode)));
   return triggerCrisis(room, id);
 }
 
@@ -653,14 +677,17 @@ function nextAuction(room) {
   const now = Date.now();
   const n = ++room.seq;
   const force = crisisNow(room)?.mode;
-  const sealed = eligible.length >= 2 && (force ? force === 'sealed' : n > 2 && rnd(100) < SEALED_CHANCE);
-  const mystery = !sealed && (force ? force === 'mystery' : n > 2 && rnd(100) < MYSTERY_CHANCE);
+  const reverse = room.settings.mode === 'reverse';
+  const sealed = !reverse && eligible.length >= 2 && (force ? force === 'sealed' : n > 2 && rnd(100) < SEALED_CHANCE);
+  const mystery = !reverse && !sealed && (force ? force === 'mystery' : n > 2 && rnd(100) < MYSTERY_CHANCE);
+  const start = Math.max(1, Math.min(Math.round(room.settings.budget * (eligible.length > 1 ? REVERSE.start : REVERSE.alone / 100)), Math.max(...eligible.map((p) => p.budget))));
   const open = bidMs(room) + (sealed ? 10000 : 6000) * (room.settings.fast ? 0.5 : 1);
   room.auction = {
     n,
     item: item.id,
     slot: slot.key,
-    mode: sealed ? 'sealed' : mystery ? 'mystery' : 'open',
+    mode: sealed ? 'sealed' : mystery ? 'mystery' : reverse ? 'reverse' : 'open',
+    start: reverse ? start : 0,
     sealed: {},
     spies: [],
     guesses: {},
@@ -675,7 +702,25 @@ function nextAuction(room) {
   };
   const next = drawItem(room, slot.key);
   room.peek = next && next.id !== item.id ? { slot: slot.key, item: next.id } : null;
-  setTimer(room, room.auction.deadline - now, () => timeout(room));
+  if (reverse) startFall(room);
+  else setTimer(room, room.auction.deadline - now, () => timeout(room));
+}
+
+// Ters artırmada o anki fiyat: önce hızlı, sonra yavaş düşer (istemcideki priceAt ile aynı).
+function priceNow(a) {
+  if (!a || a.mode !== 'reverse') return null;
+  const x = Math.max(0, Math.min(1, (Date.now() - a.fallAt) / a.fallMs));
+  return Math.max(1, Math.round(1 + (a.start - 1) * (1 - x) ** 1.5));
+}
+function startFall(room) {
+  const a = room.auction;
+  const full = room.settings.budget * REVERSE.start;
+  const fall = bidMs(room) * Math.max(0.35, Math.sqrt(Math.min(1, a.start / full))); // düşük fiyattan başlayan kısa sürer
+  a.fallAt = Date.now() + REVERSE.lead / SPEED;
+  a.fallMs = fall / SPEED;
+  a.total = (REVERSE.lead + fall + REVERSE.hold) / SPEED;
+  a.deadline = Date.now() + a.total;
+  setTimer(room, a.total * SPEED, () => timeout(room));
 }
 
 // Bütün zarflar geldiyse beklemeden açılır.
@@ -1294,7 +1339,8 @@ function view(room, pid, connected) {
       bidder: a.bidder,
       bids: a.bids.slice(-6),
       bidCount: a.bids.length,
-      status: a.status,
+      // Ters artırmada kimin istemediği gizli kalır; yoksa son kalan $1'i bekler.
+      status: a.mode === 'reverse' && a.state === 'bidding' ? Object.fromEntries(Object.keys(a.status).map((id) => [id, id === pid ? a.status[id] : 'in'])) : a.status,
       total: a.total,
       spies: a.spies || [],
       spied: pid && a.spies?.includes(pid) ? c.byId[a.item].rating : null,
@@ -1304,6 +1350,7 @@ function view(room, pid, connected) {
       mode: a.mode || 'open',
       duel: a.duel || null,
       base: a.base || 0,
+      fall: a.mode === 'reverse' ? { start: a.start, at: a.fallAt, ms: a.fallMs } : null,
       sealedIn: ['sealed', 'duel'].includes(a.mode) ? Object.keys(a.sealed || {}) : [],
       mySealed: ['sealed', 'duel'].includes(a.mode) && a.sealed ? a.sealed[pid] ?? null : null,
       reveal: a.state !== 'bidding' ? a.reveal || null : null,
@@ -1369,7 +1416,8 @@ function loadSaved() {
       if (room.phase === 'crisis') setTimer(room, CRISIS_MS, () => openStage(room));
       const a = room.auction;
       if (room.phase === 'auction' && a) {
-        if (a.state === 'bidding') {
+        if (a.state === 'bidding' && a.mode === 'reverse') startFall(room);
+        else if (a.state === 'bidding') {
           a.total = bidMs(room) + 6000;
           a.deadline = Date.now() + a.total;
           setTimer(room, a.deadline - Date.now(), () => timeout(room));

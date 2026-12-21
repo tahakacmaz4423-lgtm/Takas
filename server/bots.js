@@ -53,6 +53,8 @@ function decide(room, p, h) {
       return ['seal', { amount: top > a.high ? top : 0 }];
     }
     if (a.mode === 'sealed') return ['seal', { amount: est < 75 && passes > 0 ? 0 : Math.min(p.budget, Math.max(est >= 75 ? 1 : 0, Math.round(max * (0.6 + hash(p.id, a.n, 'seal') * 0.35)))) }];
+    // Ters artırma: fiyat gözden çıkardığına inince basar.
+    if (a.mode === 'reverse') return est < 78 && passes > 0 ? ['pass'] : est < 75 ? null : h.price <= Math.max(max, passes || !p.budget ? 0 : 1) ? ['grab', {}] : null;
     // Zayıf kartta pas hakkını harcar; sonradan daha iyisi çıkabilir.
     if (a.high === 0 && est < 78 && passes > 0) return ['pass'];
     if (a.high < max) {

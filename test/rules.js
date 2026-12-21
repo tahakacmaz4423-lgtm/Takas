@@ -148,7 +148,7 @@ const tests = {
     rejects(() => t.act(b, 'pass'), /çekilemez/);
     rejects(() => t.act(a, 'seal', { amount: 15 }), /en az/);
     t.act(a, 'seal', { amount: 40 });
-    for (const x of [b, c, null]) { const v = t.view(x).auction; assert.equal(v.mySealed, null); assert.equal(v.reveal, null); assert.equal(v.high, 15); assert(!JSON.stringify(v).includes('40')); }
+    for (const x of [b, c, null]) { const v = t.view(x).auction; assert.equal(v.mySealed, null); assert.equal(v.reveal, null); assert.equal(v.high, 15); assert(!/[:,[]40[,}\]]/.test(JSON.stringify({ ...v, item: null }))); }
     t.act(c, 'pass');
     t.act(b, 'bid', { amount: 30 });
     assert.equal(t.room.auction.state, 'sold');
@@ -168,6 +168,32 @@ const tests = {
     const s = start(2);
     s.act(s.ps[0], 'seal', { amount: 95 });
     rejects(() => s.act(s.ps[0], 'spy'), /para kalmaz/);
+  },
+  'ters artırma: fiyat düşer, ilk basan alır'() {
+    const { room, ps, act, view } = setup(3, { mode: 'reverse' });
+    act(ps[0], 'start');
+    const a = room.auction;
+    assert.equal(a.mode, 'reverse');
+    assert.equal(a.start, 40);
+    const at = (x) => { a.fallAt = Date.now() - x * 11000; };
+    a.fallMs = 11000;
+    at(-0.1);
+    assert.equal(G.botView(room).price, 40);
+    let last = 41;
+    for (let x = 0; x <= 1.1; x += 0.05) { at(x); const p = G.botView(room).price; assert(p <= last && p >= 1); last = p; }
+    assert.equal(last, 1);
+    at(0.3);
+    const p = G.botView(room).price;
+    rejects(() => act(ps[0], 'bid', { amount: 40 }), /bas/);
+    ps[1].budget = p - 10;
+    rejects(() => act(ps[1], 'grab', {}), /yetmiyor/);
+    act(ps[2], 'pass'); // istemediği rakiplere görünmez
+    assert.equal(view(ps[2]).auction.status[ps[2].id], 'passed');
+    for (const x of [ps[0], ps[1], null]) assert.equal(view(x).auction.status[ps[2].id], 'in');
+    act(ps[0], 'grab', { seen: 1 }); // gecikme payı en çok $3
+    assert.equal(ps[0].budget, 100 - (p - 3));
+    assert.equal(view(ps[1]).auction.result.pid, ps[0].id);
+    rejects(() => act(ps[2], 'grab', {}), /Geç kaldın/);
   },
   'TV görünümü hamle bilgisi taşımaz'() {
     const { ps, act, view } = setup();

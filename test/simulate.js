@@ -10,7 +10,7 @@ const N = Number(process.env.BOTS) || 3;
 // LEAVE=1: son bot oyun ortasında (stoper turunda, mümkünse en yüksek teklifi vermişken) ayrılır.
 const LEAVE = !!process.env.LEAVE;
 const CAT = process.env.CAT || 'futbol';
-const MODE = process.env.MODE || 'auction'; // auction ya da draft
+const MODE = process.env.MODE || 'auction'; // auction, reverse ya da draft
 const FAST = !!process.env.FAST; // FAST=1: hızlı mod
 const FINISHERS = LEAVE ? N - 1 : N;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
@@ -18,7 +18,7 @@ const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, spies: 0, guesses: 0, loans: 0, crises: [] };
+const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, reverse: 0, spies: 0, guesses: 0, loans: 0, crises: [] };
 const rnd = (n) => Math.floor(Math.random() * n);
 const fail = (m) => { console.error('HATA:', m); srv.kill(); process.exit(1); };
 setTimeout(() => fail('zaman aşımı'), 120000);
@@ -52,7 +52,7 @@ function play(b, st) {
   if (b.gone) return;
   const me = st.players.find((p) => p.id === st.me);
   const a = st.auction;
-  if (LEAVE && b.i === N - 1 && st.stageIndex === 1 && ((st.phase === 'auction' && a && a.state === 'bidding' && (a.bidder === st.me || a.high > 0)) || (st.phase === 'draft' && st.draft?.current === st.me))) {
+  if (LEAVE && b.i === N - 1 && st.stageIndex === 1 && ((st.phase === 'auction' && a && a.state === 'bidding' && (a.bidder === st.me || a.high > 0 || a.mode === 'reverse')) || (st.phase === 'draft' && st.draft?.current === st.me))) {
     b.gone = true;
     return act(b, 'leave');
   }
@@ -81,6 +81,14 @@ function play(b, st) {
     if (!me.loan && me.budget <= 5) once(b, 'loan', () => { stats.loans++; act(b, 'loan'); });
     if (a.status[st.me] === 'in' && b.i === 2 && me.spyLeft && me.budget > 30) once(b, `spy${a.n}`, () => { stats.spies++; act(b, 'spy'); });
     if (a.status[st.me] !== 'in' || a.bidder === st.me) return;
+    if ((a.mode === 'reverse') !== (MODE === 'reverse')) fail('Yanlış modda artırma');
+    if (a.mode === 'reverse') {
+      once(b, `rev${a.n}`, () => {
+        if (b.i === 0) stats.reverse++;
+        if (b.i === 1 || Math.random() < 0.4) act(b, 'pass'); else setTimeout(() => act(b, 'grab', {}), rnd(600));
+      });
+      return;
+    }
     if (a.mode === 'sealed') {
       once(b, `seal${a.n}`, () => {
         if (b.i === 0) stats.sealed++;
@@ -181,12 +189,13 @@ function check(st) {
     if (!stats.wheel) fail('Çark hiç çalışmadı');
     if (!stats.crises.length) fail('Kriz kartı hiç çıkmadı');
     console.log('Casus:', stats.spies, 'Tahmin:', stats.guesses, 'Borç:', stats.loans, 'Kriz:', stats.crises.join(', '));
-    if (!FAST && !stats.sealed) fail('Kapalı zarf turu hiç gelmedi');
+    if (MODE === 'reverse' && !stats.reverse) fail('Ters artırma hiç olmadı');
+    if (MODE === 'auction' && !FAST && !stats.sealed) fail('Kapalı zarf turu hiç gelmedi');
   }
   if (st.season.games !== 1) fail('Sezon tablosuna işlenmedi');
   if (st.season.rows[0].pid !== st.scores[0].pid || st.season.rows[0].pts !== 3) fail('Sezon puanı yanlış');
   if (!stats.resumed) fail('Yeniden bağlanma test edilmedi');
-  console.log('Satış:', stats.sold, 'Çark:', stats.wheel, 'Boşa giden:', stats.discarded, 'Kapalı zarf:', stats.sealed, 'Gizli kutu:', stats.mystery);
+  console.log('Satış:', stats.sold, 'Çark:', stats.wheel, 'Boşa giden:', stats.discarded, 'Kapalı zarf:', stats.sealed, 'Gizli kutu:', stats.mystery, 'Ters:', stats.reverse);
   console.log('Ödüller:', st.awards.map((w) => `${w.icon} ${w.title}: ${w.text}`).join(' | '));
   console.log('Karne:', st.cards.map((c) => c.title + ' / ' + c.lines.join(' / ')).join('\n       '));
   console.log('Uyum:', st.players.map((p) => `${p.name} +${p.roster.reduce((s, r) => s + r.chem, 0)}`).join(', '));

@@ -80,6 +80,8 @@
       myBid(h = 0) { tone(980 + h * 110, 0.08, 'triangle'); if (h > 1) tone(110, 0.12, 'sine', 0.22); },
       duel() { [196, 196, 262, 392].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.14, 'sawtooth', 0.09, i * 0.16)); buzz([80, 50, 80, 50, 200]); },
       count(i, star) { tone(330 + i * 28, 0.1, 'triangle', 0.12); if (star) tone(1320, 0.22, 'sine', 0.1, 0.08); },
+      fall(p) { tone(300 + p * 900, 0.05, 'triangle', 0.09); },
+      dutch() { [1100, 880, 700, 520].forEach((f, i) => tone(f, 0.14, 'triangle', 0.13, i * 0.11)); buzz([60, 40, 60]); },
       drum() { for (let i = 0; i < 14; i++) tone(95, 0.06, 'square', 0.05 + i * 0.008, i * 0.085); },
       outbid() { tone(440, 0.1, 'square', 0.07); tone(330, 0.16, 'square', 0.07, 0.1); buzz([80, 40, 80]); },
       tick(last) { tone(last ? 1500 : 1200, 0.05, 'square', 0.06); if (last) buzz(40); },
@@ -120,7 +122,7 @@
       return;
     }
     if (!a || st.phase !== 'auction') return;
-    if (!pa || pa.n !== a.n) { if (a.mode === 'sealed') Sound.sealed(); else if (a.mode === 'mystery') Sound.mystery(); return; }
+    if (!pa || pa.n !== a.n) { if (a.mode === 'sealed') Sound.sealed(); else if (a.mode === 'mystery') Sound.mystery(); else if (a.mode === 'reverse') Sound.dutch(); return; }
     if (a.mode === 'duel' && pa.mode !== 'duel') Sound.duel();
     if ((a.spies?.length || 0) > (pa.spies?.length || 0)) Sound.spy();
     if (a.bids.length && a.high > pa.high && a.state === 'bidding') {
@@ -357,6 +359,7 @@
   const plural = (w) => w + (/[aıou][^aeıioöuü]*$/.test(w) ? 'lar' : 'ler');
   const rosterSize = () => S.category.slots.reduce((s, x) => s + x.count, 0);
   const isDraft = () => S.settings.mode === 'draft';
+  const isReverse = () => S.settings.mode === 'reverse';
   // Kelepir / fiyasko damgası (sunucudaki ödül kuralıyla aynı).
   function stampOf(rating, price, type) {
     const B = S.settings.budget;
@@ -564,9 +567,10 @@
   // Teklif veremeyenler için: son fiyatı tahmin et.
   function guessBox(a) {
     if (a.myGuess != null) return `<div class="guess done">🎯 Tahminin <b>$${a.myGuess}</b>. Tutarsa +$${S.rules.guessPrize}.</div>`;
+    const drop = a.fall && a.state === 'bidding';
     // Kimsenin parasının yetmeyeceği fiyatlar gösterilmez.
     const top = Math.max(0, ...S.players.filter((p) => a.status[p.id] === 'in').map((p) => p.budget));
-    const opts = [1, 2, 3, 5, 8, 12].map((n) => a.high + n).filter((v) => v <= top);
+    const opts = (drop ? [0.1, 0.2, 0.3, 0.4, 0.52, 0.65].map((k) => Math.round(a.fall.start * k)) : [1, 2, 3, 5, 8, 12].map((n) => a.high + n)).filter((v) => v <= top);
     if (!opts.length) return `<p class="muted" style="text-align:center">Bu turda izliyorsun.</p>`;
     return `<div class="guess"><b>🎯 Kaça gider?</b><small>Tam bilirsen $${S.rules.guessPrize} kazanırsın.</small><div class="gopts">${opts.map((v) => `<button class="ghost" data-guess="${v}">$${v}</button>`).join('')}</div></div>`;
   }
@@ -596,12 +600,12 @@
       </div>
       <div class="panel"><h3>Ayarlar</h3>
         <label for="lcat">Kategori</label><select id="lcat" ${isHost() ? '' : 'disabled'} style="margin-bottom:8px">${(categories.some((c) => c.id === S.category.id) ? categories : [...categories, { id: S.category.id, name: S.category.name }]).map((c) => `<option ${c.id === S.category.id ? 'selected' : ''} value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
-        <label for="lmode">Oyun modu</label><select id="lmode" ${isHost() ? '' : 'disabled'} style="margin-bottom:8px">${[['auction', '💰 Açık artırma'], ['draft', '🔁 Draft (sırayla seçim)']].map(([v, t]) => `<option ${v === (S.settings.mode || 'auction') ? 'selected' : ''} value="${v}">${t}</option>`).join('')}</select>
+        <label for="lmode">Oyun modu</label><select id="lmode" ${isHost() ? '' : 'disabled'} style="margin-bottom:8px">${[['auction', '💰 Açık artırma'], ['reverse', '⏬ Ters artırma (ilk basan alır)'], ['draft', '🔁 Draft (sırayla seçim)']].map(([v, t]) => `<option ${v === (S.settings.mode || 'auction') ? 'selected' : ''} value="${v}">${t}</option>`).join('')}</select>
         <div class="grid2">
           <div ${isDraft() ? 'hidden' : ''}><label for="budget">Kişi başı bütçe</label><select id="budget" ${isHost() ? '' : 'disabled'}>${[50, 100, 150, 200].map((v) => `<option ${v === S.settings.budget ? 'selected' : ''} value="${v}">$${v}</option>`).join('')}</select></div>
-          <div ${isDraft() ? 'style="grid-column:1/3"' : ''}><label for="bidtime">${isDraft() ? 'Seçim süresi' : 'Teklif süresi'}</label><select id="bidtime" ${isHost() ? '' : 'disabled'}>${[6, 8, 10, 15, 20].map((v) => `<option ${v === S.settings.bidTime ? 'selected' : ''} value="${v}">${isDraft() ? v + (S.settings.fast ? 5 : 10) : v} sn</option>`).join('')}</select></div>
+          <div ${isDraft() ? 'style="grid-column:1/3"' : ''}><label for="bidtime">${isDraft() ? 'Seçim süresi' : isReverse() ? 'Düşüş süresi' : 'Teklif süresi'}</label><select id="bidtime" ${isHost() ? '' : 'disabled'}>${[6, 8, 10, 15, 20].map((v) => `<option ${v === S.settings.bidTime ? 'selected' : ''} value="${v}">${isDraft() ? v + (S.settings.fast ? 5 : 10) : v} sn</option>`).join('')}</select></div>
         </div>
-        <div class="extras">${EXTRAS.filter((x) => !(isDraft() && x.money) && (x.k === 'fast' || S.settings.extras[x.k] != null)).map((x) => { const on = x.k === 'fast' ? !!S.settings.fast : S.settings.extras[x.k]; return `<button data-extra="${x.k}" class="${on ? 'on' : ''}" ${isHost() ? '' : 'disabled'}><span>${x.icon}</span><b>${x.t}</b><small>${x.d()}</small><i>${on ? 'Açık' : 'Kapalı'}</i></button>`; }).join('')}</div>
+        <div class="extras">${EXTRAS.filter((x) => !(isDraft() && x.money) && !(isReverse() && x.k === 'duel') && (x.k === 'fast' || S.settings.extras[x.k] != null)).map((x) => { const on = x.k === 'fast' ? !!S.settings.fast : S.settings.extras[x.k]; return `<button data-extra="${x.k}" class="${on ? 'on' : ''}" ${isHost() ? '' : 'disabled'}><span>${x.icon}</span><b>${x.t}</b><small>${x.d()}</small><i>${on ? 'Açık' : 'Kapalı'}</i></button>`; }).join('')}</div>
       </div>
       ${S.settings.extras.penalty ? `<div class="panel"><h3>😈 Sonuncunun cezası ne olsun?</h3>
         <p class="muted" style="font-size:14px;margin:0 0 8px">Herkes gizlice bir ceza yazar. Finalde sonuncu çarkı çevirir.</p>
@@ -611,14 +615,14 @@
       <details class="panel rulesbox"><summary><h3>📖 Kurallar</h3><small class="muted">dokun, aç</small></summary><ul class="rules">
         <li>${esc(SW().x[0].toLocaleUpperCase('tr') + SW().x.slice(1))} ${esc(SW().x)} gidilir: ${S.category.slots.map((s) => `${esc(s.label)} ${s.count}`).join(', ')}.</li>
         ${isDraft() ? `<li>🔁 <b>Draft</b>: Her ${SW().de} önüne birkaç ${U().x} çıkar, sırayla birer tane seçersiniz. Sıra yılan gibi döner (1-2-3, sonra 3-2-1) ve her ${SW().de} başlayan kişi değişir.</li>
-        <li>${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır. Süren biterse senin yerine rastgele seçilir.</li>` : `<li>Rastgele bir ${U().x} açık artırmaya çıkar. ${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır.</li>
-        <li>📩 Ara sıra <b>kapalı zarf</b> turu gelir: herkes bir kez gizli teklif yazar, en yüksek teklif kazanır.</li>
-        <li>🎁 Ara sıra <b>gizli kutu</b> gelir: ne olduğu satılınca belli olur.</li>
+        <li>${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır. Süren biterse senin yerine rastgele seçilir.</li>` : `${isReverse() ? `<li>⏬ <b>Ters artırma</b>: ${U().x} yüksek fiyattan çıkar, fiyat $1'e kadar düşer. <b>İlk basan</b> o anki fiyata alır. Beklersen ucuzlar ama rakip kapabilir. İstemediğini rakipler görmez.</li>` : ''}<li>Rastgele bir ${U().x} açık artırmaya çıkar. ${esc(S.category.ratingLabel || 'Reyting')} o ${SW().x} bitince açıklanır.</li>
+        ${isReverse() ? '' : `<li>📩 Ara sıra <b>kapalı zarf</b> turu gelir: herkes bir kez gizli teklif yazar, en yüksek teklif kazanır.</li>
+        <li>🎁 Ara sıra <b>gizli kutu</b> gelir: ne olduğu satılınca belli olur.</li>`}
         <li>Her ${SW().de}, o ${SW().nin} ${U().x} sayısı kadar pas hakkın var${(() => { const two = S.category.slots.find((s) => s.count > 1); return two ? ` (${esc(two.label.toLocaleLowerCase('tr'))} için ${two.count})` : ''; })()}.</li>
         <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, ${U().x} bedavaya ona gider.</li>`}
         <li>Kadrolar (${rosterSize()}) dolunca herkes ${S.protectCount} ${U().sunu} gizlice korur, sonra her rakipten aynı ${SW().de} bir ${U().x} takas etmeye çalışır. Korunan ${U().u} istersen hakkın yanar.</li>
         ${S.settings.extras.stars ? `<li>⭐ <b>Kadro gücü</b>: finalde puanı ${S.rules.star.min} ve üstü olan her ${U().x} ${S.rules.star.bonus} puan fazla sayılır. Yıldıza para basmaya değer.</li>` : ''}
-        ${!isDraft() && S.settings.extras.duel ? '<li>⚔️ <b>Düello</b>: iki kişi inatlaşıp fiyatı yükseltirse son teklifler gizli yazılır. En çok yazan alır ve yazdığını öder; eşitlikte önde olan kazanır.</li>' : ''}
+        ${!isDraft() && !isReverse() && S.settings.extras.duel ? '<li>⚔️ <b>Düello</b>: iki kişi inatlaşıp fiyatı yükseltirse son teklifler gizli yazılır. En çok yazan alır ve yazdığını öder; eşitlikte önde olan kazanır.</li>' : ''}
         ${S.settings.extras.form ? `<li>📈 <b>Form</b>: her oyunda herkesin puanı gizlice en fazla ${S.rules.formMax} artar ya da düşer. Ezber işe yaramaz.</li>` : ''}
         ${!isDraft() && S.settings.extras.spy ? `<li>🕵️ <b>Casus</b>: oyun boyunca ${S.rules.spyCount} kez, $${S.rules.spyCost} verip karttaki puanı gizlice görürsün. Baktığını herkes bilir.</li>` : ''}
         ${!isDraft() ? `<li>🎯 <b>Kaça gider?</b>: teklif veremediğin turda son fiyatı tahmin et, tam bilirsen $${S.rules.guessPrize} kazan.</li>` : ''}
@@ -639,6 +643,33 @@
     return `<div class="hdr"><div class="top"><div><div class="stagechip">${extra}</div><div class="tools"><small class="muted roomcode">#${esc(S.code)}</small><button class="leavebtn" id="sound" aria-label="Ses">${Sound.on ? '🔊' : '🔇'}</button><button class="leavebtn reacttgl" aria-label="Tepki gönder">😀</button><button class="leavebtn" id="leavegame">Çık</button></div></div>
       <div class="stats">${isDraft() ? "" : `<div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>`}${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/${rosterSize()}</b><small>kadro</small></div></div></div>${steps()}</div>`;
   }
+
+  // Ters artırmada o anki fiyat (sunucudaki priceNow ile aynı).
+  function priceAt(a) {
+    const x = Math.max(0, Math.min(1, (Date.now() + offset - a.fall.at) / a.fall.ms));
+    return Math.max(1, Math.round(1 + (a.fall.start - 1) * (1 - x) ** 1.5));
+  }
+  let fallKey = '';
+  let grabbed = null;
+  function tickFall(a) {
+    const p = priceAt(a);
+    const key = `${a.n}-${p}`;
+    const g = $('#grab');
+    if (g) { g.disabled = p > me().budget || grabbed === a.n; g.classList.toggle('hot', Date.now() + offset > a.fall.at); }
+    if (key === fallKey) return;
+    fallKey = key;
+    for (const el of app.querySelectorAll('.fallp')) el.textContent = `$${p}`;
+    if (p < a.fall.start) Sound.fall(p / a.fall.start);
+  }
+  // Parmak değer değmez basılsın: tıklamanın bitmesi beklenmez.
+  app.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest?.('#grab');
+    const a = S?.auction;
+    if (!g || g.disabled || !a?.fall || grabbed === a.n) return;
+    grabbed = a.n;
+    g.disabled = true;
+    send('grab', { seen: priceAt(a) }).then((ok) => { if (!ok) grabbed = null; });
+  });
 
   function renderAuction() {
     const a = S.auction;
@@ -683,6 +714,8 @@
           <button class="primary bigbtn" data-seal="${draft}" ${draft < 1 ? 'disabled' : ''}>Zarfa yaz: $${draft}</button>
           <button class="ghost" data-seal="0">İstemiyorum${passes > 0 ? ` (pas, ${passes} hakkın var)` : ' (pas hakkın yok, çarka girersin)'}</button></div>`;
       }
+    } else if (a.state === 'bidding' && a.fall && st === 'in') {
+      controls = `<div class="controls"><button class="grab" id="grab"><b>BAS!</b><span class="fallp">$${priceAt(a)}</span></button><button class="ghost" data-act="pass">${passes > 0 ? `İstemiyorum (pas, ${passes} hakkın var)` : 'İstemiyorum (pas hakkın yok, çarka girersin)'}</button><p class="muted" style="text-align:center;margin:0;font-size:13px">Beklersen ucuzlar, ama ilk basan alır.</p></div>`;
     } else if (a.state === 'bidding' && duel && st === 'in') {
       const lead = a.bidder === S.me;
       const mine = a.mySealed;
@@ -719,12 +752,12 @@
       <div class="card auc heat${heat(a)} ${legend(a.item)}">
         <div class="cardtop">
           ${face(a.item, 'photo')}
-          <div><span class="pos">${esc(slot.label)}</span>${duel ? ' <span class="pos dueltag">⚔️ DÜELLO</span>' : heat(a) > 1 ? ` <span class="pos heattag">${'🔥'.repeat(heat(a) - 1)} SAVAŞ</span>` : ''}${sealed ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}
+          <div><span class="pos">${esc(slot.label)}</span>${duel ? ' <span class="pos dueltag">⚔️ DÜELLO</span>' : heat(a) > 1 ? ` <span class="pos heattag">${'🔥'.repeat(heat(a) - 1)} SAVAŞ</span>` : ''}${a.mode === 'reverse' ? ' <span class="pos reversetag">⏬ TERS ARTIRMA</span>' : ''}${sealed ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}
           <div class="name">${esc(a.item.name)}</div>
           <div class="info">${a.item.mystery ? `Ne olduğu satılınca belli olur. 95'lik de çıkabilir, en kötüsü de!` : infoLine(a.item)}</div></div>
         </div>
         ${chemHint(a.item)}
-        <div class="bidline"><div><small style="color:var(--muted)">${sealed && a.state === 'bidding' ? 'Teklifler gizli' : leader ? esc(leader.name) : 'Henüz teklif yok'}</small><div class="num">${sealed && a.state === 'bidding' ? '📩' : '$' + a.high}</div></div></div>
+        <div class="bidline"><div><small style="color:var(--muted)">${sealed && a.state === 'bidding' ? 'Teklifler gizli' : a.fall && a.state === 'bidding' ? 'Fiyat düşüyor' : leader ? esc(leader.name) : 'Henüz teklif yok'}</small><div class="num">${sealed && a.state === 'bidding' ? '📩' : a.fall && a.state === 'bidding' ? `<span class="fallp">$${priceAt(a)}</span>` : '$' + a.high}</div></div></div>
         ${box}
         ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : ''}
         ${devLine(a.item.mystery)}
@@ -1148,9 +1181,9 @@
     else if (S.phase === 'auction' && a) {
       const sealed = a.mode === 'sealed' && a.state === 'bidding';
       const leader = a.bidder && pl(a.bidder);
-      main = `<div class="card auc tvcard heat${heat(a)} ${legend(a.item)}">${face(a.item, 'photo')}<div class="tvinfo"><div><span class="pos">${esc(slot.label)}</span>${a.mode === 'duel' ? ' <span class="pos dueltag">⚔️ DÜELLO</span>' : heat(a) > 1 ? ` <span class="pos heattag">${'🔥'.repeat(heat(a) - 1)} SAVAŞ</span>` : ''}${a.mode === 'sealed' ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}</div>
+      main = `<div class="card auc tvcard heat${heat(a)} ${legend(a.item)}">${face(a.item, 'photo')}<div class="tvinfo"><div><span class="pos">${esc(slot.label)}</span>${a.mode === 'duel' ? ' <span class="pos dueltag">⚔️ DÜELLO</span>' : heat(a) > 1 ? ` <span class="pos heattag">${'🔥'.repeat(heat(a) - 1)} SAVAŞ</span>` : ''}${a.mode === 'reverse' ? ' <span class="pos reversetag">⏬ TERS ARTIRMA</span>' : ''}${a.mode === 'sealed' ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}</div>
         <div class="name">${esc(a.item.name)}</div><div class="info">${a.item.mystery ? 'Ne olduğu satılınca belli olur' : infoLine(a.item)}</div>
-        <div class="bidline"><small>${sealed ? 'Teklifler gizli' : leader ? `${dot(leader)} ${esc(leader.name)}` : 'Henüz teklif yok'}</small><div class="num">${sealed ? '📩' : '$' + a.high}</div></div>
+        <div class="bidline"><small>${sealed ? 'Teklifler gizli' : a.fall && a.state === 'bidding' ? 'Fiyat düşüyor, ilk basan alır' : leader ? `${dot(leader)} ${esc(leader.name)}` : 'Henüz teklif yok'}</small><div class="num">${sealed ? '📩' : a.fall && a.state === 'bidding' ? `<span class="fallp">$${priceAt(a)}</span>` : '$' + a.high}</div></div>
         ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : a.state === 'discarded' ? '<div class="banner gone">Kimse istemedi</div>' : ''}</div></div>`;
     } else if (S.phase === 'draft') {
       const d = S.draft;
@@ -1317,6 +1350,7 @@
     } else if (bar && S && S.auction && S.auction.state === 'bidding') {
       const left = S.auction.deadline - (Date.now() + offset);
       const full = S.auction.total;
+      if (S.auction.fall) { tickFall(S.auction); bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / full))})`; requestAnimationFrame(tick); return; }
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / full))})`;
       bar.style.background = left < 3000 ? 'var(--danger)' : '';
       // Son 3 saniye: her saniye "tık" (sadece hâlâ teklif verebilenlere)
