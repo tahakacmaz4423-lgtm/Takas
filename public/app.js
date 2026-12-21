@@ -196,6 +196,11 @@
     return null;
   }
   const STAMP = { fiasco: 'FİYASKO', bargain: 'KELEPİR' };
+  // Teklif tutarını ayarlama: üst sıra düşürür, alt sıra artırır (yanlışlıkla +25'e basan tek tek inmek zorunda kalmaz).
+  const amountPad = () => `<div class="pad"><button class="ghost dn" data-draft="-1">−1</button><button class="ghost dn" data-draft="-5">−5</button><button class="ghost dn" data-draft="-10">−10</button><button class="ghost dn" data-draft="-25">−25</button><button class="ghost dn" data-draft="min">En az</button>
+          <button class="ghost up" data-draft="1">+1</button><button class="ghost up" data-draft="5">+5</button><button class="ghost up" data-draft="10">+10</button><button class="ghost up" data-draft="25">+25</button><button class="ghost up" data-draft="max">Hepsi</button></div>`;
+  // Reyting kademesi: 90+ altın, 85-89 gümüş, 80-84 bronz.
+  const tier = (it, boost = 0) => { if (it.rating == null) return ''; const v = it.rating + (boost || 0); return v >= 90 ? 't-gold' : v >= 85 ? 't-silver' : v >= 80 ? 't-bronze' : 't-low'; };
   const initials = (n) => n.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   // Fotoğraf yoksa ya da yüklenemezse baş harfler gösterilir.
   // Fotoğrafı olmayan kategorilerde (yaşam tarzı gibi) slotun simgesi gösterilir.
@@ -207,7 +212,7 @@
   const ready = () => S.players.filter((p) => !p.left).map((p) => `<span class="chip ${p.ready ? '' : 'out'}">${dot(p)}${esc(p.name)} ${p.ready ? '✓' : '…'}</span>`).join('');
 
   function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '', compact = false, below = '' } = {}) {
-    return `<button class="li ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
+    return `<button class="li ${tier(it, boost)} ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
       ${face(it)}
       <span class="nm">${esc(it.name)}<small><span class="pos sm">${esc(S.category.layout ? it.slot : slotOf(it.slot)?.label || it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career && !compact ? `<small class="car">${esc(it.career)}</small>` : ''}${below ? `<small class="opp">${below}</small>` : ''}</span>
       <span class="rt ${boost < 0 ? 'neg' : boost > 0 ? 'pos' : ''}">${rt(it, boost)}</span></button>`;
@@ -221,7 +226,7 @@
       const i = (used[key] = (used[key] || 0) + 1) - 1;
       const r = p.roster.filter((x) => x.slot === key)[i];
       if (!r) return `<div class="pc empty"><b>${esc(slotOf(key)?.label || key)}</b>&nbsp;</div>`;
-      return `<div class="pc ${prot.has(r.id) ? 'prot' : ''}">${face(r, 'face sm')}<b>${esc(short(r.name))}</b>
+      return `<div class="pc ${tier(r, r.boost)} ${prot.has(r.id) ? 'prot' : ''}">${face(r, 'face sm')}<b>${esc(short(r.name))}</b>
         <div class="r">${rt(r, r.boost)}${r.boost > 0 ? '<span class="boost">↑</span>' : r.boost < 0 ? '<span class="boost neg">↓</span>' : ''}${r.chem ? `<span class="chem" title="takım uyumu">+${r.chem}</span>` : ''}</div>$${r.price}${r.via === 'wheel' ? ' · çark' : r.via === 'trade' ? ' · takas' : r.via === 'joker' ? ' · joker' : ''}</div>`;
     };
     if (!lay) return `<div class="list">${p.roster.map((r) => itemRow(r, { boost: r.boost, extra: r.chem ? ` · <span class="chemtxt">uyum +${r.chem}</span>` : '' })).join('')}</div>`;
@@ -396,8 +401,7 @@
         controls = `<div class="controls">
           <p class="muted" style="text-align:center;margin:0">Herkes bir kez gizli teklif yazar. En yüksek teklif kazanır, kimse kimsenin teklifini görmez. Süre bitene kadar değiştirebilirsin.</p>
           ${mine != null ? `<div class="banner sold">Zarfın: ${mine ? '$' + mine : 'istemiyorum'}</div>` : ''}
-          <div class="stepper"><button class="ghost" data-draft="-1">−</button><div class="num">$${draft}</div><button class="ghost" data-draft="1">+</button></div>
-          <div class="grid4"><button class="ghost" data-draft="5">+5</button><button class="ghost" data-draft="10">+10</button><button class="ghost" data-draft="25">+25</button><button class="ghost" data-draft="max">Hepsi</button></div>
+          ${amountPad()}
           <button class="primary bigbtn" data-seal="${draft}" ${draft < 1 ? 'disabled' : ''}>Zarfa yaz: $${draft}</button>
           <button class="ghost" data-seal="0">İstemiyorum${passes > 0 ? ` (pas, ${passes} hakkın var)` : ' (pas hakkın yok, çarka girersin)'}</button></div>`;
       }
@@ -409,10 +413,8 @@
         const canBid = m.budget > a.high;
         const passLabel = a.high > 0 ? 'Çekil' : passes > 0 ? `Pas geç (${passes} hakkın var)` : 'İstemiyorum (pas hakkın yok, çarka girersin)';
         controls = `<div class="controls">
-          ${canBid ? `<button class="gold bigbtn" data-bid="${a.high + 1}">Hızlı teklif: $${a.high + 1}</button>
-          <div class="stepper"><button class="ghost" data-draft="-1">−</button><div class="num">$${draft}</div><button class="ghost" data-draft="1">+</button></div>
-          <div class="grid4"><button class="ghost" data-draft="5">+5</button><button class="ghost" data-draft="10">+10</button><button class="ghost" data-draft="25">+25</button><button class="ghost" data-draft="max">Hepsi</button></div>
-          <button class="primary bigbtn" data-bid="${draft}">Teklif ver: $${draft}</button>` : '<p class="muted" style="text-align:center">Bütçen bu teklifi geçmeye yetmiyor.</p>'}
+          ${canBid ? `${amountPad()}
+          <div class="bidrow"><button class="primary bigbtn" data-bid="${draft}">Teklif ver: $${draft}</button><button class="gold bigbtn quick" data-bid="${a.high + 1}"><small>Hızlı</small>$${a.high + 1}</button></div>` : '<p class="muted" style="text-align:center">Bütçen bu teklifi geçmeye yetmiyor.</p>'}
           <button class="ghost" data-act="pass">${passLabel}</button></div>`;
       }
     }
@@ -420,7 +422,7 @@
     const feed = reveal || (sealed) ? reveal : a.bids.length ? `<div class="feed">${a.bids.slice().reverse().map((b) => `${esc(pl(b.pid)?.name)} $${b.amount}`).join(' · ')}</div>` : '';
 
     return `${header(`${esc(slot.label)} <small class="muted">· ${myNeed > 0 ? `${myNeed} eksik` : 'tamam'}</small>`)}
-      <div class="card">
+      <div class="card auc">
         <div class="cardtop">
           ${face(a.item, 'photo')}
           <div><span class="pos">${esc(slot.label)}</span>${sealed ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}
@@ -776,6 +778,27 @@
 
   // ---------- zamanlayıcı ----------
   let lastTick = '';
+  let lastHurry = '';
+  // Son 3 saniyede kart kızarır, her saniye sallanır ve ortada büyük sayı çıkar.
+  function hurry(bar, left, key) {
+    const card = bar.closest('.card');
+    if (!card) return;
+    const on = left > 0 && left < 3000;
+    card.classList.toggle('hurry', on);
+    let c = card.querySelector('.count');
+    if (!on) { if (c) c.hidden = true; return; }
+    const sec = String(Math.ceil(left / 1000));
+    if (!c) { c = document.createElement('div'); c.className = 'count'; card.append(c); }
+    c.hidden = false;
+    if (lastHurry !== key || c.textContent !== sec) {
+      c.textContent = sec;
+      if (lastHurry !== key) {
+        lastHurry = key;
+        c.animate([{ transform: 'scale(1.8)', opacity: 0 }, { transform: 'scale(1)', opacity: 0.9, offset: 0.3 }, { transform: 'scale(.9)', opacity: 0.25 }], { duration: 950, easing: 'ease-out', fill: 'forwards' });
+        card.animate([{ transform: 'none' }, { transform: 'translateX(-6px) rotate(-.6deg)' }, { transform: 'translateX(6px) rotate(.6deg)' }, { transform: 'translateX(-3px)' }, { transform: 'none' }], { duration: 320 });
+      }
+    }
+  }
   function tick() {
     const bar = $('#tbar');
     if (bar && S && S.phase === 'draft' && S.draft && !S.draft.done) {
@@ -785,6 +808,7 @@
       const sec = Math.ceil(left / 1000);
       const key = `d${S.draft.n}-${S.draft.turn}-${sec}`;
       if (sec >= 1 && sec <= 3 && key !== lastTick && S.draft.current === S.me) { lastTick = key; Sound.tick(sec === 1); }
+      hurry(bar, left, key);
     } else if (bar && S && S.auction && S.auction.state === 'bidding') {
       const left = S.auction.deadline - (Date.now() + offset);
       const full = S.auction.bids.length ? S.settings.bidTime * 1000 : S.settings.bidTime * 1000 + 6000;
@@ -794,6 +818,7 @@
       const sec = Math.ceil(left / 1000);
       const key = `${S.auction.n}-${S.auction.high}-${sec}`;
       if (sec >= 1 && sec <= 3 && key !== lastTick && S.auction.status[S.me] === 'in') { lastTick = key; Sound.tick(sec === 1); }
+      hurry(bar, left, key);
     }
     requestAnimationFrame(tick);
   }
@@ -821,7 +846,7 @@
     if (d.tab) { rosterTab = d.tab; render(); return; }
     if (d.draft) {
       const m = me();
-      draft = d.draft === 'max' ? m.budget : Math.max(S.auction.high + 1, Math.min(m.budget, draft + Number(d.draft)));
+      draft = d.draft === 'max' ? m.budget : d.draft === 'min' ? S.auction.high + 1 : Math.max(S.auction.high + 1, Math.min(m.budget, draft + Number(d.draft)));
       render();
       return;
     }

@@ -4,7 +4,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const { io } = require('socket.io-client');
 
-const PORT = 3999;
+const PORT = Number(process.env.TEST_PORT) || 3999; // farklı portla birkaç test aynı anda koşabilir
 const URL = `http://localhost:${PORT}`;
 const N = Number(process.env.BOTS) || 3;
 // LEAVE=1: son bot oyun ortasında (stoper turunda, mümkünse en yüksek teklifi vermişken) ayrılır.
@@ -13,7 +13,7 @@ const CAT = process.env.CAT || 'futbol';
 const MODE = process.env.MODE || 'auction'; // auction ya da draft
 const FINISHERS = LEAVE ? N - 1 : N;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
-  env: { ...process.env, PORT, TAKAS_SPEED: '40', TAKAS_SAVE: require('os').tmpdir() + '/takas-test-rooms.json' },
+  env: { ...process.env, PORT, TAKAS_SPEED: '40', TAKAS_SAVE: require('os').tmpdir() + `/takas-test-rooms-${PORT}.json` },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 

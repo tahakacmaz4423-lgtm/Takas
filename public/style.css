@@ -152,7 +152,7 @@ label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
 .pc b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc .r { font-family: "Barlow Condensed"; font-size: 22px; font-weight: 800; color: var(--gold); line-height: 1.1; }
 .pc.empty { background: rgba(255,255,255,.06); color: rgba(255,255,255,.5); border: 1px dashed rgba(255,255,255,.3); }
-.pc.prot { outline: 2px solid var(--gold); }
+.pc.prot { outline: 2px solid var(--gold); outline-offset: 2px; }
 .pc .boost { color: #7dffb5; }
 
 /* listeler */
@@ -296,3 +296,53 @@ table.season tr.lead td { color: var(--gold); }
 .champ h2 { font-size: 36px; margin: 4px 0 0; }
 .champ small { color: var(--gold); font-weight: 700; }
 @keyframes crown { 0% { transform: translateY(-40px) scale(.3) rotate(-30deg); opacity: 0; } 60% { transform: translateY(4px) scale(1.15) rotate(8deg); opacity: 1; } 100% { transform: none; } }
+
+/* Teklif tutarı: üst sıra düşürür, alt sıra artırır */
+.pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.pad button { min-height: 44px; padding: 0; font-size: 15px; font-weight: 700; border-radius: 12px; }
+.pad .dn { color: #ff9b8a; border-color: rgba(255,120,100,.35); background: rgba(255,90,54,.08); }
+.pad .up { color: #8ff0bd; border-color: rgba(120,230,170,.35); background: rgba(25,168,102,.1); }
+.pad [data-draft=min], .pad [data-draft=max] { font-size: 13px; }
+
+/* Reyting kademeleri: 90+ altın, 85-89 gümüş, 80-84 bronz */
+.li.t-gold { background: linear-gradient(100deg, rgba(255,194,26,.2), rgba(0,0,0,.25) 55%); border-color: rgba(255,194,26,.4); }
+.li.t-silver { background: linear-gradient(100deg, rgba(215,225,235,.14), rgba(0,0,0,.25) 55%); border-color: rgba(215,225,235,.28); }
+.li.t-bronze { background: linear-gradient(100deg, rgba(214,135,60,.16), rgba(0,0,0,.25) 55%); border-color: rgba(214,135,60,.3); }
+.li.t-gold .rt:not(.pos):not(.neg) { color: #ffd24a; text-shadow: 0 0 12px rgba(255,194,26,.45); }
+.li.t-silver .rt:not(.pos):not(.neg) { color: #e4ebf2; }
+.li.t-bronze .rt:not(.pos):not(.neg) { color: #e9a066; }
+.li.t-low .rt:not(.pos):not(.neg) { color: #a7b5ad; }
+.li.sel.sel { border-color: var(--gold); background: rgba(255,194,26,.16); }
+.pc.t-gold { background: linear-gradient(160deg, #f7d462, #c7930f); color: #2b1d00; }
+.pc.t-silver { background: linear-gradient(160deg, #eef2f6, #a9b4bf); color: #1c2530; }
+.pc.t-bronze { background: linear-gradient(160deg, #e3a06a, #9a5a2a); color: #fff; }
+.pc.t-gold .r, .pc.t-silver .r { color: inherit; }
+.pc.t-bronze .r { color: #fff; }
+.pc.t-gold .chem, .pc.t-silver .chem, .pc.t-gold .boost, .pc.t-silver .boost { color: #0b6b45; }
+.pc.t-gold .boost.neg, .pc.t-silver .boost.neg { color: #b3261e; }
+.pc.t-gold .face.sm, .pc.t-silver .face.sm { border-color: rgba(0,0,0,.25); }
+.pc.t-low .r { color: #c9d4ce; }
+
+/* Son 3 saniye */
+.card.hurry { box-shadow: 0 0 0 3px #d9230f, 0 0 28px rgba(217,35,15,.55); }
+.card.hurry .timer i { animation: blink .5s steps(2) infinite; }
+.card .count { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 2; font-family: "Barlow Condensed"; font-weight: 800; font-size: 150px; color: #d9230f; opacity: 0; }
+.card .count[hidden] { display: none; }
+@keyframes blink { 50% { opacity: .35; } }
+
+/* Açık artırma ekranı kısa: kart, tutar düğmeleri ve "Teklif ver" aynı ekrana sığar */
+.card.auc { padding: 14px; }
+.card.auc .cardtop { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
+.card.auc .photo { font-size: 30px; }
+.card.auc .photo.icon { font-size: 54px; }
+.card.auc .name { font-size: clamp(24px, 7vw, 34px); margin: 6px 0 4px; }
+.card.auc .info { font-size: 14px; }
+.card.auc .bidline { margin-top: 8px; }
+.card.auc .bidline .num { font-size: 38px; }
+.card.auc .rating { width: 56px; height: 56px; font-size: 30px; right: 14px; bottom: 12px; }
+.card.auc .timer { margin-top: 10px; margin-right: 68px; }
+.card.auc + .chips { margin: 8px 0; }
+.controls .pad button { min-height: 40px; }
+.bidrow { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 8px; }
+.bidrow .quick { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; padding: 4px; }
+.bidrow .quick small { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
