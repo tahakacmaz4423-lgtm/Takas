@@ -1,0 +1,130 @@
+// Botlar: tek başına oynamak ya da eksik kişiyi tamamlamak için. Bir insanın göremeyeceği hiçbir şeyi kullanmazlar:
+// açıklanmamış kayıtta gerçek puanı (form dahil) değil, bilinen puanı kendi yanılgılarıyla tahmin ederler.
+const { getCategory } = require('./db');
+
+// bid: fiyata bakışı, err: tahmin yanılgısı (± puan), spy/loan: kullanma isteği (0-1), step: artırma cesareti.
+const STYLES = [
+  { name: 'Hesapçı Hale', emoji: '🧙', bid: 1, err: 4, spy: 0.35, loan: 0.5, step: 0.12 },
+  { name: 'Deli Dursun', emoji: '🤡', bid: 1.45, err: 8, spy: 0.1, loan: 1, step: 0.3 },
+  { name: 'Cimri Cemal', emoji: '🐸', bid: 0.72, err: 5, spy: 0.05, loan: 0, step: 0.05 },
+];
+
+// Aynı soruya aynı cevap: bot her yoklamada fikrini değiştirmesin. 0..1 arası.
+function hash(...seed) {
+  let h = 2166136261;
+  for (const ch of seed.join('|')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h ^= h >>> 15;
+  return ((Math.imul(h, 2246822519) >>> 0) % 10000) / 10000;
+}
+const styleOf = (p) => STYLES[p.bot.style] || STYLES[0];
+
+function estimate(room, p, itemId) {
+  const base = getCategory(room.categoryId).byId[itemId].rating;
+  return base + (hash(p.id, itemId, room.gameNo) * 2 - 1) * styleOf(p).err;
+}
+
+// Botun şu an yapacağı hamle: [aksiyon, veri] ya da null.
+function decide(room, p, h) {
+  const st = styleOf(p);
+  const { cat, rules } = h;
+  const real = (id) => cat.byId[id].rating;
+  const val = (r) => real(r.itemId) + (r.boost || 0);
+  const ph = room.phase;
+
+  if (ph === 'auction') {
+    const a = room.auction;
+    if (!a || a.state !== 'bidding' || a.status[p.id] !== 'in' || a.bidder === p.id) return null;
+    if (a.sealed[p.id] != null) return null;
+    const left = Math.max(1, h.size - p.roster.length);
+    if (h.on('loan') && !p.loan && p.budget <= rules.loan.limit && left >= 2 && hash(p.id, 'loan', room.gameNo) < st.loan) return ['loan'];
+    const spied = a.spies.includes(p.id);
+    const hidden = a.mode === 'mystery';
+    const est = spied ? real(a.item) : hidden ? 80 : estimate(room, p, a.item);
+    // Casus: iyi görünen ama emin olmadığı kartta, parası varken.
+    if (h.on('spy') && !spied && p.spyLeft > 0 && p.budget > 35 && (hidden || est >= 86) && hash(p.id, a.n, 'spy') < st.spy) return ['spy'];
+    const avg = p.budget / left;
+    const mood = 0.8 + hash(p.id, a.n, 'mood') * 0.4;
+    const want = avg * (0.3 + Math.max(0, (est - 72) / 18) ** 2 * 2.4) * mood * st.bid;
+    const max = Math.min(p.budget, Math.round(want));
+    const passes = room.stage.passes[p.id] || 0;
+    if (a.mode === 'sealed') return ['seal', { amount: est < 75 && passes > 0 ? 0 : Math.min(p.budget, Math.max(est >= 75 ? 1 : 0, Math.round(max * (0.6 + hash(p.id, a.n, 'seal') * 0.35)))) }];
+    // Zayıf kartta pas hakkını harcar; sonradan daha iyisi çıkabilir.
+    if (a.high === 0 && est < 78 && passes > 0) return ['pass'];
+    if (a.high < max) {
+      const step = Math.random() < 0.4 ? 1 : Math.max(1, Math.round(a.high * st.step * (0.5 + Math.random())) + Math.floor(Math.random() * 3));
+      return ['bid', { amount: Math.min(max, a.high + step) }];
+    }
+    if (a.high === 0 && p.budget > 0 && passes === 0 && est >= 75) return ['bid', { amount: 1 }];
+    return ['pass'];
+  }
+
+  if (ph === 'draft') {
+    const d = room.draft;
+    if (!d || d.done || d.order[d.turn] !== p.id || !d.pool.length) return null;
+    return ['pick', { itemId: d.pool.slice().sort((x, y) => estimate(room, p, y) - estimate(room, p, x))[0] }];
+  }
+
+  const rivals = room.players.filter((x) => x.id !== p.id && !x.left);
+  if (ph === 'protect' && !room.protect[p.id]) {
+    // Rakibin en çok kazanacağı kayıtlar korunur; kaptan ek değerlidir.
+    const captain = p.roster.slice().sort((x, y) => val(y) - val(x))[0].itemId;
+    const risk = (r) => Math.max(0, ...rivals.map((o) => val(r) - Math.min(...o.roster.filter((x) => x.slot === r.slot).map(val), 99))) + (r.itemId === captain ? 6 : 0);
+    const ids = p.roster.slice().sort((x, y) => risk(y) - risk(x)).slice(0, h.protectCount).map((r) => r.itemId);
+    return ['protect', { ids, captain }];
+  }
+
+  if (ph === 'trade' && !room.trades[p.id]) {
+    const keep = new Set([...room.protect[p.id], room.captain[p.id]]);
+    const list = [];
+    for (const o of rivals) {
+      const opts = [];
+      for (const t of o.roster) {
+        const mine = p.roster.filter((m) => m.slot === t.slot && !keep.has(m.itemId)).sort((x, y) => val(x) - val(y))[0];
+        if (mine && val(t) - val(mine) > 2) opts.push({ gain: val(t) - val(mine) + (room.captain[o.id] === t.itemId ? 3 : 0), take: t.itemId, give: mine.itemId });
+      }
+      opts.sort((x, y) => y.gain - x.gain);
+      // En iyisi korunmuş olabilir: bazen ikinciyi dener.
+      const c = opts[opts.length > 1 && hash(p.id, o.id, room.gameNo, 'blöf') < 0.45 ? 1 : 0];
+      if (c) { keep.add(c.give); list.push({ target: o.id, take: c.take, give: c.give }); }
+    }
+    return ['trade', { list }];
+  }
+
+  if (ph === 'joker' && !room.jokers[p.id]) {
+    const mine = p.roster.slice().sort((x, y) => val(x) - val(y));
+    const used = new Set();
+    const picks = {};
+    for (const k of room.jokerHands?.[p.id] || []) {
+      if (k === 'boost') { const r = mine.find((x) => x.itemId === room.captain[p.id]) || mine.at(-1); if (!used.has(r.itemId)) { picks.boost = r.itemId; used.add(r.itemId); } }
+      else if (k === 'reroll') { const r = mine.find((x) => !used.has(x.itemId)); if (r && val(r) < 80) { picks.reroll = r.itemId; used.add(r.itemId); } }
+      else if (k === 'sabotage') {
+        const o = rivals.map((x) => ({ x, s: x.roster.reduce((t, r) => t + val(r), 0) })).sort((x, y) => y.s - x.s)[0]?.x;
+        const r = o && (o.roster.find((t) => t.itemId === room.captain[o.id]) || o.roster[0]);
+        if (r) picks.sabotage = { target: o.id, item: r.itemId };
+      } else if (k === 'steal') {
+        let best = null;
+        for (const o of rivals) for (const t of o.roster) {
+          const g = mine.find((m) => m.slot === t.slot && !used.has(m.itemId) && m.itemId !== room.captain[p.id]);
+          const gain = g ? val(t) - val(g) : 0;
+          if (gain > (best?.gain || 0)) best = { gain, target: o.id, take: t.itemId, give: g.itemId };
+        }
+        if (best) { picks.steal = { target: best.target, take: best.take, give: best.give }; used.add(best.give); }
+      } else picks[k] = true;
+    }
+    return ['joker', { picks }];
+  }
+  return null;
+}
+
+// Satıştan sonra ara sıra laf atar: tepki listesindeki sıra numarası ya da null.
+function comment(room, p) {
+  const a = room.auction;
+  if (!a || a.state !== 'sold' || Math.random() > 0.3) return null;
+  const dear = a.high >= room.settings.budget * 0.22;
+  const cheap = a.high <= Math.max(2, room.settings.budget * 0.03) && a.mode !== 'mystery' && estimate(room, p, a.item) >= 86;
+  if (a.bidder === p.id) return cheap ? 7 : null;
+  if (dear) return [2, 8, 0, 9][Math.floor(Math.random() * 4)];
+  return cheap ? [11, 4][Math.floor(Math.random() * 2)] : null;
+}
+
+module.exports = { STYLES, decide, estimate, comment };

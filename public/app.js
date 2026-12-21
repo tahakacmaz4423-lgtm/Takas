@@ -393,6 +393,7 @@
         <div data-pane="create">
           <div class="cats">${cats.map((c) => `<button data-cat="${esc(c.id)}"><span>${THEME_ICON[c.theme] || '⚽'}</span><b>${esc(c.name)}</b>${c.size ? `<small>${c.size} kayıt</small>` : ''}</button>`).join('')}</div>
           <button id="create" class="primary wide bigbtn">Oda kur</button>
+          ${F.bots ? '' : '<button id="solo" class="ghost wide" style="margin-top:8px">🤖 Tek başına oyna (botlara karşı)</button>'}
         </div>
         <div data-pane="join">
           <label for="code">Arkadaşının verdiği oda kodu</label>
@@ -421,6 +422,7 @@
     syncHome();
     if ($('#gotv')) $('#gotv').onclick = () => { location.hash = '#tv'; };
     $('#create').onclick = busy($('#create'), (n, done) => socket.emit('create', { name: n, categoryId: homeCat, emoji: store.get('takas.emoji') }, done));
+    if ($('#solo')) $('#solo').onclick = busy($('#solo'), (n, done) => socket.emit('create', { name: n, categoryId: homeCat, emoji: store.get('takas.emoji'), bots: 2 }, done));
     if ($('#bots')) $('#bots').onclick = () => { const n = getName(); if (n) socket.emit('bots', { name: n, count: Number($('#botn').value) }, (r) => r.ok || toast(r.error)); };
     const joinBtn = $('#join');
     const doJoin = busy(joinBtn, (n, done) => socket.emit('join', { name: n, code: $('#code').value.trim(), emoji: store.get('takas.emoji') }, done));
@@ -475,7 +477,8 @@
         ${link ? `<p class="muted tvhint">📺 Televizyonda göstermek için TV'nin tarayıcısında <b>${esc(location.host)}/#tv</b> aç, kodu gir.</p>` : ''}
       </div>
       <div class="panel"><h3>Oyuncular (${n}/4)</h3>
-        <div class="list">${S.players.map((p) => `<div class="li">${dot(p)}<span class="nm">${esc(p.name)}${p.id === S.hostId ? ' <span class="badge">oda sahibi</span>' : ''}${p.id === S.me ? ' <span class="badge ok">sen</span>' : ''}</span><small class="muted">${p.online ? 'bağlı' : 'çevrimdışı'}</small></div>`).join('')}</div>
+        <div class="list">${S.players.map((p) => `<div class="li">${dot(p)}<span class="nm">${esc(p.name)}${p.id === S.hostId ? ' <span class="badge">oda sahibi</span>' : ''}${p.id === S.me ? ' <span class="badge ok">sen</span>' : ''}${p.bot ? ' <span class="badge">🤖 bot</span>' : ''}</span>${p.bot ? (isHost() ? `<button class="ghost rmbot" data-rmbot="${esc(p.id)}" aria-label="Botu çıkar">✕</button>` : '<small class="muted">bot</small>') : `<small class="muted">${p.online ? 'bağlı' : 'çevrimdışı'}</small>`}</div>`).join('')}</div>
+        ${isHost() && n < 4 && S.players.filter((p) => p.bot).length < 3 && !F.bots ? '<button class="ghost wide" data-act="addBot" style="margin-top:8px">🤖 Bot ekle</button>' : ''}
         ${S.emojis ? `<p class="muted emolbl">Emojini seç</p><div class="emos">${S.emojis.map((e) => { const own = S.players.find((p) => p.emoji === e); return `<button data-emoji="${e}" class="${own?.id === S.me ? 'on' : ''}" ${own && own.id !== S.me ? 'disabled' : ''}>${e}</button>`; }).join('')}</div>` : ''}
       </div>
       <div class="panel"><h3>Ayarlar</h3>
@@ -1206,6 +1209,7 @@
     if (d.cat) { if (homeCat !== d.cat) { homeCat = d.cat; syncHome(); } return; }
     if (d.help) { helpFor = helpFor === S.phase ? null : S.phase; render(); return; }
     if (d.emoji) { send('emoji', { emoji: d.emoji }).then((ok) => { if (ok) store.set('takas.emoji', d.emoji); }); return; }
+    if (d.rmbot) { send('removeBot', { id: d.rmbot }); return; }
     if (d.rival) { tradeTab = d.rival; render(); return; }
     if (d.extra) { send('settings', d.extra === 'fast' ? { fast: !S.settings.fast } : { extras: { [d.extra]: !S.settings.extras[d.extra] } }); return; }
     if (b.id === 'pensave') { const v = $('#pen').value; send('penalty', { text: v }).then((ok) => { if (ok) { penDraft = null; toast(v.trim() ? 'Ceza yazıldı, kimse göremez 🤫' : 'Ceza silindi'); render(); } }); return; }

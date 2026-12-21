@@ -44,6 +44,7 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
 - 🃏 **Açıklama anı**: Bir mevki bitince kartlar sırayla çevrilir. Pahalıya alınıp düşük çıkana kırmızı **FİYASKO**,
   ucuza ya da çarktan gelen 86+ olana yeşil **KELEPİR** damgası basılır.
 - 🦁 **Profil emojisi**: Lobide herkes 24 emojiden birini seçer (odada herkesinki farklı), isminin yanında ve çarkta görünür; telefon hatırlar.
+- 🤖 **Botlar**: Ana sayfadan tek başına oynanır ya da oda sahibi lobide bot ekler (en fazla 3). Üç karakter var; gizli puanı görmezler, tahmin ederler (`server/bots.js`, testi `test/bots.js`).
 - 📈 **Form**: Her oyunda reytingler gizlice en fazla ±5 oynar, açıklanınca yanında yazar. Ezber işe yaramaz.
 - 🕵️ **Casus**: Oyun başına 3 kez, $10 verip karttaki reytingi sadece kendin görürsün; baktığını herkes bilir.
 - 🎯 **Kaça gider?**: Teklif veremeyen son fiyatı tahmin eder, tam bilen $1 kazanır.

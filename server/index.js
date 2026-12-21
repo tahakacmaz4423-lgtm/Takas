@@ -44,6 +44,7 @@ function broadcast(room) {
   for (const s of set) s.emit('state', game.view(room, s.data.pid, on));
 }
 game.setOnChange(broadcast);
+game.setOnReact((room, r) => { for (const s of conns.get(room.code) || []) s.emit('react', r); });
 
 function attach(socket, room, p) {
   detach(socket);
@@ -82,8 +83,9 @@ io.on('connection', (socket) => {
 
   socket.on(
     'create',
-    handle(({ name, categoryId, emoji }) => {
+    handle(({ name, categoryId, emoji, bots }) => {
       const { room, p } = game.createRoom(name, categoryId || 'futbol', null, emoji);
+      for (let i = 0; i < Math.min(3, Number(bots) || 0); i++) game.act(room, p, 'addBot');
       attach(socket, room, p);
     }),
   );

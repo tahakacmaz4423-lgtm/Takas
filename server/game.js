@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { getCategory } = require('./db');
+const bots = require('./bots');
 
 const SAVE_FILE = process.env.TAKAS_SAVE || path.join(__dirname, '..', 'data', 'rooms.json');
 const COLORS = ['#ff5a36', '#2f80ff', '#ffc21a', '#b45cff'];
@@ -64,6 +65,7 @@ const SPEED = Math.max(1, Number(process.env.TAKAS_SPEED) || 1);
 const rooms = new Map();
 const timers = new Map();
 let onChange = () => {};
+let onReact = () => {};
 
 const rnd = (n) => crypto.randomInt(n);
 const pick = (arr) => arr[rnd(arr.length)];
@@ -145,7 +147,47 @@ const clearTimer = (room) => clearTimeout(timers.get(room.code));
 function changed(room) {
   room.updatedAt = Date.now();
   onChange(room);
+  botTick(room);
   scheduleSave();
+}
+
+// ---------- botlar ----------
+// Her değişiklikten kısa süre sonra botlardan biri hamlesini yapar; o hamle yeni bir değişiklik sayılır, sıra ilerler.
+const botTimers = new Map();
+const humans = (room) => active(room).filter((p) => !p.bot);
+function botView(room) {
+  const c = cat(room);
+  return { cat: c, rules: { loan: LOAN }, on: (k) => extra(room, k) && room.settings.mode !== 'draft', size: c.slots.reduce((s, x) => s + x.count, 0), protectCount: protectCount(room) };
+}
+function botTick(room) {
+  clearTimeout(botTimers.get(room.code));
+  if (!rooms.has(room.code) || !room.players.some((p) => p.bot && !p.left)) { botTimers.delete(room.code); return; }
+  botTimers.set(room.code, setTimeout(() => {
+    botTimers.delete(room.code);
+    if (!rooms.has(room.code)) return;
+    const h = botView(room);
+    for (const p of shuffle(active(room).filter((x) => x.bot))) {
+      try {
+        if (room.auction?.state === 'sold' && room.phase === 'auction' && p.bot.said !== room.auction.n) {
+          p.bot.said = room.auction.n;
+          const i = bots.comment(room, p);
+          if (i != null) { onReact(room, { pid: p.id, i }); break; }
+        }
+        const move = bots.decide(room, p, h);
+        if (move) return act(room, p, move[0], move[1]);
+      } catch (e) {
+        // Süre tam o anda dolmuş olabilir; oyun kendi sayacıyla sürer.
+        if (!(e instanceof GameError)) console.error(e);
+      }
+    }
+  }, (700 + rnd(1100)) / SPEED));
+}
+
+function addBot(room) {
+  const style = bots.STYLES.findIndex((s, i) => !room.players.some((p) => p.bot?.style === i));
+  if (style < 0) fail('En fazla 3 bot eklenir.');
+  const s = bots.STYLES[style];
+  addPlayer(room, s.name, null, s.emoji).bot = { style };
 }
 
 // ---------- oda ----------
@@ -232,7 +274,7 @@ function resetGame(room) {
     penalty: null,
   });
   room.players = room.players.filter((p) => !p.left); // oyun ortasında ayrılanlar yeni oyunda yok
-  if (!room.players.some((p) => p.id === room.hostId)) room.hostId = room.players[0]?.id || null;
+  if (!room.players.some((p) => p.id === room.hostId)) room.hostId = room.players.find((p) => !p.bot)?.id || null;
   for (const p of room.players) {
     p.budget = room.settings.budget;
     p.roster = [];
@@ -241,11 +283,25 @@ function resetGame(room) {
     p.guessed = 0;
   }
   room.seasonRecorded = false;
+  room.gameNo = (room.gameNo || 0) + 1; // botların tahminleri her oyunda değişsin
 }
 
 function joinRoom(code, name, id, emoji) {
   const room = rooms.get(String(code || '').toUpperCase().trim());
   if (!room) fail('Oda bulunamadı. Kodu kontrol et.');
+  // Oda botlarla doluysa gelen arkadaşa bir bot yer açar.
+  if (room.phase === 'lobby' && room.players.length >= MAX_PLAYERS) {
+    const i = room.players.findLastIndex((x) => x.bot);
+    const [gone] = i >= 0 ? room.players.splice(i, 1) : [];
+    try {
+      const p = addPlayer(room, name, id, emoji);
+      changed(room);
+      return { room, p };
+    } catch (e) {
+      if (gone) room.players.splice(i, 0, gone); // giremediyse bot yerinde kalsın
+      throw e;
+    }
+  }
   const p = addPlayer(room, name, id, emoji);
   changed(room);
   return { room, p };
@@ -278,11 +334,23 @@ const actions = {
     p.emoji = emoji;
   },
 
+  addBot(room, p) {
+    if (p.id !== room.hostId) fail('Botu oda sahibi ekler.');
+    if (room.phase !== 'lobby') fail('Oyun başladı.');
+    addBot(room);
+  },
+
+  removeBot(room, p, { id }) {
+    if (p.id !== room.hostId) fail('Botu oda sahibi çıkarır.');
+    if (room.phase !== 'lobby') fail('Oyun başladı.');
+    room.players = room.players.filter((x) => !(x.bot && x.id === id));
+  },
+
   leave(room, p) {
     if (room.phase === 'lobby') room.players = room.players.filter((x) => x.id !== p.id);
     else leaveMidGame(room, p);
-    if (room.hostId === p.id) room.hostId = active(room)[0]?.id || null;
-    if (!active(room).length) {
+    if (room.hostId === p.id) room.hostId = humans(room)[0]?.id || null;
+    if (!humans(room).length) {
       rooms.delete(room.code);
       clearTimer(room);
     }
@@ -1142,7 +1210,8 @@ function view(room, pid, connected) {
       color: p.color,
       emoji: p.emoji || null,
       budget: p.budget,
-      online: connected.has(p.id),
+      online: !!p.bot || connected.has(p.id),
+      bot: !!p.bot,
       left: !!p.left,
       spyLeft: p.spyLeft,
       loan: !!p.loan,
@@ -1230,6 +1299,7 @@ function loadSaved() {
     for (const room of list) {
       if (!getCategory(room.categoryId)) continue;
       rooms.set(room.code, room);
+      botTick(room);
       if (room.phase === 'draft' && room.draft) {
         if (room.draft.done) setTimer(room, 1000, () => endStage(room));
         else draftTurn(room);
@@ -1281,4 +1351,7 @@ module.exports = {
   view,
   loadSaved,
   setOnChange: (fn) => (onChange = fn),
+  botView,
+  scores,
+  setOnReact: (fn) => (onReact = fn),
 };
