@@ -50,7 +50,7 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
 - ⏬ **Ters artırma modu**: Lobide oyun modu olarak seçilir. Fiyat bütçenin %40'ından $1'e düşer, ilk basan o fiyata alır; istemeyenler gizli kalır. Zarf, gizli kutu ve düello bu modda yoktur.
 - ⚔️ **Düello**: İki kişi art arda 6 teklif verip bütçenin %12'sini geçince kalanlar son tekliflerini gizli yazar; çok yazan alır. Oyunda en çok 3 kez.
 - 🏁 **Sonuç gösterisi**: Finalde kadrolar tek tek açılır, puanlar yarışır; "Atla" ile geçilir.
-- 📈 **Form**: Her oyunda reytingler gizlice en fazla ±5 oynar, açıklanınca yanında yazar. Ezber işe yaramaz.
+- 📈 **Form**: Her oyunda reytingler gizlice en fazla ±3 oynar, açıklanınca yanında yazar. Ezber işe yaramaz.
 - 🕵️ **Casus**: Oyun başına 3 kez, $10 verip karttaki reytingi sadece kendin görürsün; baktığını herkes bilir.
 - 🎯 **Kaça gider?**: Teklif veremeyen son fiyatı tahmin eder, tam bilen $1 kazanır.
 - 🦈 **Tefeci**: Bütçesi $5 ve altına inen bir kez $20 borç alabilir, finalde ortalamasından 0.5 düşer.
@@ -103,17 +103,12 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4, kategori 
 
 - **Sezon 2026-27**: Kulüpler Aralık 2026 itibarıyla Wikipedia'daki güncel kulüplere göre (yaz 2026 transferleri dahil,
   ör. Salah → Trabzonspor, Leão → Galatasaray, Lukaku → Fenerbahçe). Serbest oyuncular "Serbest" yazar.
-- **Reytingler kariyere göre**: EA FC kullanılmıyor. Her oyuncunun Wikipedia'daki başarılar listesinden kazandığı
-  kupalar ve ödüller, ayrıca oynadığı lig ve A milli maçlar sayılıp bir kariyer puanı çıkarılır, puan 66-99 arası reytinge çevrilir.
-- **Denge (kariyer ağırlıklı)**: Oyundaki reyting %30 oyuncunun güncel seviyesi (`baseRatings`) + %70 kariyer reytingidir;
-  kupası bol oyuncular öne çıkar. Sonra aktif oyuncular 72-94 arasına yayılır (%1 ve %99'luk dilimlere göre), böylece
-  iyi oyuncuyla sıradan oyuncu arasındaki fark hissedilir. Efsaneler kariyer sırasına göre 88-94 arasına eşit dağılır.
-  Ayarlar `scripts/career-ratings.js` içinde: `KARIYER_AGIRLIGI`, `AKTIF_ARALIK`, `EFSANE_ARALIK`.
-  Örnekler: Messi, Ronaldo, Mbappé, Rodri, Dembélé 94 · Benzema 93 · Vinícius 92 · Yamal, Pedri, Haaland 91 · Kane, Bellingham 90 ·
-  Saliba 82 · Kenan Yıldız 80 · efsanelerde Xavi 94, Hazard 90.
-- **Türk ligi**: Süper Lig şampiyonluğu 1 puan, Türkiye Kupası 0,6 puan sayılır (diğer liglerde 2,5 ve 1,5), Türk oyuncular şişmesin.
-  Kariyer puanı 35'in altında kalan efsaneler 88'e çekilmez (`EFSANE_ALT_SINIR`): Arda Turan 87, Emre ve Burak 86, Volkan 84.
-  Oyunda reyting açıklanınca oyuncunun kariyer özeti de görünür (ör. "1 Dünya Kupası · 8 Ballon d'Or · …").
+- **Reytingler elle ayarlı**: EA FC kullanılmıyor. Her oyuncuya kariyeri, zirvesi ve takımındaki payı birlikte düşünülerek
+  tek tek puan verildi (72-95). Büyük takımda kupa toplamak tek başına yetmiyor: Ederson 86, Pacho 86, Asensio 82.
+  Bir puanı değiştirmek için `futbol.json` içindeki satırın sonundaki sayıyı değiştirmek yeterli.
+- **Kariyer özeti**: Reyting açıklanınca görünür (ör. "1 Dünya Kupası · 8 Ballon d'Or · …"); Wikipedia'dan gelir.
+
+Eski kupa hesabı `scripts/career-ratings.js` içinde fikir almak için duruyor:
 
 | Başarı | Puan | Başarı | Puan |
 |---|---|---|---|
@@ -128,14 +123,12 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4, kategori 
 **Oynayarak kazanma katsayısı:** Kupa puanı, oyuncunun kupayı kazandığı takımda ne kadar oynadığıyla çarpılır.
 Kulüpte sezon başına 26+ lig maçı, milli takımda yılda 7+ maç tam puan alır. Daha az oynayan için katsayı
 (oran)^1.5 olur, en az %20. Yani sezonda 13 maç oynayan (oran 0.5) kupa puanının %35'ini alır.
-Bireysel ödüller (Ballon d'Or vb.) çarpılmaz. Örnek: yedekken 2 Şampiyonlar Ligi kazanan Kepa 86'dan 82'ye,
-Brahim Díaz 87'den 82'ye indi; hep oynayarak kazanan Messi, Kimmich, Rodri yerinde kaldı.
-
-Reytingleri yeniden hesaplamak için (ör. sezon ortasında yeni kupalar eklenince):
+Bireysel ödüller (Ballon d'Or vb.) çarpılmaz.
 
 ```bash
-node scripts/career-ratings.js futbol --dry   # sadece listeyi gösterir
-node scripts/career-ratings.js futbol         # dosyaya yazar
+node scripts/career-ratings.js futbol         # sadece kariyer özetlerini yeniler
+node scripts/career-ratings.js futbol --dry   # hesabın listesini gösterir
+node scripts/career-ratings.js futbol --puan  # elle ayarlı reytingleri ezer
 ```
 - **Fotoğraflar**: `images` alanında, Wikimedia Commons'taki serbest lisanslı fotoğraflara linkler.
   Fotoğrafı olmayan oyuncuda baş harfler gösterilir.

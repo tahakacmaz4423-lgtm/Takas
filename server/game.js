@@ -25,7 +25,7 @@ const SEASON_POINTS = [3, 1];
 // Ceza çarkı şimdilik kapalı (yeniden tasarlanacak): kodu ve testi duruyor, TAKAS_PENALTY=1 ile açılır.
 const PENALTY_ON = process.env.TAKAS_PENALTY === '1';
 const EXTRAS = ['stars', 'duel', 'form', 'spy', 'loan', 'crisis', ...(PENALTY_ON ? ['penalty'] : [])];
-const FORM_MAX = 5; // form: reytingler her oyunda gizlice en fazla bu kadar oynar
+const FORM_MAX = 3; // form: reytingler her oyunda gizlice en fazla bu kadar oynar
 const SPY_COUNT = 3; // casus: oyun başına hak ve her bakışın bedeli
 const SPY_COST = 10;
 const LOAN = { limit: 5, amount: 20, cost: 0.5 }; // tefeci: bütçe limit ya da altındayken bir kez; finalde ortalamadan düşer
@@ -369,7 +369,7 @@ const actions = {
     if (room.phase !== 'lobby') fail('Oyun zaten başladı.');
     if (active(room).length < 2) fail('En az 2 kişi gerekli.');
     resetGame(room);
-    // Form: iki zarın farkı gibi dağılır, küçük oynamalar sık, ±5 seyrek.
+    // Form: iki zarın farkı gibi dağılır, küçük oynamalar sık, ±3 seyrek.
     if (extra(room, 'form')) room.form = Object.fromEntries(getCategory(room.categoryId).items.map((it) => [it.id, rnd(FORM_MAX + 1) - rnd(FORM_MAX + 1)]));
     startStage(room);
   },

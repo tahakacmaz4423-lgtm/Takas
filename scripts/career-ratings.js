@@ -2,8 +2,12 @@
 // kazandığı kupaları, infobox'tan kulüp lig maçı ve A milli maç sayısını okur, bir kariyer puanı
 // hesaplar ve bunu 66-99 arası reytinge çevirir. Sonuç kategori dosyasına yazılır.
 //
-// Kullanım:  node scripts/career-ratings.js futbol        (hesaplar ve dosyaya yazar)
-//            node scripts/career-ratings.js futbol --dry  (sadece listeyi gösterir)
+// DİKKAT: Oyundaki reytingler artık elle ayarlı (kupa sayısı tek başına şişiriyordu). Bu betik normalde sadece
+// kariyer özetlerini (`careers`) yeniler; reytingleri bu hesapla EZMEK için --puan gerekir.
+//
+// Kullanım:  node scripts/career-ratings.js futbol         (kariyer özetlerini yeniler)
+//            node scripts/career-ratings.js futbol --dry   (hesabın listesini gösterir, yazmaz)
+//            node scripts/career-ratings.js futbol --puan  (elle ayarlı reytingleri de ezer)
 //
 // Puanlar (kazanılan her kupa için):
 //   Dünya Kupası 15 · Ballon d'Or 12 · Şampiyonlar Ligi 9 · Avrupa/Kıta şampiyonası 7
@@ -33,6 +37,7 @@ const path = require('path');
 
 const id = process.argv[2] || 'futbol';
 const dry = process.argv.includes('--dry');
+const overwrite = process.argv.includes('--puan');
 const file = path.join(__dirname, '..', 'data', 'categories', `${id}.json`);
 const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
 const CACHE = path.join(os.tmpdir(), `takas-wikitext-${id}.json`);
@@ -246,7 +251,7 @@ function summary(items, club, nat) {
   const leg = rows.filter((x) => x.legend).sort((p, q2) => p.total - q2.total);
   leg.forEach((x, i) => { x.r = Math.round(EFSANE_ARALIK[0] + (i / (leg.length - 1 || 1)) * (EFSANE_ARALIK[1] - EFSANE_ARALIK[0])); });
   for (const x of leg) if (x.total < EFSANE_ALT_SINIR) x.r = Math.round(EFSANE_ARALIK[0] - (EFSANE_ALT_SINIR - x.total) / 5);
-  for (const x of rows) x.row[x.row.length - 1] = x.r;
+  if (overwrite) for (const x of rows) x.row[x.row.length - 1] = x.r;
   for (const list of Object.values(raw.items)) list.sort((x, y) => y.at(-1) - x.at(-1));
   rows.sort((a, b) => b.r - a.r || b.total - a.total);
   for (const { name: n, old, r, total: t, cut, legend } of rows) console.log(`${String(r).padStart(3)} (önce ${old})${legend ? ' E' : '  '} ${t.toFixed(1).padStart(6)}${cut > 0.05 ? ` (oynamadığı için −${cut.toFixed(1)})` : ''}  ${n}  —  ${raw.careers[n]}`);
@@ -259,5 +264,5 @@ function summary(items, club, nat) {
     .replace(/"titles": \[\s*\n\s*((?:\[[^\]]*\],?\s*\n\s*)+)\]/, (m) => m.replace(/\s*\n\s*/g, ' ').replace('[ ', '[').replace(' ]', ']'))
     .replace(/"fields": \[\s*\n\s*("[^"]*"),\s*\n\s*("[^"]*")\s*\n\s*\]/, '"fields": [$1, $2]');
   fs.writeFileSync(file, text + '\n');
-  console.log(`\n${rows.length} oyuncunun reytingi ${path.relative(process.cwd(), file)} dosyasına yazıldı.`);
+  console.log(`\n${rows.length} oyuncunun ${overwrite ? 'reytingi ve kariyeri' : 'kariyer özeti'} ${path.relative(process.cwd(), file)} dosyasına yazıldı.`);
 })();

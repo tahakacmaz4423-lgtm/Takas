@@ -17,7 +17,7 @@ function setup(n = 3, settings = {}, cat = 'futbol') {
 }
 const rejects = (fn, re) => assert.throws(fn, (e) => e instanceof G.GameError && re.test(e.message));
 const tests = {
-  'form: ±5 içinde, gizli, aşama bitince görünür'() {
+  'form: ±3 içinde, gizli, aşama bitince görünür'() {
     const { room, ps, act, view } = setup();
     act(ps[0], 'start');
     const v = Object.values(room.form);
