@@ -114,18 +114,23 @@ function cleanName(name) {
   return n;
 }
 
-function addPlayer(room, name, id) {
+// Profil emojileri: odada herkesinki farklıdır.
+const EMOJIS = ['🦁', '🐺', '🦅', '🐍', '🐐', '🐯', '🦈', '🐉', '🦍', '🐻', '🦊', '🐸', '👑', '💀', '👽', '🤖', '🤡', '😎', '🥷', '🧙', '🎩', '🔥', '⚡', '🍀'];
+
+function addPlayer(room, name, id, emoji) {
   name = cleanName(name);
   if (room.phase !== 'lobby') fail('Oyun başladı, artık katılınamaz.');
   if (room.players.length >= MAX_PLAYERS) fail('Oda dolu (en fazla 4 kişi).');
   if (room.players.some((p) => p.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr')))
     fail('Bu isim odada zaten var.');
   const used = room.players.map((p) => p.color);
+  const free = EMOJIS.filter((e) => !room.players.some((p) => p.emoji === e));
   const p = {
     id: id || crypto.randomUUID().slice(0, 8),
     token: crypto.randomBytes(16).toString('hex'),
     name,
     color: COLORS.find((c) => !used.includes(c)),
+    emoji: free.includes(emoji) ? emoji : pick(free),
     budget: room.settings.budget,
     roster: [],
   };
@@ -133,7 +138,7 @@ function addPlayer(room, name, id) {
   return p;
 }
 
-function createRoom(name, categoryId, id) {
+function createRoom(name, categoryId, id, emoji) {
   if (!getCategory(categoryId)) fail('Kategori bulunamadı.');
   const room = {
     code: newCode(),
@@ -146,7 +151,7 @@ function createRoom(name, categoryId, id) {
     season: { games: 0, table: {} },
   };
   resetGame(room);
-  const p = addPlayer(room, name, id);
+  const p = addPlayer(room, name, id, emoji);
   room.hostId = p.id;
   rooms.set(room.code, room);
   changed(room);
@@ -181,10 +186,10 @@ function resetGame(room) {
   room.seasonRecorded = false;
 }
 
-function joinRoom(code, name, id) {
+function joinRoom(code, name, id, emoji) {
   const room = rooms.get(String(code || '').toUpperCase().trim());
   if (!room) fail('Oda bulunamadı. Kodu kontrol et.');
-  const p = addPlayer(room, name, id);
+  const p = addPlayer(room, name, id, emoji);
   changed(room);
   return { room, p };
 }
@@ -205,6 +210,13 @@ const actions = {
     if (categoryId && getCategory(categoryId)) room.categoryId = categoryId;
     if (mode === 'auction' || mode === 'draft') room.settings.mode = mode;
     for (const x of room.players) x.budget = room.settings.budget;
+  },
+
+  emoji(room, p, { emoji }) {
+    if (room.phase !== 'lobby') fail('Emoji sadece oyun başlamadan değişir.');
+    if (!EMOJIS.includes(emoji)) fail('Bu emoji seçilemez.');
+    if (room.players.some((x) => x !== p && x.emoji === emoji)) fail('Bu emojiyi başkası aldı.');
+    p.emoji = emoji;
   },
 
   leave(room, p) {
@@ -781,6 +793,7 @@ function finish(room) {
     const row = (room.season.table[p.id] = room.season.table[p.id] || { name: p.name, color: p.color, pts: 0, wins: 0, played: 0 });
     row.name = p.name;
     row.color = p.color;
+    row.emoji = p.emoji;
     row.played++;
     row.pts += SEASON_POINTS[i] || 0;
     if (i === 0) row.wins++;
@@ -935,6 +948,7 @@ function view(room, pid, connected) {
     code: room.code,
     hostId: room.hostId,
     phase: room.phase,
+    emojis: room.phase === 'lobby' ? EMOJIS : undefined,
     settings: room.settings,
     category: { id: c.id, name: c.name, fields: c.fields, ratingLabel: c.ratingLabel, slots: c.slots, layout: c.layout, chem: c.chem, unit: c.unit, slotWord: c.slotWord, theme: c.theme },
     stageIndex: room.stageIndex,
@@ -943,6 +957,7 @@ function view(room, pid, connected) {
       id: p.id,
       name: p.name,
       color: p.color,
+      emoji: p.emoji || null,
       budget: p.budget,
       online: connected.has(p.id),
       left: !!p.left,

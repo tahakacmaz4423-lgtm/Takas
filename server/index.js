@@ -82,16 +82,16 @@ io.on('connection', (socket) => {
 
   socket.on(
     'create',
-    handle(({ name, categoryId }) => {
-      const { room, p } = game.createRoom(name, categoryId || 'futbol');
+    handle(({ name, categoryId, emoji }) => {
+      const { room, p } = game.createRoom(name, categoryId || 'futbol', null, emoji);
       attach(socket, room, p);
     }),
   );
 
   socket.on(
     'join',
-    handle(({ code, name }) => {
-      const { room, p } = game.joinRoom(code, name);
+    handle(({ code, name, emoji }) => {
+      const { room, p } = game.joinRoom(code, name, null, emoji);
       attach(socket, room, p);
     }),
   );

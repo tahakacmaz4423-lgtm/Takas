@@ -42,6 +42,8 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
 - 🎁 **Gizli kutu**: Açık artırmaların ~%12'sinde ne çıktığı satılana (ya da çarka düşene) kadar görünmez; sunucu içeriği göndermez.
 - 🃏 **Açıklama anı**: Bir mevki bitince kartlar sırayla çevrilir. Pahalıya alınıp düşük çıkana kırmızı **FİYASKO**,
   ucuza ya da çarktan gelen 86+ olana yeşil **KELEPİR** damgası basılır.
+- 🦁 **Profil emojisi**: Lobide herkes 24 emojiden birini seçer (odada herkesinki farklı), isminin yanında ve çarkta görünür; telefon hatırlar.
+- 🔨 **Satış anı**: Teklif bitince çekiç iner, kart alanın rengiyle ekranı kaplar; kapalı zarfta herkesin teklifi de burada yazar.
 - 😂 **Tepkiler**: Sağ alttaki 😀 düğmesiyle emoji ya da hazır laf ("Çok pahalı kardeşim 💸") gönderilir, herkesin ekranında uçar.
 - 🏆 **Ödül töreni**: Oyun sonunda Fiyasko, Kelepir, Çark şanslısı, Çark kurbanı, Takas kurbanı, Cimri dahi, Müsrif;
   ödül alamayana teselli ödülü.
