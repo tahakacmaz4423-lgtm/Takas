@@ -12,7 +12,7 @@ function setup(n = 3, settings = {}, cat = 'futbol') {
   const { room, p } = G.createRoom('A', cat);
   const ps = [p];
   for (let i = 1; i < n; i++) ps.push(G.joinRoom(room.code, 'BCD'[i - 1]).p);
-  G.act(room, p, 'settings', { extras: { crisis: false }, ...settings });
+  G.act(room, p, 'settings', { extras: { crisis: false, stars: false }, ...settings });
   return { room, ps, view: (x) => G.view(room, x && x.id, none), act: (x, t, d) => G.act(room, x, t, d) };
 }
 const rejects = (fn, re) => assert.throws(fn, (e) => e instanceof G.GameError && re.test(e.message));
@@ -120,6 +120,54 @@ const tests = {
     assert.equal(room.penalty.pid, ps[2].id);
     assert(room.penalty.options.length >= 4 && room.penalty.options.some((o) => o.text === 'Bulaşıkları yıka'));
     rejects(() => act(ps[2], 'spin'), /zaten/);
+  },
+  'kadro gücü: 90 ve üstü (joker dahil) 6 puan fazla sayılır'() {
+    const { room, ps, act, view } = setup(2, { extras: { crisis: false, form: false } });
+    act(ps[0], 'start');
+    const its = getCategory('futbol').items;
+    const at = (r) => its.find((i) => i.rating === r);
+    ps[0].roster = [{ itemId: at(90).id, slot: 'GK', price: 0, boost: 0 }, { itemId: at(80).id, slot: 'GK', price: 0, boost: 10 }, { itemId: at(89).id, slot: 'GK', price: 0, boost: 0 }];
+    ps[1].roster = [{ itemId: at(92).id, slot: 'GK', price: 0, boost: -8 }];
+    room.phase = 'final';
+    const sc = (p) => view(p).scores.find((s) => s.pid === p.id);
+    assert.equal(sc(ps[0]).stars, 2);
+    assert.equal(sc(ps[0]).star, 4);
+    assert.equal(sc(ps[1]).stars, 0);
+  },
+  'düello: inatlaşınca başlar, gizlidir, yüksek yazan alır'() {
+    const start = (n = 3) => {
+      const t = setup(n);
+      t.act(t.ps[0], 'start');
+      for (let i = 0; i < 6; i++) { assert.equal(t.room.auction.mode, 'open'); t.act(t.ps[i % 2], 'bid', { amount: 10 + i }); }
+      assert.equal(t.room.auction.mode, 'duel');
+      return t;
+    };
+    const t = start();
+    const [a, b, c] = t.ps;
+    rejects(() => t.act(b, 'seal', { amount: 14 }), /altına/);
+    rejects(() => t.act(b, 'pass'), /çekilemez/);
+    rejects(() => t.act(a, 'seal', { amount: 15 }), /en az/);
+    t.act(a, 'seal', { amount: 40 });
+    for (const x of [b, c, null]) { const v = t.view(x).auction; assert.equal(v.mySealed, null); assert.equal(v.reveal, null); assert.equal(v.high, 15); assert(!JSON.stringify(v).includes('40')); }
+    t.act(c, 'pass');
+    t.act(b, 'bid', { amount: 30 });
+    assert.equal(t.room.auction.state, 'sold');
+    assert.equal(a.budget, 60);
+    assert.equal(a.roster.length, 1);
+    // Eşitlikte önde olan alır.
+    const e = start(2);
+    e.act(e.ps[0], 'seal', { amount: 20 }); e.act(e.ps[1], 'seal', { amount: 20 });
+    assert.equal(e.room.auction.result.pid, e.ps[1].id);
+    // Öndeki oyundan çıkarsa kalanlar sürdürür, oyun kilitlenmez.
+    const l = start(3);
+    l.act(l.ps[0], 'seal', { amount: 25 }); l.act(l.ps[2], 'seal', { amount: 0 });
+    l.act(l.ps[1], 'leave');
+    assert.equal(l.room.auction.state, 'sold');
+    assert.equal(l.room.auction.result.pid, l.ps[0].id);
+    // Casus parası teklifi bozamaz.
+    const s = start(2);
+    s.act(s.ps[0], 'seal', { amount: 95 });
+    rejects(() => s.act(s.ps[0], 'spy'), /para kalmaz/);
   },
   'TV görünümü hamle bilgisi taşımaz'() {
     const { ps, act, view } = setup();

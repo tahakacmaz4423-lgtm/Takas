@@ -45,6 +45,9 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
   ucuza ya da çarktan gelen 86+ olana yeşil **KELEPİR** damgası basılır.
 - 🦁 **Profil emojisi**: Lobide herkes 24 emojiden birini seçer (odada herkesinki farklı), isminin yanında ve çarkta görünür; telefon hatırlar.
 - 🤖 **Botlar**: Ana sayfadan tek başına oynanır ya da oda sahibi lobide bot ekler (en fazla 3). Üç karakter var; gizli puanı görmezler, tahmin ederler (`server/bots.js`, testi `test/bots.js`).
+- ⭐ **Kadro gücü**: Finalde 90 ve üstü her kayıt 6 puan fazla sayılır (jokerler dahil).
+- ⚔️ **Düello**: İki kişi art arda 6 teklif verip bütçenin %12'sini geçince kalanlar son tekliflerini gizli yazar; çok yazan alır. Oyunda en çok 3 kez.
+- 🏁 **Sonuç gösterisi**: Finalde kadrolar tek tek açılır, puanlar yarışır; "Atla" ile geçilir.
 - 📈 **Form**: Her oyunda reytingler gizlice en fazla ±5 oynar, açıklanınca yanında yazar. Ezber işe yaramaz.
 - 🕵️ **Casus**: Oyun başına 3 kez, $10 verip karttaki reytingi sadece kendin görürsün; baktığını herkes bilir.
 - 🎯 **Kaça gider?**: Teklif veremeyen son fiyatı tahmin eder, tam bilen $1 kazanır.
@@ -54,7 +57,7 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
 - 😈 **Ceza çarkı** (şimdilik kapalı, `TAKAS_PENALTY=1` ile açılır): Lobide herkes gizlice bir ceza yazar, finalde sonuncu çevirir.
 - 📸 **Kadro resmi**: Finalde paylaşmalık resim telefonda çizilir.
 - 📺 **TV modu**: TV tarayıcısında `site-adresi/#tv` açılıp oda kodu yazılır. Sadece izler, gizli bilgi almaz.
-  Form, casus, tefeci ve krizi oda sahibi lobide açıp kapatır. Kural testleri: `test/rules.js`.
+  Kadro gücü, düello, form, casus, tefeci ve krizi oda sahibi lobide açıp kapatır. Kural testleri: `test/rules.js`.
 - 🔨 **Satış anı**: Teklif bitince çekiç iner, kart alanın rengiyle ekranı kaplar; kapalı zarfta herkesin teklifi de burada yazar.
 - 😂 **Tepkiler**: Sağ alttaki 😀 düğmesiyle emoji ya da hazır laf ("Çok pahalı kardeşim 💸") gönderilir, herkesin ekranında uçar.
 - 🏆 **Ödül töreni**: Oyun sonunda Fiyasko, Kelepir, Çark şanslısı, Çark kurbanı, Takas kurbanı, Cimri dahi, Müsrif;

@@ -33,7 +33,7 @@ function decide(room, p, h) {
 
   if (ph === 'auction') {
     const a = room.auction;
-    if (!a || a.state !== 'bidding' || a.status[p.id] !== 'in' || a.bidder === p.id) return null;
+    if (!a || a.state !== 'bidding' || a.status[p.id] !== 'in' || (a.bidder === p.id && a.mode !== 'duel')) return null;
     if (a.sealed[p.id] != null) return null;
     const left = Math.max(1, h.size - p.roster.length);
     if (h.on('loan') && !p.loan && p.budget <= rules.loan.limit && left >= 2 && hash(p.id, 'loan', room.gameNo) < st.loan) return ['loan'];
@@ -47,6 +47,11 @@ function decide(room, p, h) {
     const want = avg * (0.3 + Math.max(0, (est - 72) / 18) ** 2 * 2.4) * mood * st.bid;
     const max = Math.min(p.budget, Math.round(want));
     const passes = room.stage.passes[p.id] || 0;
+    if (a.mode === 'duel') {
+      const top = Math.min(p.budget, Math.round(max * (0.85 + hash(p.id, a.n, 'düello') * 0.35)));
+      if (a.bidder === p.id) return ['seal', { amount: Math.max(a.high, top) }];
+      return ['seal', { amount: top > a.high ? top : 0 }];
+    }
     if (a.mode === 'sealed') return ['seal', { amount: est < 75 && passes > 0 ? 0 : Math.min(p.budget, Math.max(est >= 75 ? 1 : 0, Math.round(max * (0.6 + hash(p.id, a.n, 'seal') * 0.35)))) }];
     // Zayıf kartta pas hakkını harcar; sonradan daha iyisi çıkabilir.
     if (a.high === 0 && est < 78 && passes > 0) return ['pass'];

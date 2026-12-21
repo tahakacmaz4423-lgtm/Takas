@@ -24,12 +24,15 @@ const SEASON_POINTS = [3, 1];
 // Ekstralar: oda sahibi lobide açıp kapatır.
 // Ceza çarkı şimdilik kapalı (yeniden tasarlanacak): kodu ve testi duruyor, TAKAS_PENALTY=1 ile açılır.
 const PENALTY_ON = process.env.TAKAS_PENALTY === '1';
-const EXTRAS = ['form', 'spy', 'loan', 'crisis', ...(PENALTY_ON ? ['penalty'] : [])];
+const EXTRAS = ['stars', 'duel', 'form', 'spy', 'loan', 'crisis', ...(PENALTY_ON ? ['penalty'] : [])];
 const FORM_MAX = 5; // form: reytingler her oyunda gizlice en fazla bu kadar oynar
 const SPY_COUNT = 3; // casus: oyun başına hak ve her bakışın bedeli
 const SPY_COST = 10;
 const LOAN = { limit: 5, amount: 20, cost: 0.5 }; // tefeci: bütçe limit ya da altındayken bir kez; finalde ortalamadan düşer
 const GUESS_PRIZE = 1;
+const STAR = { min: 90, bonus: Number(process.env.TAKAS_STAR) || 6 }; // kadro gücü: finalde min ve üstü her kayıt bu kadar fazla sayılır
+// Düello: iki kişi art arda bu kadar teklif verip bütçenin bu payını geçince kalanlar son tekliflerini gizli yazar.
+const DUEL = { bids: 6, share: 0.12, max: 3, ms: 12000 };
 const CRISIS_CHANCE = 30;
 const CRISIS_MS = 7000;
 // Kriz kartları: mevki başlarken çıkar. apply bütçeleri değiştirir, diğer alanlar o mevkinin kuralını değiştirir.
@@ -271,6 +274,7 @@ function resetGame(room) {
     form: null,
     crisis: null,
     crisisCount: 0,
+    duels: 0,
     penalty: null,
   });
   room.players = room.players.filter((p) => !p.left); // oyun ortasında ayrılanlar yeni oyunda yok
@@ -369,7 +373,7 @@ const actions = {
   bid(room, p, { amount }) {
     const a = room.auction;
     if (room.phase !== 'auction' || !a || a.state !== 'bidding') fail('Şu an teklif verilemez.');
-    if (a.mode === 'sealed') return actions.seal(room, p, { amount });
+    if (a.mode !== 'open' && a.mode !== 'mystery') return actions.seal(room, p, { amount });
     if (a.status[p.id] !== 'in') fail('Bu oyuncu için artık teklif veremezsin.');
     amount = Math.floor(Number(amount));
     if (!Number.isFinite(amount) || amount < 1) fail('Geçersiz teklif.');
@@ -380,13 +384,14 @@ const actions = {
     a.bids.push({ pid: p.id, amount });
     a.deadline = Math.max(a.deadline, Date.now() + bidMs(room));
     a.total = bidMs(room);
-    if (!checkResolve(room)) setTimer(room, a.deadline - Date.now(), () => timeout(room));
+    if (checkResolve(room) || startDuel(room)) return;
+    setTimer(room, a.deadline - Date.now(), () => timeout(room));
   },
 
   pass(room, p) {
     const a = room.auction;
     if (room.phase !== 'auction' || !a || a.state !== 'bidding') fail('Şu an pas geçilemez.');
-    if (a.mode === 'sealed') return actions.seal(room, p, { amount: 0 });
+    if (a.mode === 'sealed' || (a.mode === 'duel' && a.bidder !== p.id)) return actions.seal(room, p, { amount: 0 });
     if (a.status[p.id] !== 'in') fail('Zaten çekildin.');
     if (a.bidder === p.id) fail('En yüksek teklif sende, çekilemezsin.');
     if (a.high > 0) a.status[p.id] = 'withdrew';
@@ -397,13 +402,18 @@ const actions = {
   // Kapalı zarf: herkes bir kez gizli teklif yazar (0 = istemiyorum). Süre bitene kadar değiştirilebilir.
   seal(room, p, { amount }) {
     const a = room.auction;
-    if (room.phase !== 'auction' || !a || a.state !== 'bidding' || a.mode !== 'sealed') fail('Şu an zarf verilemez.');
+    if (room.phase !== 'auction' || !a || a.state !== 'bidding' || !['sealed', 'duel'].includes(a.mode)) fail('Şu an zarf verilemez.');
     if (a.status[p.id] !== 'in') fail('Bu oyuncu için teklif veremezsin.');
     amount = Math.floor(Number(amount));
     if (!Number.isFinite(amount) || amount < 0) fail('Geçersiz teklif.');
     if (amount > p.budget) fail('Bütçen yetmiyor.');
+    if (a.mode === 'duel') {
+      // Öndeki kendi teklifinin altına inemez; diğerleri ya geçer ya çekilir (0).
+      if (a.bidder === p.id && amount < a.high) fail(`Teklifin $${a.high} altına inemez.`);
+      if (a.bidder !== p.id && amount > 0 && amount <= a.high) fail(`Düelloda en az $${a.high + 1} yaz ya da çekil.`);
+    }
     a.sealed[p.id] = amount;
-    if (Object.keys(a.status).every((id) => a.sealed[id] != null)) resolveSealed(room);
+    sealedDone(room);
   },
 
   // Casus: açık artırmadaki kaydın reytingini sadece bakan görür; baktığını herkes bilir.
@@ -415,7 +425,7 @@ const actions = {
     if (a.spies.includes(p.id)) fail('Buna zaten baktın.');
     if (p.spyLeft < 1) fail('Casus hakkın bitti.');
     if (p.budget < SPY_COST) fail(`Casus için $${SPY_COST} lazım.`);
-    const held = a.bidder === p.id ? a.high : a.sealed[p.id] || 0;
+    const held = Math.max(a.bidder === p.id ? a.high : 0, a.sealed[p.id] || 0);
     if (p.budget - SPY_COST < held) fail('Teklifin için para kalmaz.');
     p.budget -= SPY_COST;
     p.spyLeft--;
@@ -668,6 +678,49 @@ function nextAuction(room) {
   setTimer(room, room.auction.deadline - now, () => timeout(room));
 }
 
+// Bütün zarflar geldiyse beklemeden açılır.
+function sealedDone(room) {
+  const a = room.auction;
+  const ids = Object.keys(a.status).filter((id) => a.status[id] === 'in');
+  if (!ids.every((id) => a.sealed[id] != null)) return false;
+  (a.mode === 'duel' ? resolveDuel : resolveSealed)(room);
+  return true;
+}
+
+// Düello: iki kişi inatlaşınca açık artırma kapalıya döner. Hâlâ çekilmemiş üçüncü kişi de yazabilir.
+function startDuel(room) {
+  const a = room.auction;
+  if (!extra(room, 'duel') || a.mode !== 'open' || (room.duels || 0) >= (room.settings.fast ? 2 : DUEL.max)) return false;
+  const last = a.bids.slice(-DUEL.bids);
+  const ids = [...new Set(last.map((b) => b.pid))];
+  if (last.length < DUEL.bids || ids.length !== 2 || a.high < room.settings.budget * DUEL.share) return false;
+  const rival = player(room, ids.find((id) => id !== a.bidder));
+  if (a.status[rival.id] !== 'in' || rival.budget <= a.high) return false;
+  room.duels = (room.duels || 0) + 1;
+  a.mode = 'duel';
+  a.duel = [a.bidder, rival.id];
+  a.base = a.high;
+  a.sealed = {};
+  a.total = DUEL.ms * (room.settings.fast ? 0.75 : 1);
+  a.deadline = Date.now() + a.total;
+  setTimer(room, a.total, () => timeout(room));
+  return true;
+}
+
+// En yüksek yazan alır, yazdığını öder. Yazmayan önde ise eski teklifi geçerlidir; eşitlikte önde olan kazanır.
+function resolveDuel(room) {
+  const a = room.auction;
+  const bids = Object.keys(a.status).filter((id) => a.status[id] === 'in')
+    .map((pid) => ({ pid, amount: a.sealed[pid] ?? (pid === a.bidder ? a.high : 0) }));
+  a.reveal = bids.slice().sort((x, y) => y.amount - x.amount);
+  const max = a.reveal[0].amount;
+  const top = bids.filter((b) => b.amount === max).map((b) => b.pid);
+  a.tie = top.length > 1 && !top.includes(a.bidder);
+  a.bidder = top.includes(a.bidder) ? a.bidder : pick(top);
+  a.high = max;
+  sell(room);
+}
+
 function checkResolve(room) {
   const a = room.auction;
   const ins = Object.keys(a.status).filter((id) => a.status[id] === 'in');
@@ -686,6 +739,7 @@ function timeout(room) {
   const a = room.auction;
   if (!a || a.state !== 'bidding') return;
   if (a.mode === 'sealed') return resolveSealed(room);
+  if (a.mode === 'duel') return resolveDuel(room);
   if (a.high > 0) return sell(room);
   for (const id of Object.keys(a.status)) {
     if (a.status[id] === 'in') a.status[id] = passState(room, id);
@@ -959,7 +1013,9 @@ function leaveMidGame(room, p) {
         a.bidder = last ? last.pid : null;
         if (a.bidder) a.status[a.bidder] = 'in';
       }
+      delete a.sealed[p.id];
       if (!checkResolve(room) && !Object.keys(a.status).length) nextAuction(room);
+      else if (a.state === 'bidding' && a.mode === 'duel') sealedDone(room);
     }
   }
   if (room.phase === 'draft' && room.draft && !room.draft.done && room.draft.order[room.draft.turn] === p.id) draftTurn(room);
@@ -1008,9 +1064,12 @@ function scores(room) {
       const r1 = (x) => Math.round(x * 10) / 10;
       const raw = r1(total / (n + (cp ? 1 : 0)));
       const loan = p.loan ? LOAN.cost : 0;
-      const avg = r1(raw - loan);
+      // Kadro gücü: jokerler dahil 90 ve üstü her kayıt ek puan getirir.
+      const stars = extra(room, 'stars') ? p.roster.filter((r) => c.byId[r.itemId].rating + (r.boost || 0) >= STAR.min).length : 0;
+      const star = r1((stars * STAR.bonus) / n);
+      const avg = r1(raw + star - loan);
       const [b1, c1] = [r1(base / n), r1(chemSum / n)];
-      return { pid: p.id, avg, base: b1, chem: c1, cap: cp ? r1(raw - b1 - c1) : null, loan, total, spent, budget: p.budget };
+      return { pid: p.id, avg, base: b1, chem: c1, cap: cp ? r1(raw - b1 - c1) : null, loan, stars, star, total, spent, budget: p.budget };
     })
     .sort((a, b) => b.avg - a.avg || b.budget - a.budget);
 }
@@ -1200,7 +1259,7 @@ function view(room, pid, connected) {
     phase: room.phase,
     emojis: room.phase === 'lobby' ? EMOJIS : undefined,
     settings: { ...room.settings, extras: Object.fromEntries(EXTRAS.map((k) => [k, extra(room, k)])) },
-    rules: { spyCount: SPY_COUNT, spyCost: SPY_COST, loan: LOAN, formMax: FORM_MAX, guessPrize: GUESS_PRIZE },
+    rules: { spyCount: SPY_COUNT, spyCost: SPY_COST, loan: LOAN, formMax: FORM_MAX, guessPrize: GUESS_PRIZE, star: STAR },
     category: { id: c.id, name: c.name, fields: c.fields, ratingLabel: c.ratingLabel, slots: c.slots, layout: c.layout, chem: c.chem, unit: c.unit, slotWord: c.slotWord, theme: c.theme },
     stageIndex: room.stageIndex,
     passes: room.stage?.passes || {},
@@ -1234,6 +1293,7 @@ function view(room, pid, connected) {
       high: a.high,
       bidder: a.bidder,
       bids: a.bids.slice(-6),
+      bidCount: a.bids.length,
       status: a.status,
       total: a.total,
       spies: a.spies || [],
@@ -1242,8 +1302,10 @@ function view(room, pid, connected) {
       guesses: a.state === 'sold' ? a.guesses : null,
       hits: a.hits || [],
       mode: a.mode || 'open',
-      sealedIn: a.mode === 'sealed' ? Object.keys(a.sealed || {}) : [],
-      mySealed: a.mode === 'sealed' && a.sealed ? a.sealed[pid] ?? null : null,
+      duel: a.duel || null,
+      base: a.base || 0,
+      sealedIn: ['sealed', 'duel'].includes(a.mode) ? Object.keys(a.sealed || {}) : [],
+      mySealed: ['sealed', 'duel'].includes(a.mode) && a.sealed ? a.sealed[pid] ?? null : null,
       reveal: a.state !== 'bidding' ? a.reveal || null : null,
       tie: !!a.tie,
       state: a.state,

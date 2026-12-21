@@ -75,8 +75,12 @@
     return {
       get on() { return on; },
       toggle() { on = !on; store.set('takas.sound', on); unlock(); if (on) tone(880, 0.1, 'triangle'); },
-      bid() { tone(760, 0.07, 'triangle'); },
-      myBid() { tone(980, 0.08, 'triangle'); },
+      // Teklif savaşı kızıştıkça ses incelir.
+      bid(h = 0) { tone(760 + h * 110, 0.07, 'triangle'); if (h > 1) tone(110, 0.12, 'sine', 0.22); },
+      myBid(h = 0) { tone(980 + h * 110, 0.08, 'triangle'); if (h > 1) tone(110, 0.12, 'sine', 0.22); },
+      duel() { [196, 196, 262, 392].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.14, 'sawtooth', 0.09, i * 0.16)); buzz([80, 50, 80, 50, 200]); },
+      count(i, star) { tone(330 + i * 28, 0.1, 'triangle', 0.12); if (star) tone(1320, 0.22, 'sine', 0.1, 0.08); },
+      drum() { for (let i = 0; i < 14; i++) tone(95, 0.06, 'square', 0.05 + i * 0.008, i * 0.085); },
       outbid() { tone(440, 0.1, 'square', 0.07); tone(330, 0.16, 'square', 0.07, 0.1); buzz([80, 40, 80]); },
       tick(last) { tone(last ? 1500 : 1200, 0.05, 'square', 0.06); if (last) buzz(40); },
       sold(mine) { tone(150, 0.12, 'square', 0.2); tone(90, 0.18, 'sine', 0.3); [523, 659, 784].forEach((f, i) => tone(f, 0.18, 'triangle', 0.14, i * 0.09)); if (mine) buzz([60, 40, 120]); },
@@ -103,6 +107,7 @@
     if (st.phase !== prev?.phase) {
       if (st.phase === 'reveal') Sound.reveal();
       if (st.phase === 'crisis') Sound.crisis();
+      if (st.phase === 'final' && prev && startShow()) return; // sonuç gösterisi bitince kutlanır
       if (st.phase === 'final' && prev) confetti(st.scores?.[0]?.pid === st.me ? 90 : 40);
       if (st.phase === 'final' && st.scores?.[0]?.pid === st.me) Sound.win();
       else if (st.phase === 'final') Sound.reveal();
@@ -116,11 +121,12 @@
     }
     if (!a || st.phase !== 'auction') return;
     if (!pa || pa.n !== a.n) { if (a.mode === 'sealed') Sound.sealed(); else if (a.mode === 'mystery') Sound.mystery(); return; }
+    if (a.mode === 'duel' && pa.mode !== 'duel') Sound.duel();
     if ((a.spies?.length || 0) > (pa.spies?.length || 0)) Sound.spy();
     if (a.bids.length && a.high > pa.high && a.state === 'bidding') {
-      if (a.bidder === st.me) Sound.myBid();
+      if (a.bidder === st.me) Sound.myBid(heat(a));
       else if (pa.bidder === st.me) Sound.outbid();
-      else Sound.bid();
+      else Sound.bid(heat(a));
     }
     if (pa.state === 'bidding' && a.state !== 'bidding') {
       if (a.state === 'sold') Sound.sold(a.result?.pid === st.me);
@@ -152,7 +158,9 @@
     if (helpFor && helpFor !== S.phase) helpFor = null;
     try { soundsFor(prev, st); } catch {}
     if (S.phase !== lastPhase) { protectSel = new Set(); capSel = null; protTab = 'cap'; tradeSel = {}; jokerSel = {}; lastPhase = S.phase; window.scrollTo(0, 0); }
+    if (S.phase !== 'final') stopShow();
     render();
+    syncDuel(prev);
     syncSold(prev);
     motion(prev);
   });
@@ -170,10 +178,106 @@
         const c = pl(a.bidder)?.color || '#fff';
         $('.bidline .num')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)', color: '#fff', textShadow: `0 0 26px ${c}` }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
         $('.card.auc')?.animate([{ boxShadow: `0 0 0 4px ${c}, 0 0 36px ${c}` }, { boxShadow: `0 0 0 0 ${c}00, 0 0 0 ${c}00` }], { duration: 650 });
+        const h = heat(a) * 3;
+        if (h) $('.card.auc')?.animate([{ transform: 'none' }, { transform: `translate(${-h}px, ${h / 2}px) rotate(${-h / 9}deg)` }, { transform: `translate(${h}px, ${-h / 2}px) rotate(${h / 9}deg)` }, { transform: `translateX(${-h / 2}px)` }, { transform: 'none' }], { duration: 260 });
       }
     }
     if (S.phase === 'draft' && S.draft && prev.draft && S.draft.turn !== prev.draft.turn) $('.draftcard')?.animate([{ transform: 'scale(.96)' }, { transform: 'scale(1.02)' }, { transform: 'none' }], { duration: 320 });
   }
+
+  // Teklif savaşının sıcaklığı (0-3): teklif sayısı ve fiyatın bütçeye oranı.
+  const heat = (a) => (!a || a.state !== 'bidding' || !a.high ? 0 : a.mode === 'duel' ? 3 : Math.min(3, Math.floor(a.bidCount / 2) + (a.high >= S.settings.budget * 0.25 ? 1 : 0)));
+
+  // Düello başlarken iki rakip ekrana kayar.
+  const duelBox = document.createElement('div');
+  duelBox.id = 'duel';
+  duelBox.hidden = true;
+  document.body.append(duelBox);
+  let duelT;
+  function syncDuel(prev) {
+    const a = S.phase === 'auction' && S.auction;
+    if (!a || a.mode !== 'duel' || a.state !== 'bidding') { duelBox.hidden = true; return; }
+    if (prev?.auction?.n !== a.n || prev.auction.mode === 'duel') return;
+    const side = (id, k) => { const p = pl(id); return p ? `<div class="dside ${k}" style="--c:${esc(p.color)}"><span class="dem">${esc(p.emoji || '')}</span><b>${esc(p.name)}</b></div>` : ''; };
+    duelBox.innerHTML = `${side(a.duel[0], 'l')}${side(a.duel[1], 'r')}<div class="dvs"><i>⚔️</i>DÜELLO<small>son teklifler gizli</small></div>`;
+    duelBox.hidden = false;
+    clearTimeout(duelT);
+    duelT = setTimeout(() => (duelBox.hidden = true), 1900);
+  }
+
+  // Finalde geri sayım: kadrolar tek tek açılır, puanlar yarışır, kazanan en son belli olur.
+  const showBox = document.createElement('div');
+  showBox.id = 'show';
+  showBox.hidden = true;
+  document.body.append(showBox);
+  let showTimers = [];
+  function stopShow() { showTimers.forEach(clearTimeout); showTimers = []; showBox.hidden = true; }
+  function endShow() {
+    if (showBox.hidden) return;
+    stopShow();
+    if (S?.phase !== 'final') return;
+    window.scrollTo(0, 0);
+    render(); // ödüller şimdi baştan canlansın
+    const win = S.scores[0].pid === S.me;
+    confetti(win || tv ? 90 : 40);
+    if (win || tv) Sound.win(); else Sound.reveal();
+  }
+  function startShow() {
+    if (calm.matches || !S.scores?.length) return false;
+    stopShow();
+    const order = S.category.slots.map((s) => s.key);
+    const rows = S.players.filter((p) => S.scores.some((s) => s.pid === p.id)).map((p) => ({ p, s: S.scores.find((s) => s.pid === p.id), items: p.roster.slice().sort((x, y) => order.indexOf(x.slot) - order.indexOf(y.slot)), v: 0, sum: 0 }));
+    const n = Math.max(...rows.map((r) => r.items.length));
+    showBox.innerHTML = `<div class="shin"><div class="shhead"><small>SONUÇLAR</small><h2 id="shlabel">Hazır mısın?</h2></div>
+      <div class="shrows" style="--n:${rows.length}">${rows.map((r, i) => `<div class="shrow" style="--c:${esc(r.p.color)};--i:${i}"><div class="shtop"><span class="shname">${dot(r.p)} ${esc(r.p.name)}</span><b class="shv">0</b></div><div class="shbar"><i></i></div><div class="shitem"></div></div>`).join('')}</div>
+      <button class="ghost" id="showskip">Atla ›</button></div>`;
+    showBox.hidden = false;
+    const els = [...showBox.querySelectorAll('.shrow')];
+    const label = $('#shlabel');
+    const draw = () => {
+      const vs = rows.map((r) => r.v);
+      const hi = Math.max(...vs), lo = Math.min(...vs, hi - 4) - 1;
+      const rank = rows.map((r, i) => [r.v, i]).sort((x, y) => y[0] - x[0] || x[1] - y[1]).map((x) => x[1]);
+      rows.forEach((r, i) => {
+        els[i].style.setProperty('--i', rank.indexOf(i));
+        els[i].querySelector('.shv').textContent = r.v.toFixed(1);
+        els[i].querySelector('.shbar i').style.width = `${15 + (85 * (r.v - lo)) / (hi - lo)}%`;
+      });
+    };
+    const steps = [];
+    for (let i = 0; i < n; i++) steps.push([i < n - 2 ? 700 : 1000, () => {
+      let star = false;
+      rows.forEach((r, k) => {
+        const it = r.items[i];
+        if (!it) return;
+        const val = it.rating + (it.boost || 0);
+        r.sum += val; r.v = r.sum / (i + 1);
+        const gold = val >= S.rules.star.min;
+        star = star || gold;
+        els[k].querySelector('.shitem').innerHTML = `<span class="shpop ${tier(it, it.boost)}">${face(it, 'face sm')}<span>${esc(short(it.name))}</span><b>${val}</b></span>`;
+      });
+      label.textContent = slotOf(rows[0].items[i]?.slot)?.label || '';
+      Sound.count(i, star);
+      draw();
+    }]);
+    const extra = (title, get, text) => { if (rows.some((r) => get(r.s))) steps.push([1300, () => {
+      label.textContent = title;
+      rows.forEach((r, k) => { const d = get(r.s) || 0; r.v += d; els[k].querySelector('.shitem').innerHTML = `<span class="shpop plus ${d < 0 ? 'neg' : ''}">${d || title.includes('Kaptan') ? text(r) : '—'}${d ? ` <b>${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(1)}</b>` : ''}</span>`; });
+      Sound.count(n, true);
+      draw();
+    }]); };
+    extra('🧪 Uyum', (s) => s.chem, () => 'takım uyumu');
+    extra('🎖️ Kaptan', (s) => s.cap, (r) => (r.s.cap == null ? 'kaptanını kaptırdı' : esc(short(r.items.find((x) => x.id === r.p.captain)?.name || 'kaptan'))));
+    extra('⭐ Kadro gücü', (s) => s.star, (r) => `${r.s.stars} yıldız`);
+    extra('🦈 Tefeci', (s) => -s.loan, (r) => (r.s.loan ? 'borç' : 'borcu yok'));
+    steps.push([1500, () => { label.textContent = 'Ve kazanan…'; rows.forEach((r) => (r.v = r.s.avg)); draw(); Sound.drum(); showBox.classList.add('drum'); }]);
+    let t = 900;
+    showBox.classList.remove('drum');
+    for (const [ms, fn] of steps) { showTimers.push(setTimeout(fn, t)); t += ms; }
+    showTimers.push(setTimeout(endShow, t));
+    return true;
+  }
+  showBox.addEventListener('click', (e) => { if (e.target.id === 'showskip') endShow(); });
 
   // "SATILDI!" anı: çekiç iner, kart alanın rengiyle büyür. Yeni kart gelince ya da süresi dolunca kalkar.
   const soldBox = document.createElement('div');
@@ -188,7 +292,7 @@
     const w = pl(a.result.pid);
     if (!w) return;
     const mine = w.id === S.me;
-    const bids = a.reveal ? `<div class="sbids">📩 ${a.reveal.map((b) => `${esc(pl(b.pid)?.name)} ${b.amount ? '$' + b.amount : 'istemedi'}`).join(' · ')}${a.tie ? '<br>Eşitlik vardı, kura çekildi' : ''}</div>` : '';
+    const bids = a.reveal ? `<div class="sbids">${a.duel ? '⚔️' : '📩'} ${a.reveal.map((b) => `${esc(pl(b.pid)?.name)} ${b.amount ? '$' + b.amount : 'istemedi'}`).join(' · ')}${a.tie ? '<br>Eşitlik vardı, kura çekildi' : ''}</div>` : '';
     const hits = (a.hits || []).map(pl).filter(Boolean);
     const hitLine = hits.length ? `<div class="shit">🎯 ${hits.map((p) => (p.id === S.me ? 'Sen' : esc(p.name))).join(', ')} fiyatı bildi: +$${S.rules.guessPrize}</div>` : '';
     soldBox.style.setProperty('--w', w.color);
@@ -267,6 +371,9 @@
           <button class="ghost up" data-draft="1">+1</button><button class="ghost up" data-draft="5">+5</button><button class="ghost up" data-draft="10">+10</button><button class="ghost up" data-draft="25">+25</button><button class="ghost up" data-draft="max">Hepsi</button></div>`;
   // Reyting kademesi: 90+ altın, 85-89 gümüş, 80-84 bronz.
   const tier = (it, boost = 0) => { if (it.rating == null) return ''; const v = it.rating + (boost || 0); return v >= 90 ? 't-gold' : v >= 85 ? 't-silver' : v >= 80 ? 't-bronze' : 't-low'; };
+  // Efsaneler özel çerçeve alır (zaten adının altında "Efsane" yazdığı için puanı ele vermez).
+  const legend = (it) => (it.info?.[0] === 'Efsane' || it.slot === 'EFSANE' ? 'leg' : '');
+  const isStar = (r) => S.settings.extras.stars && r.rating != null && r.rating + (r.boost || 0) >= S.rules.star.min;
   const initials = (n) => n.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   // Fotoğraf yoksa ya da yüklenemezse baş harfler gösterilir.
   // Fotoğrafı olmayan kategorilerde (yaşam tarzı gibi) slotun simgesi gösterilir.
@@ -283,12 +390,13 @@
 
   function itemRow(it, { sel, dis, extra = '', boost = 0, attr = '', compact = false, below = '', stamp = '', form = false } = {}) {
     const fm = form && it.form ? `<span class="fm ${it.form > 0 ? 'up' : 'dn'}">${it.form > 0 ? '📈 +' : '📉 −'}${Math.abs(it.form)}</span>` : '';
-    return `<button class="li ${tier(it, boost)} ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
+    return `<button class="li ${tier(it, boost)} ${legend(it)} ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}" ${attr} ${dis ? 'disabled' : ''}>
       ${face(it)}
       <span class="nm">${esc(it.name)}${isCap(it.id) ? ` ${CAP}` : ''}<small><span class="pos sm">${esc(S.category.layout ? it.slot : slotOf(it.slot)?.label || it.slot)}</span> ${infoLine(it)}${extra}</small>${it.career && !compact ? `<small class="car">${esc(it.career)}</small>` : ''}${below ? `<small class="opp">${below}</small>` : ''}</span>
       ${stamp || fm ? '<span class="rcol">' : ''}<span class="rt ${boost < 0 ? 'neg' : boost > 0 ? 'pos' : ''}">${rt(it, boost)}</span>${fm}${stamp ? `<span class="stamp ${stamp}">${STAMP[stamp]}</span>` : ''}${stamp || fm ? '</span>' : ''}</button>`;
   }
 
+  const seenIn = new Set(); // sahaya yeni giren kart bir kez canlansın
   function pitch(p) {
     const lay = S.category.layout;
     const used = {};
@@ -296,12 +404,15 @@
     const cell = (key) => {
       const i = (used[key] = (used[key] || 0) + 1) - 1;
       const r = p.roster.filter((x) => x.slot === key)[i];
-      if (!r) return `<div class="pc empty"><b>${esc(slotOf(key)?.label || key)}</b>&nbsp;</div>`;
-      return `<div class="pc ${tier(r, r.boost)} ${prot.has(r.id) ? 'prot' : ''}">${isCap(r.id) ? CAP : ''}${face(r, 'face sm')}<b>${esc(short(r.name))}</b>
+      const now = ['auction', 'draft'].includes(S.phase) && curSlot()?.key === key;
+      if (!r) return `<div class="pc empty ${now ? 'now' : ''}"><span class="face sm">+</span><b>${esc(slotOf(key)?.label || key)}</b></div>`;
+      const fresh = !seenIn.has(p.id + r.id);
+      seenIn.add(p.id + r.id);
+      return `<div class="pc ${tier(r, r.boost)} ${legend(r)} ${fresh ? 'fresh' : ''} ${prot.has(r.id) ? 'prot' : ''}">${isCap(r.id) ? CAP : ''}${face(r, 'face sm')}<b>${esc(r.name.length > 9 ? r.name.split(' ').slice(1).join(' ') || r.name : r.name)}</b>
         <div class="r">${rt(r, r.boost)}${r.boost > 0 ? '<span class="boost">↑</span>' : r.boost < 0 ? '<span class="boost neg">↓</span>' : ''}${r.chem ? `<span class="chem" title="takım uyumu">+${r.chem}</span>` : ''}</div>$${r.price}${r.via === 'wheel' ? ' · çark' : r.via === 'trade' ? ' · takas' : r.via === 'joker' ? ' · joker' : ''}</div>`;
     };
     if (!lay) return `<div class="list">${p.roster.map((r) => itemRow(r, { boost: r.boost, extra: r.chem ? ` · <span class="chemtxt">uyum +${r.chem}</span>` : '' })).join('')}</div>`;
-    return `<div class="pitch">${lay.filter((row) => row.length).map((row) => `<div class="prow">${row.map(cell).join('')}</div>`).join('')}</div>`;
+    return `<div class="pitch field"><svg class="flines" viewBox="0 0 100 130" preserveAspectRatio="none" aria-hidden="true"><path d="M3 3h94v124H3zM3 65h94M25 3v17h50V3M25 127v-17h50v17M38 3v7h24V3M38 127v-7h24v7"/><ellipse cx="50" cy="65" rx="14" ry="11"/></svg>${lay.filter((row) => row.length).map((row) => `<div class="prow">${row.map(cell).join('')}</div>`).join('')}</div>`;
   }
 
   function rosters() {
@@ -311,7 +422,7 @@
     const avgKnown = p.roster.filter((r) => r.rating != null);
     return `<div class="panel"><h3>Kadrolar</h3>
       <div class="tabs">${S.players.map((x) => `<button data-tab="${esc(x.id)}" class="${x.id === rosterTab ? 'on' : ''}">${dot(x)} ${esc(x.name)}${x.left ? ' (ayrıldı)' : ''}</button>`).join('')}</div>
-      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/${rosterSize()} ${U().x}${isDraft() ? "" : ` · kalan $${p.budget}`}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}${chemSum(p) ? ` · <span class="chemtxt">uyum +${chemSum(p)}</span>` : ''}</p>
+      <p class="muted" style="margin:8px 0 0">${esc(p.name)}: ${p.roster.length}/${rosterSize()} ${U().x}${isDraft() ? "" : ` · kalan $${p.budget}`}${avgKnown.length ? ` · açıklanan ort. ${(avgKnown.reduce((s, r) => s + r.rating + (r.boost || 0), 0) / avgKnown.length).toFixed(1)}` : ''}${chemSum(p) ? ` · <span class="chemtxt">uyum +${chemSum(p)}</span>` : ''}${p.roster.some(isStar) ? ` · <span class="startxt">⭐ ${p.roster.filter(isStar).length} yıldız</span>` : ''}</p>
       ${pitch(p)}</div>`;
   }
 
@@ -432,6 +543,8 @@
   // Lobideki aç/kapa ekstraları. money: draft modunda anlamı yok.
   const EXTRAS = [
     { k: 'fast', icon: '⚡', t: 'Hızlı mod', d: () => '6 tur, kısa süre' },
+    { k: 'stars', icon: '⭐', t: 'Kadro gücü', d: () => `${S.rules.star.min}+ olan ${S.rules.star.bonus} fazla sayılır` },
+    { k: 'duel', icon: '⚔️', t: 'Düello', d: () => 'inatlaşınca gizli son teklif', money: true },
     { k: 'form', icon: '📈', t: 'Form', d: () => `puanlar ±${S.rules.formMax} oynar` },
     { k: 'spy', icon: '🕵️', t: 'Casus', d: () => `${S.rules.spyCount} hak, her biri $${S.rules.spyCost}`, money: true },
     { k: 'loan', icon: '🦈', t: 'Tefeci', d: () => `$${S.rules.loan.amount} borç`, money: true },
@@ -504,6 +617,8 @@
         <li>Her ${SW().de}, o ${SW().nin} ${U().x} sayısı kadar pas hakkın var${(() => { const two = S.category.slots.find((s) => s.count > 1); return two ? ` (${esc(two.label.toLocaleLowerCase('tr'))} için ${two.count})` : ''; })()}.</li>
         <li>Kimse teklif vermezse: pas hakkı kalmayıp “istemiyorum” diyenler arasında çark çevrilir, ${U().x} bedavaya ona gider.</li>`}
         <li>Kadrolar (${rosterSize()}) dolunca herkes ${S.protectCount} ${U().sunu} gizlice korur, sonra her rakipten aynı ${SW().de} bir ${U().x} takas etmeye çalışır. Korunan ${U().u} istersen hakkın yanar.</li>
+        ${S.settings.extras.stars ? `<li>⭐ <b>Kadro gücü</b>: finalde puanı ${S.rules.star.min} ve üstü olan her ${U().x} ${S.rules.star.bonus} puan fazla sayılır. Yıldıza para basmaya değer.</li>` : ''}
+        ${!isDraft() && S.settings.extras.duel ? '<li>⚔️ <b>Düello</b>: iki kişi inatlaşıp fiyatı yükseltirse son teklifler gizli yazılır. En çok yazan alır ve yazdığını öder; eşitlikte önde olan kazanır.</li>' : ''}
         ${S.settings.extras.form ? `<li>📈 <b>Form</b>: her oyunda herkesin puanı gizlice en fazla ${S.rules.formMax} artar ya da düşer. Ezber işe yaramaz.</li>` : ''}
         ${!isDraft() && S.settings.extras.spy ? `<li>🕵️ <b>Casus</b>: oyun boyunca ${S.rules.spyCount} kez, $${S.rules.spyCost} verip karttaki puanı gizlice görürsün. Baktığını herkes bilir.</li>` : ''}
         ${!isDraft() ? `<li>🎯 <b>Kaça gider?</b>: teklif veremediğin turda son fiyatı tahmin et, tam bilirsen $${S.rules.guessPrize} kazan.</li>` : ''}
@@ -532,7 +647,8 @@
     const myNeed = slot.count - m.roster.filter((r) => r.slot === slot.key).length;
     if (!a) return header(esc(slot.label)) + '<p>Hazırlanıyor…</p>';
     if (lastAuction !== a.n) { lastAuction = a.n; draft = 1; }
-    if (draft <= a.high) draft = a.high + 1;
+    const duel = a.mode === 'duel';
+    if (duel && a.bidder === S.me ? draft < a.high : draft <= a.high) draft = a.high + (duel && a.bidder === S.me ? 0 : 1);
     if (draft > m.budget) draft = m.budget;
     const st = a.status[S.me];
     const leader = a.bidder && pl(a.bidder);
@@ -544,12 +660,13 @@
       const eye = a.spies.includes(p.id) ? ' 🕵️' : '';
       if (!s) return `<span class="chip out">${dot(p)}${esc(p.name)} · tamam</span>`;
       if (sealed && a.state === 'bidding') return `<span class="chip ${a.sealedIn.includes(p.id) ? 'lead' : ''}">${dot(p)}${esc(p.name)}${eye} · ${a.sealedIn.includes(p.id) ? 'zarf ✓' : 'yazıyor…'}</span>`;
+      if (duel && a.state === 'bidding' && s === 'in') return `<span class="chip ${a.bidder === p.id ? 'lead' : ''}">${dot(p)}${esc(p.name)}${eye} · ${a.sealedIn.includes(p.id) ? 'yazdı ✓' : 'yazıyor…'}</span>`;
       if (a.bidder === p.id) return `<span class="chip lead">${dot(p)}${esc(p.name)}${eye} · $${a.high}</span>`;
       return `<span class="chip ${s === 'in' ? '' : 'out'}">${dot(p)}${esc(p.name)}${eye}${chipText[s] ? ' · ' + chipText[s] : ''}</span>`;
     }).join('');
 
     let banner = '';
-    if (a.state === 'sold') banner = `<div class="banner sold">${sealed ? 'ZARF ' : ''}SATILDI · ${esc(pl(a.result.pid)?.name)} · $${a.result.price}${a.tie ? ' (eşitlik, kura)' : ''}</div>`;
+    if (a.state === 'sold') banner = `<div class="banner sold">${sealed ? 'ZARF ' : duel ? '⚔️ ' : ''}SATILDI · ${esc(pl(a.result.pid)?.name)} · $${a.result.price}${a.tie ? ' (eşitlik, kura)' : ''}</div>`;
     else if (a.state === 'discarded') banner = `<div class="banner gone">Kimse istemedi, ${U().x} geri gitti</div>`;
     else if (a.state === 'wheel' || a.state === 'given') banner = `<div class="banner gone">Çark: ${a.state === 'given' ? esc(pl(a.result.pid).name) + ' aldı (bedava)' : 'dönüyor…'}</div>`;
 
@@ -566,6 +683,15 @@
           <button class="primary bigbtn" data-seal="${draft}" ${draft < 1 ? 'disabled' : ''}>Zarfa yaz: $${draft}</button>
           <button class="ghost" data-seal="0">İstemiyorum${passes > 0 ? ` (pas, ${passes} hakkın var)` : ' (pas hakkın yok, çarka girersin)'}</button></div>`;
       }
+    } else if (a.state === 'bidding' && duel && st === 'in') {
+      const lead = a.bidder === S.me;
+      const mine = a.mySealed;
+      const can = lead || m.budget > a.high;
+      controls = `<div class="controls duelc">
+          <p style="text-align:center;margin:0"><b>⚔️ Son sözünü gizli yaz.</b> ${lead ? `Öndesin: $${a.high}` : `Önde: $${a.high}`}</p>
+          ${mine != null ? `<div class="banner sold">Yazdığın: ${mine ? '$' + mine : 'çekildin'}</div>` : ''}
+          ${can ? `${amountPad()}<button class="primary bigbtn" data-seal="${draft}">Gizli teklif: $${draft}</button>` : '<p class="muted" style="text-align:center">Bütçen bu teklifi geçmeye yetmiyor.</p>'}
+          <button class="ghost" data-seal="${lead ? a.high : 0}">${lead ? `$${a.high} yeter, artırma` : 'Çekil'}</button></div>`;
     } else if (a.state === 'bidding') {
       if (st !== 'in') controls = guessBox(a);
       else if (a.bidder === S.me) controls = `<div class="banner sold">En yüksek teklif sende: $${a.high}</div>`;
@@ -586,14 +712,14 @@
     const box = a.spied != null ? `<div class="rating spied">${a.spied}<small>gizli</small>${dv}</div>`
       : canSpy ? `<button class="rating spy ${armed ? 'arm' : ''}" data-spy="${a.n}" aria-label="Casus gönder, ${R.spyCost} dolar">${armed ? 'Emin?' : '🕵️'}<small>$${R.spyCost} · ${m.spyLeft} hak</small>${dv}</button>`
         : `<div class="rating">${rt(a.item)}${dv}</div>`;
-    const reveal = a.reveal ? `<div class="feed">📩 Zarflar: ${a.reveal.map((b) => `${esc(pl(b.pid)?.name)} ${b.amount ? '$' + b.amount : 'istemedi'}`).join(' · ')}</div>` : '';
-    const feed = reveal || (sealed) ? reveal : a.bids.length ? `<div class="feed">${a.bids.slice().reverse().map((b) => `${esc(pl(b.pid)?.name)} $${b.amount}`).join(' · ')}</div>` : '';
+    const reveal = a.reveal ? `<div class="feed">${duel ? '⚔️ Düello' : '📩 Zarflar'}: ${a.reveal.map((b) => `${esc(pl(b.pid)?.name)} ${b.amount ? '$' + b.amount : 'istemedi'}`).join(' · ')}</div>` : '';
+    const feed = reveal || sealed || duel ? reveal : a.bids.length ? `<div class="feed">${a.bids.slice().reverse().map((b) => `${esc(pl(b.pid)?.name)} $${b.amount}`).join(' · ')}</div>` : '';
 
     return `${header(`${esc(slot.label)} <small class="muted">· ${myNeed > 0 ? `${myNeed} eksik` : 'tamam'}</small>`)}
-      <div class="card auc">
+      <div class="card auc heat${heat(a)} ${legend(a.item)}">
         <div class="cardtop">
           ${face(a.item, 'photo')}
-          <div><span class="pos">${esc(slot.label)}</span>${sealed ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}
+          <div><span class="pos">${esc(slot.label)}</span>${duel ? ' <span class="pos dueltag">⚔️ DÜELLO</span>' : heat(a) > 1 ? ` <span class="pos heattag">${'🔥'.repeat(heat(a) - 1)} SAVAŞ</span>` : ''}${sealed ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}
           <div class="name">${esc(a.item.name)}</div>
           <div class="info">${a.item.mystery ? `Ne olduğu satılınca belli olur. 95'lik de çıkabilir, en kötüsü de!` : infoLine(a.item)}</div></div>
         </div>
@@ -840,7 +966,7 @@
     const sc = S.scores;
     return `${header('Final')}
       <div class="champ"><div class="crown">👑</div><h2>${esc(pl(sc[0].pid).name)} kazandı${sc[0].pid === S.me ? '!' : ''}</h2>${sc[0].pid === S.me ? '<small>Tebrikler, kupa senin 🏆</small>' : ''}</div>
-      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''}${s.cap ? ` ${s.cap > 0 ? '+' : '−'} kaptan ${Math.abs(s.cap).toFixed(1)}` : s.cap === null ? ' · kaptansız' : ''}${s.loan ? ` − borç ${s.loan.toFixed(1)}` : ''}${isDraft() ? "" : ` · harcanan $${s.spent} · kalan $${s.budget}`}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
+      ${sc.map((s, i) => `<div class="score ${i === 0 ? 'first' : ''}"><span class="place">${i + 1}</span><div>${pname(s.pid)}<br><small>${RL()} ${s.base.toFixed(1)}${s.chem ? ` + uyum ${s.chem.toFixed(1)}` : ''}${s.cap ? ` ${s.cap > 0 ? '+' : '−'} kaptan ${Math.abs(s.cap).toFixed(1)}` : s.cap === null ? ' · kaptansız' : ''}${s.star ? ` + ⭐${s.stars} yıldız ${s.star.toFixed(1)}` : ''}${s.loan ? ` − borç ${s.loan.toFixed(1)}` : ''}${isDraft() ? "" : ` · harcanan $${s.spent} · kalan $${s.budget}`}</small></div><span class="avg">${s.avg.toFixed(1)}</span></div>`).join('')}
       ${tv ? '' : '<button class="gold wide bigbtn" id="mkcard" style="margin:4px 0 14px">📸 Kadro resmini hazırla</button>'}
       ${penaltyPanel()}
       ${S.awards?.length ? `<div class="panel"><h3>🏆 Ödül töreni</h3>${S.awards.map((w, i) => `<div class="award" style="--d:${i}"><span class="aicon">${w.icon}</span><div><b>${esc(w.title)}</b> · ${pname(w.pid)}<br><small>${esc(w.text)}</small></div></div>`).join('')}</div>` : ''}
@@ -937,7 +1063,7 @@
     g.fillStyle = '#f6f7f2'; g.font = F1(46); g.fillText('TAK', 50, 78); const tw = g.measureText('TAK').width; g.fillStyle = '#ffc21a'; g.fillText('AS', 50 + tw, 78);
     g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.7)'; g.font = F2(28); g.fillText(S.category.name, W - 50, 74); g.textAlign = 'left';
     g.fillStyle = '#fff'; g.fillText(fit(`${m.emoji || ''} ${m.name}`, 640, 92, 50, F1), 50, 180);
-    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = F2(32); g.fillText(`${place === 0 ? '👑 Şampiyon' : `${place + 1}. oldu`}`, 50, 230);
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = F2(32); g.fillText(`${place === 0 ? '👑 Şampiyon' : `${place + 1}. oldu`}${S.scores[place].stars ? `  ·  ⭐ ${S.scores[place].stars} yıldız` : ''}`, 50, 230);
     g.textAlign = 'right'; g.fillStyle = '#ffc21a'; g.font = F1(130); g.fillText(S.scores[place].avg.toFixed(1), W - 50, 200); g.fillStyle = 'rgba(255,255,255,.7)'; g.font = F2(26); g.fillText('ortalama', W - 50, 236); g.textAlign = 'left';
     const cols = items.length > 6 ? 4 : 3;
     const rows = Math.ceil(items.length / cols);
@@ -957,7 +1083,8 @@
       if (im) { const s = Math.max(cw / im.width, ph / im.height); const w = im.width * s, h = im.height * s; g.drawImage(im, x + (cw - w) / 2, y + (ph - h) * (S.category.layout || h > ph * 1.1 ? 0.15 : 0.5), w, h); }
       else { g.textAlign = 'center'; g.fillStyle = '#ffc21a'; g.font = F1(ph * 0.42); g.fillText(slotOf(r.slot)?.icon || initials(r.name), x + cw / 2, y + ph * 0.64); g.textAlign = 'left'; }
       g.restore();
-      rr(x, y, cw, ch, 18); g.lineWidth = 4; g.strokeStyle = tier1; g.stroke();
+      if (legend(r)) { const lg = g.createLinearGradient(x, y, x + cw, y + ch); ['#ffe9a3', '#b45cff', '#5fe0ff', '#ffc21a'].forEach((c, q) => lg.addColorStop(q / 3, c)); g.strokeStyle = lg; g.lineWidth = 8; } else { g.strokeStyle = tier1; g.lineWidth = v >= 90 ? 6 : 4; }
+      rr(x, y, cw, ch, 18); g.stroke();
       rr(x + 10, y + 10, 70, 54, 12); g.fillStyle = 'rgba(0,0,0,.72)'; g.fill();
       g.textAlign = 'center'; g.fillStyle = v >= 80 ? tier1 : '#fff'; g.font = F1(44); g.fillText(String(v), x + 45, y + 53);
       if (isCap(r.id)) { rr(x + cw - 54, y + 10, 44, 44, 10); g.fillStyle = '#ffc21a'; g.fill(); g.fillStyle = '#2b1d00'; g.font = F1(34); g.fillText('C', x + cw - 32, y + 44); }
@@ -994,6 +1121,15 @@
   async function keepAwake() { try { if (tv && (!lock || lock.released) && document.visibilityState === 'visible') lock = await navigator.wakeLock?.request('screen'); } catch {} }
   document.addEventListener('visibilitychange', keepAwake);
 
+  // TV yan paneli: futbolda yan yatmış küçük saha, diğerlerinde son alınanlar.
+  function tvPitch(p) {
+    const lay = S.category.layout;
+    if (!lay) return `<div class="tvr">${p.roster.slice(-8).map((r) => face(r, 'face sm')).join('')}</div>`;
+    const used = {};
+    const cell = (key) => { const i = (used[key] = (used[key] || 0) + 1) - 1; const r = p.roster.filter((x) => x.slot === key)[i]; return r ? `<span class="tvd ${tier(r, r.boost)}">${face(r, 'face sm')}</span>` : '<span class="tvd none"></span>'; };
+    return `<div class="tvf">${lay.filter((x) => x.length).slice().reverse().map((row) => `<div>${row.map(cell).join('')}</div>`).join('')}</div>`;
+  }
+
   function renderTv() {
     if (!S) {
       app.innerHTML = `<div class="tvhome"><h1>TAK<span>AS</span></h1><p>Telefonda görünen 4 harfli oda kodunu yaz</p>
@@ -1012,7 +1148,7 @@
     else if (S.phase === 'auction' && a) {
       const sealed = a.mode === 'sealed' && a.state === 'bidding';
       const leader = a.bidder && pl(a.bidder);
-      main = `<div class="card auc tvcard">${face(a.item, 'photo')}<div class="tvinfo"><div><span class="pos">${esc(slot.label)}</span>${a.mode === 'sealed' ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}</div>
+      main = `<div class="card auc tvcard heat${heat(a)} ${legend(a.item)}">${face(a.item, 'photo')}<div class="tvinfo"><div><span class="pos">${esc(slot.label)}</span>${a.mode === 'duel' ? ' <span class="pos dueltag">⚔️ DÜELLO</span>' : heat(a) > 1 ? ` <span class="pos heattag">${'🔥'.repeat(heat(a) - 1)} SAVAŞ</span>` : ''}${a.mode === 'sealed' ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.mode === 'mystery' ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}</div>
         <div class="name">${esc(a.item.name)}</div><div class="info">${a.item.mystery ? 'Ne olduğu satılınca belli olur' : infoLine(a.item)}</div>
         <div class="bidline"><small>${sealed ? 'Teklifler gizli' : leader ? `${dot(leader)} ${esc(leader.name)}` : 'Henüz teklif yok'}</small><div class="num">${sealed ? '📩' : '$' + a.high}</div></div>
         ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : a.state === 'discarded' ? '<div class="banner gone">Kimse istemedi</div>' : ''}</div></div>`;
@@ -1024,9 +1160,9 @@
     else main = { crisis: renderCrisis, reveal: renderReveal, tradeResult: renderTradeResult, jokerResult: renderJokerResult, final: renderFinal }[S.phase]();
     const side = S.players.filter((p) => !p.left).map((p) => {
       const s = a && a.status[p.id];
-      const tag = !a || S.phase !== 'auction' ? '' : a.bidder === p.id ? `$${a.high}` : !s ? 'tamam' : a.mode === 'sealed' && a.state === 'bidding' ? (a.sealedIn.includes(p.id) ? 'zarf ✓' : 'yazıyor…') : { in: '', passed: 'pas', withdrew: 'çekildi', refused: 'istemiyor' }[s];
-      return `<div class="tvp ${a?.bidder === p.id && S.phase === 'auction' ? 'lead' : ''}" style="--c:${esc(p.color)}"><div class="tvn">${dot(p)}<b>${esc(p.name)}</b>${a?.spies?.includes(p.id) ? ' 🕵️' : ''}${p.loan ? ' 🦈' : ''}<em>${tag}</em></div>
-        <div class="tvm">${isDraft() ? '' : `<span>$${p.budget}</span>`}<small>${p.roster.length}/${rosterSize()}</small></div><div class="tvr">${p.roster.slice(-8).map((r) => face(r, 'face sm')).join('')}</div></div>`;
+      const tag = !a || S.phase !== 'auction' ? '' : a.mode === 'duel' && a.state === 'bidding' && s === 'in' ? `${a.bidder === p.id ? `$${a.high} · ` : ''}${a.sealedIn.includes(p.id) ? 'yazdı ✓' : 'yazıyor…'}` : a.bidder === p.id ? `$${a.high}` : !s ? 'tamam' : a.mode === 'sealed' && a.state === 'bidding' ? (a.sealedIn.includes(p.id) ? 'zarf ✓' : 'yazıyor…') : { in: '', passed: 'pas', withdrew: 'çekildi', refused: 'istemiyor' }[s];
+      return `<div class="tvp ${S.category.layout ? 'fld' : ''} ${a?.bidder === p.id && S.phase === 'auction' ? 'lead' : ''}" style="--c:${esc(p.color)}"><div class="tvn">${dot(p)}<b>${esc(p.name)}</b>${a?.spies?.includes(p.id) ? ' 🕵️' : ''}${p.loan ? ' 🦈' : ''}<em>${tag}</em></div>
+        <div class="tvm">${isDraft() ? '' : `<span>$${p.budget}</span>`}<small>${p.roster.length}/${rosterSize()}</small></div>${tvPitch(p)}</div>`;
     }).join('');
     app.innerHTML = `<div class="tvtop"><b class="logo">TAK<span>AS</span></b><span>${esc(S.category.name)}</span>${S.phase === 'lobby' ? '' : steps()}<span class="tvc">#${esc(S.code)}</span><button class="leavebtn" id="sound">${Sound.on ? '🔊' : '🔇'}</button></div>
       <div class="tvmain"><section class="tvstage p-${S.phase}">${main}</section><aside class="tvside">${side}</aside></div>`;
@@ -1234,7 +1370,7 @@
     if (d.tab) { rosterTab = d.tab; render(); return; }
     if (d.draft) {
       const m = me();
-      draft = d.draft === 'max' ? m.budget : d.draft === 'min' ? S.auction.high + 1 : Math.max(S.auction.high + 1, Math.min(m.budget, draft + Number(d.draft)));
+      draft = d.draft === 'max' ? m.budget : d.draft === 'min' ? S.auction.high + 1 : Math.max(S.auction.high + (S.auction.mode === 'duel' && S.auction.bidder === S.me ? 0 : 1), Math.min(m.budget, draft + Number(d.draft)));
       render();
       return;
     }

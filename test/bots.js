@@ -7,6 +7,7 @@ const { decide } = require('../server/bots');
 const { scores } = G;
 const none = new Set();
 const problems = [];
+let duels = 0;
 const logErr = console.error;
 console.error = (...a) => { problems.push(a.map(String).join(' ')); logErr(...a); };
 
@@ -63,6 +64,7 @@ const watch = setInterval(() => {
   for (const { room, p, tag, mode } of games.filter((g) => !open.includes(g))) {
     G.view(room, p.id, none);
     const size = room.players[0].roster.length;
+    duels += room.duels || 0;
     for (const x of room.players) {
       if (x.roster.length !== size) problems.push(`${tag}: ${x.name} kadrosu eksik`);
       if (x.bot && !(room.trades[x.id] && room.jokers[x.id])) problems.push(`${tag}: ${x.name} takas/joker yapmadı`);
@@ -76,6 +78,8 @@ const watch = setInterval(() => {
   }
   for (const s of Object.values(st)) { s.puan = +(s.puan / s.oyun).toFixed(1); s.kalan = Math.round(s.kalan / s.oyun); }
   console.table(st);
+  console.log(`Düello: ${duels}`);
+  if (!duels) problems.push('hiç düello olmadı');
   console.log(`${games.length} oyun, ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   if (problems.length) { console.log('HATA:\n' + [...new Set(problems)].slice(0, 20).join('\n')); process.exit(1); }
   console.log('TAMAM: bot testleri geçti.');

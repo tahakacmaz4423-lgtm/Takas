@@ -159,7 +159,9 @@ function check(st) {
     console.log(`Kaptan ${p.name}:`, cap ? cap.name : 'kaptırdı');
     const avg = Math.round(((p.roster.reduce((s, r) => s + val(r), 0) + (cap ? val(cap) : 0)) / (p.roster.length + (cap ? 1 : 0))) * 10) / 10;
     if (p.roster.some((r) => r.chem < 0 || r.chem > 3)) fail('Uyum bonusu sınır dışı');
-    const want = Math.round((avg - (p.loan ? 0.5 : 0)) * 10) / 10;
+    const stars = p.roster.filter((r) => r.rating + (r.boost || 0) >= 90).length;
+    if (stars !== sc.stars) fail(`${p.name} yıldız sayısı tutmuyor`);
+    const want = Math.round((avg + Math.round((stars * 60) / p.roster.length) / 10 - (p.loan ? 0.5 : 0)) * 10) / 10;
     if (want !== sc.avg) fail(`${p.name} skoru tutmuyor ${want} != ${sc.avg}`);
   }
   for (const p of st.players.filter((x) => !x.left)) {
