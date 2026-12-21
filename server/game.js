@@ -936,7 +936,7 @@ function view(room, pid, connected) {
     hostId: room.hostId,
     phase: room.phase,
     settings: room.settings,
-    category: { id: c.id, name: c.name, fields: c.fields, ratingLabel: c.ratingLabel, slots: c.slots, layout: c.layout, chem: c.chem, unit: c.unit, slotWord: c.slotWord },
+    category: { id: c.id, name: c.name, fields: c.fields, ratingLabel: c.ratingLabel, slots: c.slots, layout: c.layout, chem: c.chem, unit: c.unit, slotWord: c.slotWord, theme: c.theme },
     stageIndex: room.stageIndex,
     passes: room.stage?.passes || {},
     players: room.players.map((p) => { const chem = chemistry(room, p); return {

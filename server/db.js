@@ -48,6 +48,7 @@ function load() {
       chem: raw.chem || (raw.fields || []).slice(0, 2).map((f) => f.toLocaleLowerCase('tr')),
       unit: raw.unit || 'oyuncu', // kayıt için kullanılan kelime (oyuncu, araba, kalem…)
       slotWord: raw.slotWord || 'mevki', // slot için kullanılan kelime (mevki, sınıf, kategori…)
+      theme: raw.theme || 'stadyum', // arayüz teması: stadyum, neon, muzayede, garaj (style.css)
       story: raw.story || null, // oyun sonu karnesi: başlıklar, tarz adları, öne çıkan slotlar
       slots: raw.slots,
       layout: raw.layout || null,
@@ -59,6 +60,17 @@ function load() {
 
 load();
 
+// Giriş ekranında kayan kartlar için her kategoriden birkaç yüksek puanlı örnek (puan gönderilmez).
+function sample(c, n = 10) {
+  const top = c.items.filter((i) => i.rating >= 86);
+  const from = top.filter((i) => i.image);
+  return (from.length >= 4 ? from : top)
+    .map((i) => [Math.random(), i])
+    .sort((x, y) => x[0] - y[0])
+    .slice(0, n)
+    .map(([, i]) => ({ name: i.name, image: i.image || null, icon: c.slots.find((s) => s.key === i.slot)?.icon || null }));
+}
+
 module.exports = {
   getCategory: (id) => categories.get(id),
   listCategories: () =>
@@ -67,5 +79,7 @@ module.exports = {
       name: c.name,
       description: c.description,
       size: c.items.length,
+      theme: c.theme,
+      sample: sample(c),
     })),
 };

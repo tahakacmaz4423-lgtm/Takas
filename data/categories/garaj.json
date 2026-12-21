@@ -1,6 +1,7 @@
 {
   "id": "garaj",
   "name": "Garaj",
+  "theme": "garaj",
   "description": "10 arabalık hayalindeki garajı kur: hiper arabalar, süper sporlar, klasikler, SUV'lar ve kült efsaneler. Puanlar tur sonunda açıklanır.",
   "fields": [
     "Marka",

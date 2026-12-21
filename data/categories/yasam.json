@@ -1,6 +1,7 @@
 {
   "id": "yasam",
   "name": "Yaşam Tarzı",
+  "theme": "muzayede",
   "description": "12 kalemlik hayatını kur: kız arkadaş, arkadaş çevresi, maaş, giyim, ev, tatil ve daha fazlası. Prestij puanları tur sonunda açıklanır.",
   "fields": ["Not", "Tarz"],
   "chem": [null, "tarz"],

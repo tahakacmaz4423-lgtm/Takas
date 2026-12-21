@@ -1,6 +1,7 @@
 {
   "id": "rap",
   "name": "Rapçiler",
+  "theme": "neon",
   "description": "10 kişilik hayalindeki rap ekibini kur: Türkçe rap efsaneleri, yeni nesil, gurbetçiler, ABD efsaneleri, global yıldızlar ve prodüktör. Puanlar tur sonunda açıklanır.",
   "fields": [
     "Ülke",

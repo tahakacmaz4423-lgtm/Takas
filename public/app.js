@@ -264,8 +264,26 @@
   }
 
   // ---------- ekranlar ----------
+  // Tema kategoriye göre değişir; renkler style.css'teki body[data-theme] bloklarında.
+  const THEME_BAR = { stadyum: '#080f1c', neon: '#0c081a', muzayede: '#1c090d', garaj: '#121315' };
+  function setTheme(t) {
+    const theme = THEME_BAR[t] ? t : 'stadyum';
+    if (document.body.dataset.theme === theme) return;
+    document.body.dataset.theme = theme;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', THEME_BAR[theme]);
+  }
+  // Giriş ekranı: seçili kategorinin temasını uygular ve örnek kartlarını kaydırır.
+  function syncHome() {
+    const c = categories.find((x) => x.id === $('#cat')?.value);
+    setTheme(c?.theme);
+    const cards = (c?.sample || []).map((it) => `<span class="rcd${it.image ? '' : ' icon'}" data-ini="${esc(it.icon || initials(it.name))}">${it.image ? `<img src="${esc(it.image)}" alt="" referrerpolicy="no-referrer" decoding="async">` : esc(it.icon || initials(it.name))}</span>`).join('');
+    // İki kopya arka arkaya: yarısı kayınca başa sarar, ek yeri görünmez.
+    $('#reel').innerHTML = cards ? `<div class="reelin">${cards}${cards}</div>` : '';
+  }
+
   function render() {
     if (!S) { syncReact(); return renderHome(); }
+    setTheme(S.category.theme);
     const fn = { lobby: renderLobby, auction: renderAuction, draft: renderDraft, reveal: renderReveal, protect: renderProtect, trade: renderTrade, tradeResult: renderTradeResult, joker: renderJoker, jokerResult: renderJokerResult, final: renderFinal }[S.phase];
     app.innerHTML = fn();
     syncWheel();
@@ -277,7 +295,7 @@
     const hashCode = (location.hash || '').slice(1).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     app.innerHTML = `
       <div class="hero">
-        <svg class="ball" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#f6f7f2"/><polygon points="50,30 68,43 61,64 39,64 32,43" fill="#0b1f17"/><g stroke="#0b1f17" stroke-width="3" fill="none"><path d="M50 30V8M68 43l20-8M61 64l13 18M39 64 26 82M32 43l-20-8"/></g></svg>
+        <div id="reel" class="reel" aria-hidden="true"></div>
         <h1>TAK<span>AS</span></h1>
         <p class="muted">Arkadaşlarla açık artırma kadro oyunu. Herkes kendi telefonundan.</p>
       </div>
@@ -312,6 +330,8 @@
       btn.textContent = 'Bağlanıyor…';
       fn(n, (r) => { btn.disabled = false; btn.textContent = txt; if (!r.ok) toast(r.error); });
     };
+    $('#cat').onchange = syncHome;
+    syncHome();
     $('#create').onclick = busy($('#create'), (n, done) => socket.emit('create', { name: n, categoryId: $('#cat').value }, done));
     if ($('#bots')) $('#bots').onclick = () => { const n = getName(); if (n) socket.emit('bots', { name: n, count: Number($('#botn').value) }, (r) => r.ok || toast(r.error)); };
     const joinBtn = $('#join');
@@ -457,7 +477,7 @@
       <div class="card draftcard">
         <span class="pos">${esc(slot.label)}</span> <span class="pos drafttag">🔁 DRAFT</span>
         <div class="name" style="margin-top:8px">${d.done ? 'Seçimler bitti' : mine ? 'Sıra sende!' : `Sıra: ${esc(cur?.name || '?')}`}</div>
-        <p style="margin:4px 0 0;color:#5b6472;font-size:13px">${d.done ? `${plural(RL())} birazdan açıklanıyor…` : mine ? `Aşağıdan bir ${U().x} seç.` : `${esc(cur?.name || '')} seçiyor, sıran gelince seçeceksin.`}</p>
+        <p style="margin:4px 0 0;color:var(--muted);font-size:13px">${d.done ? `${plural(RL())} birazdan açıklanıyor…` : mine ? `Aşağıdan bir ${U().x} seç.` : `${esc(cur?.name || '')} seçiyor, sıran gelince seçeceksin.`}</p>
         ${d.done ? '' : '<div class="timer"><i id="tbar"></i></div>'}
         <div class="dorder">${order}</div>
       </div>
@@ -804,7 +824,7 @@
     if (bar && S && S.phase === 'draft' && S.draft && !S.draft.done) {
       const left = S.draft.deadline - (Date.now() + offset);
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / (S.settings.bidTime * 1000 + 10000)))})`;
-      bar.style.background = left < 3000 ? '#d9230f' : '';
+      bar.style.background = left < 3000 ? 'var(--danger)' : '';
       const sec = Math.ceil(left / 1000);
       const key = `d${S.draft.n}-${S.draft.turn}-${sec}`;
       if (sec >= 1 && sec <= 3 && key !== lastTick && S.draft.current === S.me) { lastTick = key; Sound.tick(sec === 1); }
@@ -813,7 +833,7 @@
       const left = S.auction.deadline - (Date.now() + offset);
       const full = S.auction.bids.length ? S.settings.bidTime * 1000 : S.settings.bidTime * 1000 + 6000;
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / full))})`;
-      bar.style.background = left < 3000 ? '#d9230f' : '';
+      bar.style.background = left < 3000 ? 'var(--danger)' : '';
       // Son 3 saniye: her saniye "tık" (sadece hâlâ teklif verebilenlere)
       const sec = Math.ceil(left / 1000);
       const key = `${S.auction.n}-${S.auction.high}-${sec}`;

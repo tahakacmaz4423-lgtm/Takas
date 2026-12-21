@@ -163,6 +163,8 @@ Yeni kategori (ör. basketbolcular) eklemek için aynı formatta yeni bir JSON d
 İsteğe bağlı alanlar: `unit` (kayıt kelimesi: oyuncu, araba, kalem), `slotWord` (mevki, sınıf, kategori),
 `ratingLabel` (Reyting, Puan, Prestij), `chem` (uyumun hangi alanlardan hesaplanacağı; `null` kapatır),
 slotlarda `icon` (fotoğrafı olmayan kayıtlarda görünen simge).
+`theme` arayüzün havasını seçer: `stadyum` (varsayılan, gece stadyumu), `neon` (rapçiler), `muzayede` (yaşam tarzı), `garaj`.
+Renkler `public/style.css` içindeki `body[data-theme=...]` bloklarında; giriş ekranı da seçili kategorinin temasına geçer.
 
 Sunucu yeniden başlayınca kategori oda kurma ekranında seçilebilir. `layout` yoksa kadro liste olarak gösterilir ve hat jokerleri gelmez.
 Her mevki için, o mevkideki oyuncu sayısının en az 6 katı kayıt olması önerilir.
