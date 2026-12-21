@@ -52,10 +52,12 @@
   // Sesler dosya değil, tarayıcıda üretilir (WebAudio). iPhone'da ses ilk dokunuştan sonra açılır.
   const Sound = (() => {
     let ctx = null;
+    const ready = [];
     let on = store.get('takas.sound') !== false;
     const unlock = () => {
       if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } }
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      ready.splice(0).forEach((fn) => fn(ctx));
     };
     document.addEventListener('pointerdown', unlock, { passive: true });
     function tone(freq, dur = 0.12, type = 'sine', vol = 0.14, when = 0) {
@@ -73,6 +75,8 @@
     }
     const buzz = (pat) => { if (on && navigator.vibrate) navigator.vibrate(pat); };
     return {
+      get ctx() { return ctx; },
+      onReady(fn) { ctx ? fn(ctx) : ready.push(fn); },
       get on() { return on; },
       toggle() { on = !on; store.set('takas.sound', on); unlock(); if (on) tone(880, 0.1, 'triangle'); },
       // Teklif savaşı kızıştıkça ses incelir.
@@ -101,6 +105,84 @@
       win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.16, 'triangle', 0.16, i * 0.14)); buzz([100, 60, 100, 60, 200]); },
     };
   })();
+
+  // ---------- spiker ----------
+  // Kayıtlar public/ses/*.mp3. Hangi cümlenin geleceği oyunun durumundan hesaplanır, böylece bütün telefonlar aynı şeyi söyler.
+  const Spiker = (() => {
+    const LINES = ['hosgeldin', 'siradaki', 'isiniyor', 'inat', 'satiyorum', 'satildi', 'hayirli', 'pahali1', 'pahali2', 'ucuz', 'duello', 'zarf', 'kutu', 'ters', 'kriz', 'casus', 'tefeci', 'cark', 'puanlar', 'kelepir', 'fiyasko', 'takas', 'joker', 'kazanan', 'sampiyon'];
+    let on = store.get('takas.spiker') !== false;
+    const buf = {};
+    let cur = null; // çalan kayıt: { src, prio, end }
+    let wait = null;
+    let loading = false;
+    const load = () => {
+      if (loading || !on) return;
+      loading = true;
+      Sound.onReady((ctx) => { for (const k of LINES) fetch(`ses/${k}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => ctx.decodeAudioData(b, (d) => { buf[k] = d; }, () => {})).catch(() => {}); });
+    };
+    const stop = () => { clearTimeout(wait); try { cur?.src.stop(); } catch {} cur = null; };
+    // prio büyükse çalanı keser; küçükse atlanır. queue: çalan bitince söylensin.
+    function say(key, prio = 1, queue = false) {
+      const ctx = Sound.ctx;
+      if (!on || !Sound.on || !ctx || ctx.state !== 'running' || !buf[key]) return;
+      const left = cur ? cur.end - ctx.currentTime : 0;
+      if (left > 0.05 && queue) { clearTimeout(wait); if (left < 3) wait = setTimeout(() => say(key, prio), left * 1000 + 80); return; }
+      if (left > 0.05 && prio < cur.prio) return;
+      stop();
+      const src = ctx.createBufferSource();
+      const g = ctx.createGain();
+      g.gain.value = 0.95;
+      src.buffer = buf[key];
+      src.connect(g).connect(ctx.destination);
+      src.start();
+      cur = { src, key, prio, end: ctx.currentTime + buf[key].duration };
+      Spiker.log?.push(key);
+    }
+    return {
+      get on() { return on; },
+      toggle() { on = !on; store.set('takas.spiker', on); if (on) { if (!Sound.on) Sound.toggle(); load(); } else stop(); },
+      load, say, stop,
+      get playing() { return cur && Sound.ctx && cur.end > Sound.ctx.currentTime ? cur.key : null; },
+      loaded: () => Object.keys(buf).length,
+    };
+  })();
+  if (/[?&]spiker-log/.test(location.search)) { Spiker.log = []; window.spiker = Spiker; } // test için
+
+  let spokeEnd = 0; // "satıyorum" her kartta en çok bir kez
+  function announce(prev, st) {
+    if (!prev || prev.code !== st.code) return;
+    const a = st.auction;
+    const pa = prev.auction;
+    const B = st.settings.budget;
+    if (st.phase !== prev.phase) {
+      if (prev.phase === 'lobby' && ['auction', 'draft'].includes(st.phase)) return Spiker.say('hosgeldin', 4);
+      const k = { crisis: 'kriz', reveal: 'puanlar', trade: 'takas', joker: 'joker' }[st.phase];
+      if (k) return Spiker.say(k, 4);
+    }
+    if (st.players.some((p) => p.loan && prev.players.some((q) => q.id === p.id && !q.loan))) return Spiker.say('tefeci', 3);
+    if (st.phase !== 'auction' || !a) return;
+    if (!pa || pa.n !== a.n) {
+      if (a.mode === 'sealed') Spiker.say('zarf', 3);
+      else if (a.mode === 'mystery') Spiker.say('kutu', 3);
+      else if (a.mode === 'reverse' ? a.n % 5 === 2 : false) Spiker.say('ters', 2);
+      else if (a.n % 4 === 0) Spiker.say('siradaki', 1);
+      return;
+    }
+    if (a.mode === 'duel' && pa.mode !== 'duel') return Spiker.say('duello', 4);
+    if ((a.spies?.length || 0) > (pa.spies?.length || 0)) return Spiker.say('casus', 2);
+    if (a.high > pa.high && a.state === 'bidding') {
+      if (Spiker.playing === 'satiyorum') Spiker.stop(); // yeni teklif geldi
+      const [h, ph] = [heat(a), heat(pa)];
+      if (h > ph && h === 2) Spiker.say('isiniyor', 2);
+      else if (h > ph && h === 3) Spiker.say('inat', 2);
+    }
+    if (pa.state === 'bidding' && a.state === 'sold') {
+      const p = a.result.price;
+      if (p >= B * 0.22) Spiker.say(a.n % 2 ? 'pahali1' : 'pahali2', 5);
+      else if (p <= B * 0.03 && a.n % 2) Spiker.say('ucuz', 5);
+      else Spiker.say(a.n % 3 ? 'satildi' : 'hayirli', 5);
+    } else if (pa.state === 'bidding' && a.state === 'wheel') Spiker.say('cark', 5);
+  }
 
   // Bir önceki duruma göre olay sesleri
   function soundsFor(prev, st) {
@@ -158,7 +240,8 @@
     const prev = S;
     S = st;
     if (helpFor && helpFor !== S.phase) helpFor = null;
-    try { soundsFor(prev, st); } catch {}
+    Spiker.load();
+    try { soundsFor(prev, st); announce(prev, st); } catch {}
     if (S.phase !== lastPhase) { protectSel = new Set(); capSel = null; protTab = 'cap'; tradeSel = {}; jokerSel = {}; lastPhase = S.phase; window.scrollTo(0, 0); }
     if (S.phase !== 'final') stopShow();
     render();
@@ -223,6 +306,7 @@
     const win = S.scores[0].pid === S.me;
     confetti(win || tv ? 90 : 40);
     if (win || tv) Sound.win(); else Sound.reveal();
+    Spiker.say('sampiyon', 6);
   }
   function startShow() {
     if (calm.matches || !S.scores?.length) return false;
@@ -272,7 +356,7 @@
     extra('🎖️ Kaptan', (s) => s.cap, (r) => (r.s.cap == null ? 'kaptanını kaptırdı' : esc(short(r.items.find((x) => x.id === r.p.captain)?.name || 'kaptan'))));
     extra('⭐ Kadro gücü', (s) => s.star, (r) => `${r.s.stars} yıldız`);
     extra('🦈 Tefeci', (s) => -s.loan, (r) => (r.s.loan ? 'borç' : 'borcu yok'));
-    steps.push([1500, () => { label.textContent = 'Ve kazanan…'; rows.forEach((r) => (r.v = r.s.avg)); draw(); Sound.drum(); showBox.classList.add('drum'); }]);
+    steps.push([1900, () => { Spiker.say('kazanan', 5); label.textContent = 'Ve kazanan…'; rows.forEach((r) => (r.v = r.s.avg)); draw(); Sound.drum(); showBox.classList.add('drum'); }]);
     let t = 900;
     showBox.classList.remove('drum');
     for (const [ms, fn] of steps) { showTimers.push(setTimeout(fn, t)); t += ms; }
@@ -585,7 +669,7 @@
     const link = inviteLink(S.code);
     const n = S.players.length;
     return `
-      <div class="top"><span class="stagechip">${esc(S.category.name)}</span><div class="tools"><button class="leavebtn reacttgl" aria-label="Tepki gönder">😀</button><button class="ghost" data-act="leave" style="min-height:40px">Ayrıl</button></div></div>
+      <div class="top"><span class="stagechip">${esc(S.category.name)}</span><div class="tools">${spikerBtn()}<button class="leavebtn reacttgl" aria-label="Tepki gönder">😀</button><button class="ghost" data-act="leave" style="min-height:40px">Ayrıl</button></div></div>
       <div class="panel" style="text-align:center">
         <p class="muted" style="margin:0">Oda kodu</p>
         <div class="code">${esc(S.code)}</div>
@@ -636,11 +720,12 @@
       ${isHost() ? `<button class="primary wide bigbtn" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'En az 2 kişi gerekli' : 'Oyunu başlat'}</button>` : '<p class="muted" style="text-align:center">Oda sahibinin başlatması bekleniyor…</p>'}`;
   }
 
+  const spikerBtn = () => `<button class="leavebtn ${Spiker.on ? '' : 'off'}" id="spiker" aria-label="Spiker ${Spiker.on ? 'açık' : 'kapalı'}">🎙️</button>`;
   function header(extra = '') {
     if (tv) return '';
     const m = me();
     const passes = S.passes[S.me];
-    return `<div class="hdr"><div class="top"><div><div class="stagechip">${extra}</div><div class="tools"><small class="muted roomcode">#${esc(S.code)}</small><button class="leavebtn" id="sound" aria-label="Ses">${Sound.on ? '🔊' : '🔇'}</button><button class="leavebtn reacttgl" aria-label="Tepki gönder">😀</button><button class="leavebtn" id="leavegame">Çık</button></div></div>
+    return `<div class="hdr"><div class="top"><div><div class="stagechip">${extra}</div><div class="tools"><small class="muted roomcode">#${esc(S.code)}</small><button class="leavebtn" id="sound" aria-label="Ses">${Sound.on ? '🔊' : '🔇'}</button>${spikerBtn()}<button class="leavebtn reacttgl" aria-label="Tepki gönder">😀</button><button class="leavebtn" id="leavegame">Çık</button></div></div>
       <div class="stats">${isDraft() ? "" : `<div class="stat"><b>$${m.budget}</b><small>bütçe</small></div>`}${S.phase === 'auction' ? `<div class="stat"><b>${passes ?? 0}</b><small>pas</small></div>` : ''}<div class="stat"><b>${m.roster.length}/${rosterSize()}</b><small>kadro</small></div></div></div>${steps()}</div>`;
   }
 
@@ -815,6 +900,8 @@
         .join('') || '<p class="muted">—</p>'}</div></div>`;
     }).join('');
     if (anim) for (const x of plan) setTimeout(() => { if (S?.phase === 'reveal') (x.st ? Sound.stamp(x.st === 'bargain') : Sound.flip(x.good)); }, 250 + x.d * 450 + (x.st ? 250 : 0));
+    const hit = anim && plan.find((x) => x.st);
+    if (hit) setTimeout(() => { if (S?.phase === 'reveal') Spiker.say(hit.st === 'bargain' ? 'kelepir' : 'fiyasko', 3, true); }, 500 + hit.d * 450);
     const gone = res.filter((r) => r.type === 'discarded');
     return `${header(esc(slot.label) + ' bitti')}
       <h2>${esc(slot.label)}: ${plural(RL())} açıklandı</h2>${devLine()}
@@ -1197,7 +1284,7 @@
       return `<div class="tvp ${S.category.layout ? 'fld' : ''} ${a?.bidder === p.id && S.phase === 'auction' ? 'lead' : ''}" style="--c:${esc(p.color)}"><div class="tvn">${dot(p)}<b>${esc(p.name)}</b>${a?.spies?.includes(p.id) ? ' 🕵️' : ''}${p.loan ? ' 🦈' : ''}<em>${tag}</em></div>
         <div class="tvm">${isDraft() ? '' : `<span>$${p.budget}</span>`}<small>${p.roster.length}/${rosterSize()}</small></div>${tvPitch(p)}</div>`;
     }).join('');
-    app.innerHTML = `<div class="tvtop"><b class="logo">TAK<span>AS</span></b><span>${esc(S.category.name)}</span>${S.phase === 'lobby' ? '' : steps()}<span class="tvc">#${esc(S.code)}</span><button class="leavebtn" id="sound">${Sound.on ? '🔊' : '🔇'}</button></div>
+    app.innerHTML = `<div class="tvtop"><b class="logo">TAK<span>AS</span></b><span>${esc(S.category.name)}</span>${S.phase === 'lobby' ? '' : steps()}<span class="tvc">#${esc(S.code)}</span><button class="leavebtn" id="sound">${Sound.on ? '🔊' : '🔇'}</button>${spikerBtn()}</div>
       <div class="tvmain"><section class="tvstage p-${S.phase}">${main}</section><aside class="tvside">${side}</aside></div>`;
     syncWheel();
     syncPenalty();
@@ -1353,6 +1440,8 @@
       if (S.auction.fall) { tickFall(S.auction); bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / full))})`; requestAnimationFrame(tick); return; }
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / full))})`;
       bar.style.background = left < 3000 ? 'var(--danger)' : '';
+      // Teklif varken süre bitmeye yakın spiker "satıyorum" der.
+      if (left < 3300 && left > 2300 && S.auction.high > 0 && S.auction.mode === 'open' && spokeEnd !== S.auction.n) { spokeEnd = S.auction.n; Spiker.say('satiyorum', 2); }
       // Son 3 saniye: her saniye "tık" (sadece hâlâ teklif verebilenlere)
       const sec = Math.ceil(left / 1000);
       const key = `${S.auction.n}-${S.auction.high}-${sec}`;
@@ -1394,7 +1483,8 @@
       setTimeout(() => { if (spyArm === n) { spyArm = null; if (S?.phase === 'auction') render(); } }, 3000);
       return;
     }
-    if (b.id === 'sound') { Sound.toggle(); render(); return; }
+    if (b.id === 'sound') { Sound.toggle(); if (!Sound.on) Spiker.stop(); render(); return; }
+    if (b.id === 'spiker') { Spiker.toggle(); toast(Spiker.on ? 'Spiker açık 🎙️' : 'Spiker bu telefonda kapalı'); render(); return; }
     if (b.classList.contains('reacttgl')) { const tray = $('#tray'); tray.hidden = !tray.hidden; return; }
     if (b.id === 'leavegame') {
       if (confirm('Oyundan çıkmak istiyor musun? Bir daha bu oyuna dönemezsin; diğerleri sensiz devam eder.')) send('leave');
