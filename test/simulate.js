@@ -71,7 +71,7 @@ function play(b, st) {
       once(b, `res${a.n}`, () => { if (b.i === 0) stats[a.state === 'sold' ? 'sold' : a.state === 'discarded' ? 'discarded' : 'wheel']++; });
       return;
     }
-    if (a.mode === 'mystery') {
+    if (a.boxed) {
       if (a.item.id !== 'gizli' || a.item.rating != null || a.item.info.length) fail('Gizli kutu içeriği sızdı');
       if (b.i === 0) once(b, `m${a.n}`, () => stats.mystery++);
     }

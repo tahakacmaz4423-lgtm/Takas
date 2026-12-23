@@ -653,3 +653,4 @@ body.tv .shrows { --rh: 15.5vh; } body.tv .shrow { display: flex; flex-direction
 .grab.hot:not(:disabled) { animation: grabp .5s ease-in-out infinite alternate; } .grab:active { transform: translateY(8px); box-shadow: 0 2px 0 #8d1505; } .grab:disabled { filter: grayscale(.8); opacity: .55; } @keyframes grabp { to { filter: brightness(1.18); } }
 .grab { margin-bottom: 20px; }
 #spiker { position: relative; } #spiker.off { opacity: .55; } #spiker.off::after { content: ""; position: absolute; left: 22%; right: 22%; top: 48%; height: 2px; border-radius: 2px; background: #ff5a3c; transform: rotate(-45deg); }
+.hdr .tools { gap: 5px; } .hdr .tools .leavebtn { min-width: 30px; padding: 0 6px; } .hdr .tools .roomcode { flex: none; letter-spacing: 0; font-size: 12px; }

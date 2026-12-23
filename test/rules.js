@@ -195,6 +195,20 @@ const tests = {
     assert.equal(view(ps[1]).auction.result.pid, ps[0].id);
     rejects(() => act(ps[2], 'grab', {}), /Geç kaldın/);
   },
+  'ters artırmada gizli kutu: çıkar, içi satılana kadar sızmaz'() {
+    const { room, ps, act, view } = setup(3, { mode: 'reverse' });
+    act(ps[0], 'start');
+    const a = room.auction;
+    a.boxed = true;
+    a.fallAt = Date.now() - 1000;
+    for (const x of [ps[0], null]) {
+      const v = view(x).auction;
+      assert.equal(v.item.id, 'gizli');
+      assert(!JSON.stringify(v).includes(a.item));
+    }
+    act(ps[1], 'grab', {});
+    assert.equal(view(ps[0]).auction.item.id, a.item);
+  },
   'TV görünümü hamle bilgisi taşımaz'() {
     const { ps, act, view } = setup();
     act(ps[0], 'start');

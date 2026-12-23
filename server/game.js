@@ -16,6 +16,7 @@ const CHEM_MAX = 3;
 const SEALED_CHANCE = 18;
 // Gizli kutu: açık artırmaların yaklaşık bu yüzdesinde ne çıktığı satılana kadar görünmez.
 const MYSTERY_CHANCE = 12;
+const MYSTERY_REVERSE = 20; // ters artırmada zarf ve düello olmadığı için gizli kutu daha sık
 // Tepkiler (emoji ve laf sokma): istemcideki listenin uzunluğu ve kişi başı en sık gönderme aralığı.
 const REACTION_COUNT = 14;
 const REACTION_GAP = 700;
@@ -630,7 +631,7 @@ function drawCrisis(room) {
   if (room.crisisCount >= (room.settings.fast ? 1 : 2)) return null;
   const due = !room.crisisCount && room.stageIndex >= cat(room).slots.length - 2;
   if (!due && rnd(100) >= CRISIS_CHANCE) return null;
-  const id = pick(Object.keys(CRISES).filter((k) => k !== room.crisis?.id && !(room.settings.mode === 'reverse' && CRISES[k].mode)));
+  const id = pick(Object.keys(CRISES).filter((k) => k !== room.crisis?.id && !(room.settings.mode === 'reverse' && CRISES[k].mode === 'sealed')));
   return triggerCrisis(room, id);
 }
 
@@ -679,14 +680,15 @@ function nextAuction(room) {
   const force = crisisNow(room)?.mode;
   const reverse = room.settings.mode === 'reverse';
   const sealed = !reverse && eligible.length >= 2 && (force ? force === 'sealed' : n > 2 && rnd(100) < SEALED_CHANCE);
-  const mystery = !reverse && !sealed && (force ? force === 'mystery' : n > 2 && rnd(100) < MYSTERY_CHANCE);
+  const mystery = !sealed && (force ? force === 'mystery' : n > 2 && rnd(100) < (reverse ? MYSTERY_REVERSE : MYSTERY_CHANCE));
   const start = Math.max(1, Math.min(Math.round(room.settings.budget * (eligible.length > 1 ? REVERSE.start : REVERSE.alone / 100)), Math.max(...eligible.map((p) => p.budget))));
   const open = bidMs(room) + (sealed ? 10000 : 6000) * (room.settings.fast ? 0.5 : 1);
   room.auction = {
     n,
     item: item.id,
     slot: slot.key,
-    mode: sealed ? 'sealed' : mystery ? 'mystery' : reverse ? 'reverse' : 'open',
+    mode: reverse ? 'reverse' : sealed ? 'sealed' : mystery ? 'mystery' : 'open',
+    boxed: mystery, // gizli kutu: ters artırmada da olabilir
     start: reverse ? start : 0,
     sealed: {},
     spies: [],
@@ -1332,7 +1334,7 @@ function view(room, pid, connected) {
     auction: a && {
       n: a.n,
       // Gizli kutu: teklif sürerken ne olduğu kimseye gönderilmez.
-      item: a.mode === 'mystery' && a.state === 'bidding'
+      item: a.boxed && a.state === 'bidding'
         ? { id: 'gizli', name: 'Gizli kutu', slot: a.slot, info: [], image: null, rating: null, career: null, mystery: true }
         : item(a.item),
       high: a.high,
@@ -1348,6 +1350,7 @@ function view(room, pid, connected) {
       guesses: a.state === 'sold' ? a.guesses : null,
       hits: a.hits || [],
       mode: a.mode || 'open',
+      boxed: !!a.boxed,
       duel: a.duel || null,
       base: a.base || 0,
       fall: a.mode === 'reverse' ? { start: a.start, at: a.fallAt, ms: a.fallMs } : null,

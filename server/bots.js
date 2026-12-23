@@ -38,7 +38,7 @@ function decide(room, p, h) {
     const left = Math.max(1, h.size - p.roster.length);
     if (h.on('loan') && !p.loan && p.budget <= rules.loan.limit && left >= 2 && hash(p.id, 'loan', room.gameNo) < st.loan) return ['loan'];
     const spied = a.spies.includes(p.id);
-    const hidden = a.mode === 'mystery';
+    const hidden = !!a.boxed;
     const est = spied ? real(a.item) : hidden ? 80 : estimate(room, p, a.item);
     // Casus: iyi görünen ama emin olmadığı kartta, parası varken.
     if (h.on('spy') && !spied && p.spyLeft > 0 && p.budget > 35 && (hidden || est >= 86) && hash(p.id, a.n, 'spy') < st.spy) return ['spy'];
@@ -128,7 +128,7 @@ function comment(room, p) {
   const a = room.auction;
   if (!a || a.state !== 'sold' || Math.random() > 0.3) return null;
   const dear = a.high >= room.settings.budget * 0.22;
-  const cheap = a.high <= Math.max(2, room.settings.budget * 0.03) && a.mode !== 'mystery' && estimate(room, p, a.item) >= 86;
+  const cheap = a.high <= Math.max(2, room.settings.budget * 0.03) && !a.boxed && estimate(room, p, a.item) >= 86;
   if (a.bidder === p.id) return cheap ? 7 : null;
   if (dear) return [2, 8, 0, 9][Math.floor(Math.random() * 4)];
   return cheap ? [11, 4][Math.floor(Math.random() * 2)] : null;
