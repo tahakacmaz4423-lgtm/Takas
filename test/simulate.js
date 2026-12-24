@@ -7,7 +7,7 @@ const { io } = require('socket.io-client');
 const PORT = Number(process.env.TEST_PORT) || 3999; // farklı portla birkaç test aynı anda koşabilir
 const URL = `http://localhost:${PORT}`;
 const N = Number(process.env.BOTS) || 3;
-// LEAVE=1: son bot oyun ortasında (stoper turunda, mümkünse en yüksek teklifi vermişken) ayrılır.
+// LEAVE=1: son bot oyun ortasında (stoper turundan itibaren ilk fırsatta, mümkünse en yüksek teklifi vermişken) ayrılır.
 const LEAVE = !!process.env.LEAVE;
 const CAT = process.env.CAT || 'futbol';
 const MODE = process.env.MODE || 'auction'; // auction, reverse ya da draft
@@ -67,7 +67,7 @@ function play(b, st) {
   if (b.gone) return;
   const me = st.players.find((p) => p.id === st.me);
   const a = st.auction;
-  if (LEAVE && b.i === N - 1 && st.stageIndex === 1 && ((st.phase === 'auction' && a && a.state === 'bidding' && (a.bidder === st.me || a.high > 0 || a.mode === 'reverse')) || (st.phase === 'draft' && st.draft?.current === st.me))) {
+  if (LEAVE && b.i === N - 1 && st.stageIndex >= 1 && ((st.phase === 'auction' && a && a.state === 'bidding' && (a.bidder === st.me || a.high > 0 || a.mode === 'reverse')) || (st.phase === 'draft' && st.draft?.current === st.me))) {
     b.gone = true;
     return act(b, 'leave');
   }
@@ -130,7 +130,7 @@ function play(b, st) {
       const prot = new Set(me.protected);
       const list = [];
       const used = new Set();
-      for (const p of st.players.filter((x) => x.id !== st.me)) {
+      for (const p of st.players.filter((x) => x.id !== st.me && !x.left)) {
         const take = p.roster[rnd(p.roster.length)];
         const give = me.roster.find((r) => r.slot === take.slot && !prot.has(r.id) && !used.has(r.id));
         if (give) { used.add(give.id); list.push({ target: p.id, take: take.id, give: give.id }); }

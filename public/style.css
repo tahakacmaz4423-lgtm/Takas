@@ -672,3 +672,11 @@ body.tv .shrows { --rh: 15.5vh; } body.tv .shrow { display: flex; flex-direction
 #cardnote i { font-style: normal; font-size: 28px; } #cardnote small { display: block; font-size: 13px; opacity: .85; } #cardnote .me { background: linear-gradient(180deg, #c33a1c, #7d1f0c); } #cardnote .bad { background: #3f7d1c; font-weight: 800; }
 @keyframes notein { from { transform: translateY(-120%); } }
 body.tv #cardnote > div { font-size: 2.2vw; } body.tv #cardnote i { font-size: 3.4vw; } body.tv #cardnote small { font-size: 1.4vw; } body.tv .usedcards span { font-size: 1.5vw; } body.tv .spoison { font-size: 2.6vw; } body.tv .spoison small, body.tv .spay { font-size: 1.3vw; }
+/* Dar telefon (320-360 px): üst bardaki düğmeler bütçe kutusuna binmesin. */
+@media (max-width: 374px) {
+  .hdr .top { gap: 6px; }
+  .hdr .tools .roomcode { display: none; }
+  .hdr .tools { gap: 4px; }
+  .hdr .tools .leavebtn { min-width: 27px; padding: 0 4px; }
+  .hdr .stats { gap: 4px; } .hdr .stat { padding: 4px 6px; }
+}
