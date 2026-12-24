@@ -522,7 +522,7 @@
   // Reyting kademesi: 90+ altın, 85-89 gümüş, 80-84 bronz.
   const tier = (it, boost = 0) => { if (it.rating == null) return ''; const v = it.rating + (boost || 0); return v >= 90 ? 't-gold' : v >= 85 ? 't-silver' : v >= 80 ? 't-bronze' : 't-low'; };
   // Efsaneler özel çerçeve alır (zaten adının altında "Efsane" yazdığı için puanı ele vermez).
-  const legend = (it) => (it.info?.[0] === 'Efsane' || it.slot === 'EFSANE' ? 'leg' : '');
+  const legend = (it) => (it.info?.includes('Efsane') || it.slot === 'EFSANE' ? 'leg' : '');
   const isStar = (r) => S.settings.extras.stars && r.rating != null && r.rating + (r.boost || 0) >= S.rules.star.min;
   const initials = (n) => n.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   // Fotoğraf yoksa ya da yüklenemezse baş harfler gösterilir.
@@ -608,10 +608,17 @@
   // Giriş ekranı: seçili kategorinin temasını uygular ve örnek kartlarını kaydırır.
   function syncHome() {
     const c = categories.find((x) => x.id === homeCat);
+    const top = c?.parent || homeCat; // alt kategori seçiliyse üstteki kart da yanar
+    const kin = categories.filter((x) => x.id === top || x.parent === top);
+    const sub = $('#subcats');
+    if (sub) {
+      sub.hidden = kin.length < 2;
+      sub.innerHTML = kin.length < 2 ? '' : kin.map((x) => `<button data-sub="${esc(x.id)}" class="${x.id === homeCat ? 'on' : ''}">${esc(x.tab || x.name)}<small>${x.size} oyuncu</small></button>`).join('');
+    }
     setTheme(c?.theme);
     for (const b of app.querySelectorAll('[data-home]')) b.classList.toggle('on', b.dataset.home === homeTab);
     for (const b of app.querySelectorAll('[data-pane]')) b.hidden = b.dataset.pane !== homeTab;
-    for (const b of app.querySelectorAll('[data-cat]')) b.classList.toggle('on', b.dataset.cat === homeCat);
+    for (const b of app.querySelectorAll('[data-cat]')) b.classList.toggle('on', b.dataset.cat === top);
     const cards = (c?.sample || []).map((it) => `<span class="rcd${it.image ? '' : ' icon'}" data-ini="${esc(it.icon || initials(it.name))}">${it.image ? `<img src="${esc(it.image)}" alt="" referrerpolicy="no-referrer" decoding="async">` : esc(it.icon || initials(it.name))}</span>`).join('');
     // İki kopya arka arkaya: yarısı kayınca başa sarar, ek yeri görünmez.
     $('#reel').innerHTML = cards ? `<div class="reelin">${cards}${cards}</div>` : '';
@@ -652,7 +659,8 @@
         <input id="name" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Adını yaz" aria-label="Adın">
         <div class="seg"><button data-home="create">Oda kur</button><button data-home="join">Odaya katıl</button></div>
         <div data-pane="create">
-          <div class="cats">${cats.map((c) => `<button data-cat="${esc(c.id)}"><span>${THEME_ICON[c.theme] || '⚽'}</span><b>${esc(c.name)}</b>${c.size ? `<small>${c.size} kayıt</small>` : ''}</button>`).join('')}</div>
+          <div class="cats">${cats.filter((c) => !c.parent).map((c) => `<button data-cat="${esc(c.id)}"><span>${THEME_ICON[c.theme] || '⚽'}</span><b>${esc(c.name)}</b>${c.size ? `<small>${c.size} kayıt</small>` : ''}</button>`).join('')}</div>
+          <div id="subcats" class="seg subcats" hidden></div>
           <button id="create" class="primary wide bigbtn">Oda kur</button>
           ${F.bots ? '' : '<button id="solo" class="ghost wide" style="margin-top:8px">🤖 Tek başına oyna (botlara karşı)</button>'}
         </div>
@@ -1533,6 +1541,7 @@
       return;
     }
     if (d.home) { homeTab = d.home; syncHome(); return; }
+    if (d.sub) { if (homeCat !== d.sub) { homeCat = d.sub; syncHome(); } return; }
     if (d.cat) { if (homeCat !== d.cat) { homeCat = d.cat; syncHome(); } return; }
     if (d.help) { helpFor = helpFor === S.phase ? null : S.phase; render(); return; }
     if (d.emoji) { send('emoji', { emoji: d.emoji }).then((ok) => { if (ok) store.set('takas.emoji', d.emoji); }); return; }

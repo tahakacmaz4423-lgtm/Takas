@@ -42,6 +42,8 @@ function load() {
       id: raw.id,
       name: raw.name,
       description: raw.description || '',
+      parent: raw.parent || null, // başka bir kategorinin alt seçeneği (ör. superlig → futbol)
+      tab: raw.tab || null, // alt seçenek düğmesinde yazan kısa ad
       fields: raw.fields || [],
       ratingLabel: raw.ratingLabel || 'Reyting',
       // Uyum (kimya) hangi bilgi alanlarından hesaplanır: [ikili alan, üçlü alan]; null kapalı demek.
@@ -81,6 +83,8 @@ module.exports = {
       description: c.description,
       size: c.items.length,
       theme: c.theme,
+      parent: c.parent,
+      tab: c.tab,
       sample: sample(c),
     })),
 };

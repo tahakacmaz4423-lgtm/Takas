@@ -442,6 +442,8 @@ table.season tr.lead td { color: var(--gold); }
 .seg button.on { background: var(--chalk); color: var(--ink); }
 .cats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .cats button { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; text-align: left; column-gap: 8px; padding: 6px 10px; min-height: 54px; background: rgba(0,0,0,.35); color: var(--chalk); border: 1px solid var(--edge); }
+.subcats { margin: -4px 0 14px; } .subcats[hidden] { display: none; }
+.subcats button { font-size: 14px; line-height: 1.2; } .subcats small { display: block; font-size: 12px; font-weight: 500; opacity: .7; }
 .cats span { grid-row: 1 / 3; font-size: 28px; }
 .cats b { font-size: 14px; line-height: 1.15; align-self: end; }
 .cats b:last-child { grid-row: 1 / 3; align-self: center; }
