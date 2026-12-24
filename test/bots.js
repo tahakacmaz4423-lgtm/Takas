@@ -8,6 +8,8 @@ const { scores } = G;
 const none = new Set();
 const problems = [];
 let duels = 0;
+const used = {};
+const counted = new WeakMap();
 const logErr = console.error;
 console.error = (...a) => { problems.push(a.map(String).join(' ')); logErr(...a); };
 
@@ -53,6 +55,12 @@ const human = setInterval(() => games.forEach(({ room, p }, i) => {
   } catch (e) { if (!(e instanceof G.GameError)) console.error(e); }
 }), 45);
 
+G.setOnChange((room) => {
+  const list = room.auction?.cards;
+  if (!list || counted.get(room.auction) === list.length) return;
+  counted.set(room.auction, list.length);
+  used[list.at(-1).key] = (used[list.at(-1).key] || 0) + 1;
+});
 const t0 = Date.now();
 const watch = setInterval(() => {
   for (const { room, tag } of games) for (const p of room.players) if (p.budget < 0) problems.push(`${tag}: ${p.name} bütçesi eksi`);
@@ -79,6 +87,9 @@ const watch = setInterval(() => {
   for (const s of Object.values(st)) { s.puan = +(s.puan / s.oyun).toFixed(1); s.kalan = Math.round(s.kalan / s.oyun); }
   console.table(st);
   console.log(`Düello: ${duels}`);
+  // Joker kullanımı: ihale kaydı her ihalede değiştiği için oyun boyunca toplanır.
+  console.log('İhale jokerleri:', JSON.stringify(used));
+  if (Object.keys(used).length !== 7) problems.push('bazı ihale jokerlerini hiç bot kullanmadı');
   if (!duels) problems.push('hiç düello olmadı');
   console.log(`${games.length} oyun, ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   if (problems.length) { console.log('HATA:\n' + [...new Set(problems)].slice(0, 20).join('\n')); process.exit(1); }

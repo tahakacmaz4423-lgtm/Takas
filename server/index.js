@@ -37,11 +37,11 @@ function online(code) {
   return new Set([...(conns.get(code) || [])].map((s) => s.data.pid));
 }
 
-function broadcast(room) {
+function broadcast(room, only) {
   const set = conns.get(room.code);
   if (!set) return;
   const on = online(room.code);
-  for (const s of set) s.emit('state', game.view(room, s.data.pid, on));
+  for (const s of set) if (!only || s.data.pid === only) s.emit('state', game.view(room, s.data.pid, on));
 }
 game.setOnChange(broadcast);
 game.setOnReact((room, r) => { for (const s of conns.get(room.code) || []) s.emit('react', r); });
