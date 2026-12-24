@@ -41,7 +41,7 @@ const overwrite = process.argv.includes('--puan');
 const file = path.join(__dirname, '..', 'data', 'categories', `${id}.json`);
 const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
 const CACHE = path.join(os.tmpdir(), `takas-wikitext-${id}.json`);
-const UA = 'TakasGame/1.0 (player career lookup script)';
+const UA = 'player-data-lookup/1.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function download() {
@@ -98,13 +98,16 @@ function classify(comp,individual){
     if(/golden boy|kopa/.test(c))return ['Golden Boy/Kopa',2];
     return ['bireysel',0.15];
   }
+  // Takım kupası başlığı altında kalmış bireysel ödüller (turnuvanın takımı, en iyi oyuncu…) kupa sayılmaz.
+  if(/team of|squad of|dream team|all-?star|all-time|\bbest\b|player|award|golden|top (?:goal)?scorer|assist|goal of|man of|\bxi\b|first |only |record/.test(c)&&!/players.? cup/.test(c))return ['bireysel',0.15];
   if(/under-|\bu-?\d\d\b|youth|junior|reserve|\bb team|primavera|uefa youth|next gen|toulon|maurice revello|premier league 2|professional development|fa youth/.test(c))return ['genç',0.3];
   if(/club world cup/.test(c))return ['Kulüpler DK',2.5];
   if(/intercontinental/.test(c))return ['Kıtalararası',1.5];
   if(/fifa world cup|^world cup$/.test(c))return ['Dünya Kupası',15];
   if(/olympic/.test(c))return ['Olimpiyat',3];
-  if(/european championship|^uefa euro|^euro \d|copa américa|copa america|africa cup of nations|afc asian cup|gold cup/.test(c))return ['Kıta kupası',7];
+  if(/european championship|^uefa euro(?!pa)|^euro \d|copa américa|copa america|africa\w* cup of nations|afc asian cup|gold cup/.test(c))return ['Kıta kupası',7];
   if(/nations league|finalissima|cup of champions|confederations cup/.test(c))return ['Uluslar Ligi vb.',2.5];
+  if(/cup winners.? cup/.test(c))return ['Avrupa Ligi',3.5];
   if(/uefa champions league|european cup/.test(c))return ['Şampiyonlar Ligi',9];
   if(/copa libertadores|caf champions|afc champions/.test(c))return ['Kıta ŞL',3];
   if(/europa league|uefa cup/.test(c))return ['Avrupa Ligi',3.5];
@@ -179,6 +182,7 @@ function honours(t,a){
   let individual=false,factor=1;const items={};let score=0,rawScore=0,indiv=0;
   for(const line of sec.split('\n')){
     const l=line.trim();
+    if(/^(?:=+\s*|;\s*)?(?:as (?:a )?)?(?:managers?|managerial|coach|head coach|assistant manager)\s*=*$/i.test(l))break; // teknik direktörlük kupaları sayılmaz
     if(/^===?.*===?$/.test(l)||(/^[A-Z][^*:]{2,40}$/.test(l)&&!l.startsWith('*'))){
       const head=l.replace(/=/g,'').trim();
       individual=/individual|personal|orders|award|records/i.test(head);
@@ -190,9 +194,9 @@ function honours(t,a){
     let body=l.replace(/^\*+\s*/,'');
     const k=body.indexOf(':');if(k<0)continue;
     let comp=body.slice(0,k);let yrs=body.slice(k+1);
-    if(/runner|(?:second|third|fourth|fifth)[- ]place|finalist|silver|bronze|3rd|2nd|nomin|shortlist|candidate/i.test(comp))continue;
+    if(/runner|(?:second|third|fourth|fifth)[- ]place|finalist|silver|bronze|3rd|2nd|sixth|seventh|eighth|ninth|tenth|nomin|shortlist|candidate/i.test(comp))continue;
     if(/\b\d+(st|nd|rd|th)\b/.test(yrs))continue; // sıralama (ör. 26th), kazanılmış ödül değil
-    yrs=yrs.split(/[;(]?\s*(?:runner|(?:second|third|fourth|fifth)[- ]place|finalist|silver|bronze)/i)[0];
+    yrs=yrs.split(/[;,(]?\s*(?:nomin|shortlist|runner|(?:second|third|fourth|fifth)[- ]place|finalist|silver|bronze)/i)[0];
     const n=(yrs.match(YEAR)||[]).length;if(!n)continue;
     const [name,pts]=classify(comp,individual);
     if(name==='bireysel'){indiv+=n*pts;continue;}

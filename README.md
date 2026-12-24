@@ -99,7 +99,7 @@ npm test         # 3 bot oyunu baştan sona oynar (BOTS=2 veya BOTS=4, kategori 
 
 ## Veritabanı ve yeni kategoriler
 
-`data/categories/futbol.json` içinde mevkilere göre 298 aktif futbolcu ve 57 efsane (Xavi, Iniesta, Kroos, Hazard, Zlatan, Arda Turan…; kulüp alanı "Efsane") var: `[isim, kulüp, ülke, reyting]`.
+`data/categories/futbol.json` içinde mevkilere göre 435 aktif futbolcu ve 157 efsane (Pelé, Maradona, Zidane, Ronaldo Nazário, Hagi, Metin Oktay…; kulüp alanı "Efsane") var: `[isim, kulüp, ülke, reyting]`.
 
 - **Sezon 2026-27**: Kulüpler Aralık 2026 itibarıyla Wikipedia'daki güncel kulüplere göre (yaz 2026 transferleri dahil,
   ör. Salah → Trabzonspor, Leão → Galatasaray, Lukaku → Fenerbahçe). Serbest oyuncular "Serbest" yazar.

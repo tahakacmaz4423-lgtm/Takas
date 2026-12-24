@@ -13,7 +13,7 @@ const id = process.argv[2] || 'futbol';
 const all = process.argv.includes('--all');
 const file = path.join(__dirname, '..', 'data', 'categories', `${id}.json`);
 const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-const UA = 'TakasGame/1.0 (player image lookup script)';
+const UA = 'player-data-lookup/1.0';
 // Sayfanın doğru kişi olduğunu anlamak için açıklamada aranacak kelimeler.
 const MATCH = new RegExp(raw.wikiMatch || 'football|soccer|goalkeeper', 'i');
 
