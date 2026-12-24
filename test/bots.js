@@ -1,6 +1,6 @@
 // Bot testi: aynı anda onlarca odada bot oynatır. Her oyun finale varmalı, botlar bütçeyi ve kuralları aşmamalı.
 process.env.TAKAS_SAVE = require('path').join(require('os').tmpdir(), `takas-bots-${process.pid}.json`);
-process.env.TAKAS_SPEED = process.env.TAKAS_SPEED || '25';
+process.env.TAKAS_SPEED = process.env.TAKAS_SPEED || '40';
 const assert = require('assert');
 const G = require('../server/game');
 const { decide } = require('../server/bots');
@@ -56,10 +56,15 @@ const human = setInterval(() => games.forEach(({ room, p }, i) => {
 }), 45);
 
 G.setOnChange((room) => {
-  const list = room.auction?.cards;
-  if (!list || counted.get(room.auction) === list.length) return;
-  counted.set(room.auction, list.length);
-  used[list.at(-1).key] = (used[list.at(-1).key] || 0) + 1;
+  const a = room.auction;
+  if (!a) return;
+  const list = [...(a.cards || []), ...(a.lies || [])];
+  const old = counted.get(a) || 0;
+  if (list.length === old) return;
+  counted.set(a, list.length);
+  const c = counted.get(room) || {};
+  counted.set(room, c);
+  for (const x of list) { const id = `${a.n}-${x.pid}-${x.key}`; if (!c[id]) { c[id] = 1; used[x.key] = (used[x.key] || 0) + 1; } }
 });
 const t0 = Date.now();
 const watch = setInterval(() => {
@@ -89,7 +94,8 @@ const watch = setInterval(() => {
   console.log(`Düello: ${duels}`);
   // Joker kullanımı: ihale kaydı her ihalede değiştiği için oyun boyunca toplanır.
   console.log('İhale jokerleri:', JSON.stringify(used));
-  if (Object.keys(used).length !== 7) problems.push('bazı ihale jokerlerini hiç bot kullanmadı');
+  const idle = Object.keys(G.CARDS).filter((k) => !used[k]);
+  if (idle.length) problems.push(`hiçbir botun kullanmadığı kartlar: ${idle}`);
   if (!duels) problems.push('hiç düello olmadı');
   console.log(`${games.length} oyun, ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   if (problems.length) { console.log('HATA:\n' + [...new Set(problems)].slice(0, 20).join('\n')); process.exit(1); }

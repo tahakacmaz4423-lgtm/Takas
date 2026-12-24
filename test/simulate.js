@@ -18,7 +18,7 @@ const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, reverse: 0, spies: 0, guesses: 0, loans: 0, crises: [], cards: {}, poisoned: new Set() };
+const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, reverse: 0, spies: 0, guesses: 0, loans: 0, crises: [], cards: {}, poisoned: new Map() };
 const rnd = (n) => Math.floor(Math.random() * n);
 const fail = (m) => { console.error('HATA:', m); srv.kill(); process.exit(1); };
 setTimeout(() => fail('zaman aşımı'), 120000);
@@ -51,15 +51,21 @@ function once(b, key, fn) {
 // İhale jokerleri: gizli bilgi sızmıyor mu, dürbün doğru söylüyor mu; ara sıra eldekini kullan.
 function checkCards(b, st, a) {
   if (a.cards.some((c) => c.key === 'poison' && c.pid !== st.me)) fail('Zehir rakibe göründü');
-  if (a.poison && !['sold', 'given'].includes(a.state)) fail('Zehir satılmadan açıklandı');
-  if (b.scoped && b.scoped.n + 1 === a.n && b.scoped.stage === st.stageIndex && !a.boxed && a.item.id !== b.scoped.id) fail('Dürbün yanlış kişiyi gösterdi');
+  if (a.fx.length && !['sold', 'given'].includes(a.state)) fail('Gizli etki satılmadan açıklandı');
+  if (a.lies.length && ['bidding', 'wheel'].includes(a.state)) fail('Blöf satılmadan açıklandı');
+  if (a.cards.some((c) => st.cardInfo[c.key].bluff || (st.cardInfo[c.key].secret && c.pid !== st.me))) fail('Gizli kart rakibe göründü');
+  if (a.cards.some((c) => c.key === 'swap')) b.scoped = null; // sıradaki öne alındı
+  if (b.scoped && b.scoped.n + 1 === a.n && b.scoped.stage === st.stageIndex && a.state !== 'bidding' && a.item.id !== b.scoped.id) fail('Dürbün yanlış kişiyi gösterdi');
   if (a.scoped) b.scoped = { n: a.n, stage: st.stageIndex, id: a.scoped.id };
-  if (a.poison) stats.poisoned.add(a.item.id);
-  if (a.state === 'sold' && a.result.paid > a.result.price + 15) fail('Fazla ödendi');
-  const c = st.myCards.filter((x) => !x.block)[0];
+  const mod = a.fx.reduce((n, x) => n + x.amount, 0);
+  if (mod) stats.poisoned.set(a.item.id, mod);
+  if (a.state === 'sold' && a.result.paid > a.result.price * (a.flip ? 2 : 1) + 15) fail('Fazla ödendi');
+  if (st.myCards.length > 6) fail('Elde 6 karttan fazla var');
+  const free = st.myCards.filter((x) => !x.block);
+  const c = free[rnd(free.length)];
   if (c) once(b, `card${a.n}`, () => {
     if (Math.random() < 0.6) return;
-    b.s.emit('act', { type: 'card', key: c.key, target: c.targets?.[0] }, (r) => { if (r.ok) stats.cards[c.key] = (stats.cards[c.key] || 0) + 1; });
+    b.s.emit('act', { type: 'card', key: c.key, target: c.targets?.[0] || c.options?.[0].id }, (r) => { if (r.ok) stats.cards[c.key] = (stats.cards[c.key] || 0) + 1; });
   });
 }
 
@@ -168,7 +174,7 @@ let finished = 0;
 function check(st) {
   if (++finished < FINISHERS) return;
   const all = st.players.flatMap((p) => p.roster.map((r) => r.id));
-  for (const r of st.players.flatMap((p) => p.roster)) if (stats.poisoned.has(r.id) !== (r.poison === -10) || (r.poison && !r.boost && !st.jokerResults.some((j) => j.amount === 10))) fail(`${r.name} zehiri kayboldu`);
+  for (const r of st.players.flatMap((p) => p.roster)) if ((stats.poisoned.get(r.id) || 0) !== r.poison) fail(`${r.name} gizli puanı kayboldu`);
   if (new Set(all).size !== all.length) fail('Aynı oyuncu iki kadroda');
   if (LEAVE && !st.players.some((p) => p.left)) fail('Ayrılan oyuncu işaretlenmedi');
   if (st.scores.length !== FINISHERS) fail('Sıralamada ayrılan oyuncu var');
