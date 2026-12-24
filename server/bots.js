@@ -23,6 +23,49 @@ function estimate(room, p, itemId) {
   return base + (hash(p.id, itemId, room.gameNo) * 2 - 1) * styleOf(p).err;
 }
 
+// Botun karttaki kayda biçtiği puan: casus baktıysa gerçeği, gizli kutuda ortalama, yoksa tahmini. Kendi zehirini bilir.
+const guessOf = (room, p, cat) => {
+  const a = room.auction;
+  return (a.spies.includes(p.id) ? cat.byId[a.item].rating : a.boxed ? 80 : estimate(room, p, a.item)) - (a.poison?.includes(p.id) ? 10 : 0);
+};
+// Gözden çıkardığı fiyat. İndirim açıksa daha yükseğe çıkar; dürbünde daha iyisini gördüyse parasını saklar.
+function limit(room, p, est, left) {
+  const a = room.auction;
+  const mood = 0.8 + hash(p.id, a.n, 'mood') * 0.4;
+  let want = (p.budget / left) * (0.3 + Math.max(0, (est - 72) / 18) ** 2 * 2.4) * mood * styleOf(p).bid;
+  if (a.half?.includes(p.id)) want *= 1.7;
+  const next = a.scope?.[p.id];
+  if (next) want *= estimate(room, p, next) > est + 4 ? 0.75 : 1.15;
+  return Math.min(p.budget, Math.round(want));
+}
+
+// İhale jokeri: [anahtar, hedef] ya da null.
+function playCard(room, p, h) {
+  const a = room.auction;
+  const hand = h.cards(p);
+  if (!hand.length) return null;
+  const est = guessOf(room, p, h.cat);
+  const max = limit(room, p, est, Math.max(1, h.size - p.roster.length));
+  const roll = (k) => hash(p.id, a.n, k);
+  const falling = a.mode === 'reverse';
+  const price = falling ? h.price : a.high;
+  const lead = a.bidder === p.id;
+  const dear = room.settings.budget * 0.08;
+  for (const k of hand) {
+    if (k === 'half' && est >= 85 && max >= 6 && roll(k) < 0.7 && (falling ? price <= max * 1.7 : ['sealed', 'duel'].includes(a.mode) || (price >= max * 0.4 && price <= max * 1.5))) return [k];
+    if (k === 'pass' && est < 77 && !lead && !a.high && !(room.stage.passes[p.id] > 0)) return [k];
+    if (k === 'scope' && !a.high && est >= 78 && est < 87 && roll(k) < 0.25) return [k];
+    if (k === 'mute' && est >= 86 && price <= max * (falling ? 1.5 : 1) && roll(k) < 0.6) {
+      const ids = h.muteTargets(p);
+      return [k, room.players.filter((x) => ids.includes(x.id)).sort((x, y) => y.budget - x.budget)[0].id];
+    }
+    if (k === 'raise' && a.high > max && a.high >= dear && roll(k) < 0.6) return [k, a.bidder];
+    if (k === 'hammer' && lead && a.high < max * 0.7 && est >= 82 && roll(k) < 0.6) return [k];
+    if (k === 'poison' && !lead && est >= 84 && price > max * (falling ? 1.3 : 1) && price >= dear && roll(k) < 0.35) return [k];
+  }
+  return null;
+}
+
 // Botun şu an yapacağı hamle: [aksiyon, veri] ya da null.
 function decide(room, p, h) {
   const st = styleOf(p);
@@ -33,19 +76,20 @@ function decide(room, p, h) {
 
   if (ph === 'auction') {
     const a = room.auction;
+    if (a?.state === 'bidding') {
+      const c = playCard(room, p, h);
+      if (c) return ['card', { key: c[0], target: c[1] }];
+    }
     if (!a || a.state !== 'bidding' || a.status[p.id] !== 'in' || (a.bidder === p.id && a.mode !== 'duel')) return null;
     if (a.sealed[p.id] != null) return null;
     const left = Math.max(1, h.size - p.roster.length);
     if (h.on('loan') && !p.loan && p.budget <= rules.loan.limit && left >= 2 && hash(p.id, 'loan', room.gameNo) < st.loan) return ['loan'];
     const spied = a.spies.includes(p.id);
     const hidden = !!a.boxed;
-    const est = spied ? real(a.item) : hidden ? 80 : estimate(room, p, a.item);
+    const est = guessOf(room, p, cat);
     // Casus: iyi görünen ama emin olmadığı kartta, parası varken.
     if (h.on('spy') && !spied && p.spyLeft > 0 && p.budget > 35 && (hidden || est >= 86) && hash(p.id, a.n, 'spy') < st.spy) return ['spy'];
-    const avg = p.budget / left;
-    const mood = 0.8 + hash(p.id, a.n, 'mood') * 0.4;
-    const want = avg * (0.3 + Math.max(0, (est - 72) / 18) ** 2 * 2.4) * mood * st.bid;
-    const max = Math.min(p.budget, Math.round(want));
+    const max = limit(room, p, est, left);
     const passes = room.stage.passes[p.id] || 0;
     if (a.mode === 'duel') {
       const top = Math.min(p.budget, Math.round(max * (0.85 + hash(p.id, a.n, 'düello') * 0.35)));

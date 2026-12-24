@@ -55,11 +55,12 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
 - 🎯 **Kaça gider?**: Teklif veremeyen son fiyatı tahmin eder, tam bilen $1 kazanır.
 - 🦈 **Tefeci**: Bütçesi $5 ve altına inen bir kez $20 borç alabilir, finalde ortalamasından 0.5 düşer.
 - 🌪️ **Kriz kartı**: Tur başında herkesi etkileyen olay (vergi, prim, soygun, pas yasağı, zarf günü…), oyunda en çok 2 kez.
+- 🎴 **İhale jokerleri**: Oyun başında herkese gizlice rastgele 3 tane gelir, ihale sürerken kullanılır (ihale başına kişi başı 1): İndirim (yarı fiyat), Ek pas, Dürbün (sıradaki kim), Sustur, Kabart (+$5), Çekiç (süre 3 sn) ve satılana kadar kimsenin bilmediği Zehir (−10). Tanımları `server/game.js` içindeki `CARDS`. Ters artırmada Kabart ve Çekiç dağıtılmaz, draftta hiç yoktur.
 - ⚡ **Hızlı mod**: 6 tur, kısa süreler. Hangi turların oynanacağını kategorideki `fast` listesi belirler.
 - 😈 **Ceza çarkı** (şimdilik kapalı, `TAKAS_PENALTY=1` ile açılır): Lobide herkes gizlice bir ceza yazar, finalde sonuncu çevirir.
 - 📸 **Kadro resmi**: Finalde paylaşmalık resim telefonda çizilir.
 - 📺 **TV modu**: TV tarayıcısında `site-adresi/#tv` açılıp oda kodu yazılır. Sadece izler, gizli bilgi almaz.
-  Kadro gücü, düello, form, casus, tefeci ve krizi oda sahibi lobide açıp kapatır. Kural testleri: `test/rules.js`.
+  Kadro gücü, düello, form, casus, tefeci, kriz ve ihale jokerlerini oda sahibi lobide açıp kapatır. Kural testleri: `test/rules.js`.
 - 🔨 **Satış anı**: Teklif bitince çekiç iner, kart alanın rengiyle ekranı kaplar; kapalı zarfta herkesin teklifi de burada yazar.
 - 😂 **Tepkiler**: Sağ alttaki 😀 düğmesiyle emoji ya da hazır laf ("Çok pahalı kardeşim 💸") gönderilir, herkesin ekranında uçar.
 - 🏆 **Ödül töreni**: Oyun sonunda Fiyasko, Kelepir, Çark şanslısı, Çark kurbanı, Takas kurbanı, Cimri dahi, Müsrif;

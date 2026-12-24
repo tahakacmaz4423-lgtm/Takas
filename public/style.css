@@ -654,3 +654,21 @@ body.tv .shrows { --rh: 15.5vh; } body.tv .shrow { display: flex; flex-direction
 .grab { margin-bottom: 20px; }
 #spiker { position: relative; } #spiker.off { opacity: .55; } #spiker.off::after { content: ""; position: absolute; left: 22%; right: 22%; top: 48%; height: 2px; border-radius: 2px; background: #ff5a3c; transform: rotate(-45deg); }
 .hdr .tools { gap: 5px; } .hdr .tools .leavebtn { min-width: 30px; padding: 0 6px; } .hdr .tools .roomcode { flex: none; letter-spacing: 0; font-size: 12px; }
+
+/* İhale jokerleri */
+.cardbox { margin-top: 10px; display: grid; gap: 8px; }
+.cardbox p { margin: 0; padding: 8px 12px; border-radius: 12px; background: rgba(255,194,26,.12); border: 1px solid rgba(255,194,26,.35); font-size: 14px; } .cardbox p small { color: var(--muted); }
+.chand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chand button { min-height: 44px; padding: 4px 6px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; background: linear-gradient(180deg, #4a2f7a, #2b1a4c); color: #f1e8ff; border: 1px solid rgba(190,150,255,.45); }
+.chand button i { font-style: normal; font-size: 18px; } .chand button.off { opacity: .45; } .chand button.arm { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); opacity: 1; }
+.cpanel { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--glass); border: 1px solid var(--edge); } .cpanel small { color: var(--muted); }
+.cardbox .cpanel .why { background: none; border: 0; padding: 0; color: #ffb39c; font-weight: 600; } .ctargets { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; } .ctargets button { min-height: 44px; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usedcards { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .usedcards span { padding: 3px 9px; border-radius: 99px; font-size: 13px; background: rgba(140,90,220,.28); border: 1px solid rgba(190,150,255,.4); }
+.banner.poisoned { background: #3f7d1c; color: #eaffd2; } .banner.poisoned small { display: block; font-size: 13px; font-weight: 500; }
+.spay { font-size: 14px; color: var(--muted); } .sprice s { font-size: .6em; opacity: .6; }
+.spoison { margin-top: 8px; padding: 6px 8px; border-radius: 12px; background: #3f7d1c; color: #eaffd2; font: 800 24px/1.1 "Barlow Condensed", sans-serif; animation: stampin .35s .7s cubic-bezier(.3,1.6,.5,1) both; } .spoison small { display: block; font: 500 13px/1.3 Inter, sans-serif; }
+#cardnote { position: fixed; z-index: 58; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0; display: grid; justify-items: center; gap: 6px; pointer-events: none; padding: 0 12px; }
+#cardnote > div { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 8px 16px; border-radius: 16px; background: linear-gradient(180deg, #5b3a96, #33205a); border: 1px solid rgba(200,165,255,.6); box-shadow: 0 10px 30px rgba(0,0,0,.55); color: #fff; font-size: 17px; animation: notein .3s ease-out; }
+#cardnote i { font-style: normal; font-size: 28px; } #cardnote small { display: block; font-size: 13px; opacity: .85; } #cardnote .me { background: linear-gradient(180deg, #c33a1c, #7d1f0c); } #cardnote .bad { background: #3f7d1c; font-weight: 800; }
+@keyframes notein { from { transform: translateY(-120%); } }
+body.tv #cardnote > div { font-size: 2.2vw; } body.tv #cardnote i { font-size: 3.4vw; } body.tv #cardnote small { font-size: 1.4vw; } body.tv .usedcards span { font-size: 1.5vw; } body.tv .spoison { font-size: 2.6vw; } body.tv .spoison small, body.tv .spay { font-size: 1.3vw; }
