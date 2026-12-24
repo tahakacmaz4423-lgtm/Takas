@@ -18,7 +18,7 @@ const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, reverse: 0, spies: 0, guesses: 0, loans: 0, crises: [], cards: {}, poisoned: new Map() };
+const stats = { lots: 0, sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, reverse: 0, spies: 0, guesses: 0, loans: 0, crises: [], cards: {}, poisoned: new Map() };
 const rnd = (n) => Math.floor(Math.random() * n);
 const fail = (m) => { console.error('HATA:', m); srv.kill(); process.exit(1); };
 setTimeout(() => fail('zaman aşımı'), 120000);
@@ -50,6 +50,14 @@ function once(b, key, fn) {
 
 // İhale jokerleri: gizli bilgi sızmıyor mu, dürbün doğru söylüyor mu; ara sıra eldekini kullan.
 function checkCards(b, st, a) {
+  if (a.lot) {
+    if (b.i === 0) once(b, `lot${a.n}`, () => stats.lots++);
+    if (b.scoped) b.scoped.n++; // araya kart ihalesi girdi
+    if (b.scoped && b.scoped.lot === a.n) b.scoped.n--; else if (b.scoped) b.scoped.lot = a.n;
+    if (a.lot.bluff !== !a.lot.key && !(a.state === 'sold' && a.bidder === st.me)) fail('Satılan blöf rakibe göründü');
+    if (a.state === 'wheel' || a.cards.length || a.spies.length) fail('Kart ihalesinde olmaması gereken hamle');
+    return;
+  }
   if (a.cards.some((c) => c.key === 'poison' && c.pid !== st.me)) fail('Zehir rakibe göründü');
   if (a.fx.length && !['sold', 'given'].includes(a.state)) fail('Gizli etki satılmadan açıklandı');
   if (a.lies.length && ['bidding', 'wheel'].includes(a.state)) fail('Blöf satılmadan açıklandı');
@@ -60,7 +68,7 @@ function checkCards(b, st, a) {
   const mod = a.fx.reduce((n, x) => n + x.amount, 0);
   if (mod) stats.poisoned.set(a.item.id, mod);
   if (a.state === 'sold' && a.result.paid > a.result.price * (a.flip ? 2 : 1) + 15) fail('Fazla ödendi');
-  if (st.myCards.length > 6) fail('Elde 6 karttan fazla var');
+  if (st.myCards.length > 12) fail('Elde çok fazla kart var');
   const free = st.myCards.filter((x) => !x.block);
   const c = free[rnd(free.length)];
   if (c) once(b, `card${a.n}`, () => {
@@ -97,11 +105,12 @@ function play(b, st) {
       if (a.item.id !== 'gizli' || a.item.rating != null || a.item.info.length) fail('Gizli kutu içeriği sızdı');
       if (b.i === 0) once(b, `m${a.n}`, () => stats.mystery++);
     }
+    if (a.lot && a.status[st.me] !== 'in') return;
     if (a.item.rating != null) fail('Açık artırmada reyting sızdı');
     if ((a.spied != null) !== a.spies.includes(st.me)) fail('Casus bilgisi yanlış kişiye gitti');
     if (a.status[st.me] !== 'in' && a.myGuess == null) once(b, `g${a.n}`, () => { stats.guesses++; act(b, 'guess', { amount: a.high + 1 + rnd(4) }); });
     if (!me.loan && me.budget <= 5) once(b, 'loan', () => { stats.loans++; act(b, 'loan'); });
-    if (a.status[st.me] === 'in' && b.i === 2 && me.spyLeft && me.budget > 30) once(b, `spy${a.n}`, () => { stats.spies++; act(b, 'spy'); });
+    if (a.status[st.me] === 'in' && !a.lot && b.i === 2 && me.spyLeft && me.budget > 30) once(b, `spy${a.n}`, () => { stats.spies++; act(b, 'spy'); });
     if (a.status[st.me] !== 'in' || a.bidder === st.me) return;
     if ((a.mode === 'reverse') !== (MODE === 'reverse')) fail('Yanlış modda artırma');
     if (a.mode === 'reverse') {
@@ -211,6 +220,8 @@ function check(st) {
   } else {
     if (!stats.wheel) fail('Çark hiç çalışmadı');
     if (!stats.crises.length) fail('Kriz kartı hiç çıkmadı');
+    console.log('Kart ihalesi:', stats.lots);
+    if (!LEAVE && !stats.lots) fail('Kart ihalesi hiç gelmedi');
     if (!Object.keys(stats.cards).length) fail('İhale jokeri hiç kullanılmadı');
     console.log('İhale jokerleri:', JSON.stringify(stats.cards), 'zehirlenen:', stats.poisoned.size);
     console.log('Casus:', stats.spies, 'Tahmin:', stats.guesses, 'Borç:', stats.loans, 'Kriz:', stats.crises.join(', '));

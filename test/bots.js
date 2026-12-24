@@ -8,6 +8,7 @@ const { scores } = G;
 const none = new Set();
 const problems = [];
 let duels = 0;
+let lots = 0, bought = 0;
 const used = {};
 const counted = new WeakMap();
 const logErr = console.error;
@@ -58,6 +59,8 @@ const human = setInterval(() => games.forEach(({ room, p }, i) => {
 G.setOnChange((room) => {
   const a = room.auction;
   if (!a) return;
+  if (a.lot && a.state !== 'bidding' && !counted.has(a)) { counted.set(a, 1); lots++; bought += a.state === 'sold'; }
+  if (a.lot) return;
   const list = [...(a.cards || []), ...(a.lies || [])];
   const old = counted.get(a) || 0;
   if (list.length === old) return;
@@ -91,7 +94,8 @@ const watch = setInterval(() => {
   }
   for (const s of Object.values(st)) { s.puan = +(s.puan / s.oyun).toFixed(1); s.kalan = Math.round(s.kalan / s.oyun); }
   console.table(st);
-  console.log(`Düello: ${duels}`);
+  console.log(`Düello: ${duels}, kart ihalesi: ${lots} (${bought} satıldı)`);
+  if (!bought) problems.push('hiç kart ihalesi satılmadı');
   // Joker kullanımı: ihale kaydı her ihalede değiştiği için oyun boyunca toplanır.
   console.log('İhale jokerleri:', JSON.stringify(used));
   const idle = Object.keys(G.CARDS).filter((k) => !used[k]);

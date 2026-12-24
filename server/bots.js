@@ -108,6 +108,13 @@ function decide(room, p, h) {
 
   if (ph === 'auction') {
     const a = room.auction;
+    // Kart ihalesi: paranın küçük bir kısmını gözden çıkarır, eli doluysa ilgilenmez.
+    if (a?.lot) {
+      if (a.state !== 'bidding' || a.status[p.id] !== 'in' || a.bidder === p.id) return null;
+      const worth = Math.round(p.budget * 0.14 * hash(p.id, a.n, 'kart') * st.bid);
+      if (a.mode === 'reverse') return h.price <= worth ? ['grab', {}] : null;
+      return worth > a.high ? ['bid', { amount: a.high + 1 }] : ['pass'];
+    }
     if (a?.state === 'bidding') {
       const c = playCard(room, p, h, false) || playCard(room, p, h, true);
       if (c) return ['card', { key: c[0], target: c[1] }];
@@ -207,7 +214,7 @@ function decide(room, p, h) {
 // Satıştan sonra ara sıra laf atar: tepki listesindeki sıra numarası ya da null.
 function comment(room, p) {
   const a = room.auction;
-  if (!a || a.state !== 'sold' || Math.random() > 0.3) return null;
+  if (!a || a.lot || a.state !== 'sold' || Math.random() > 0.3) return null;
   const dear = a.high >= room.settings.budget * 0.22;
   const cheap = a.high <= Math.max(2, room.settings.budget * 0.03) && !a.boxed && estimate(room, p, a.item) >= 86;
   if (a.bidder === p.id) return cheap ? 7 : null;

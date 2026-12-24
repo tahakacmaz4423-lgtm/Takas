@@ -662,6 +662,7 @@ body.tv .shrows { --rh: 15.5vh; } body.tv .shrow { display: flex; flex-direction
 .cardbox p { margin: 0; padding: 8px 12px; border-radius: 12px; background: rgba(255,194,26,.12); border: 1px solid rgba(255,194,26,.35); font-size: 14px; } .cardbox p small { color: var(--muted); }
 .chand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
 .bidrow > :only-child { grid-column: 1 / -1; }
+.pos.lottag { background: var(--gold); color: var(--ink); } .card.lot { background: linear-gradient(160deg, #4b2a86, #1c1036); } .lothint { margin: 10px 76px 0 0; font-size: 14px; color: var(--muted); }
 .chand em { grid-column: 1 / -1; font-style: normal; font-size: 12px; font-weight: 700; color: var(--muted); }
 .chand.bluff button { background: linear-gradient(180deg, #8a2b45, #4c1526); border-color: rgba(255,150,175,.45); color: #ffeaf0; }
 .chand button span { min-width: 0; line-height: 1.1; overflow-wrap: anywhere; }
