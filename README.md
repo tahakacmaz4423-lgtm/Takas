@@ -146,6 +146,10 @@ Adı başka biriyle karışan oyuncular (ör. "Fred") için dosyadaki `wikiTitle
 
 ### Diğer kategoriler
 
+- **Süper Lig Karması** (`superlig.json`): Ana ekranda Futbol'un alt seçeneği (`"parent": "futbol"`, `"tab"` düğmedeki kısa ad).
+  2026-27 kadrolarından 170 oyuncu ve lige damga vurmuş 242 efsane: `[isim, kulüp, ülke, "Efsane" (varsa), reyting]`.
+  Efsaneler Süper Lig'deki kulübüyle yazar. Uyum sadece kulüpten (`"chem": ["kulüp", null]`), yoksa Türk oyuncular bedava bonus alırdı.
+  Güncel oyuncuların puanı `futbol.json` ile aynı; efsanelerinki Süper Lig'deki etkisine göre.
 - **Garaj** (`garaj.json`): 10 arabalık garaj; Hiper araba 1, Süper spor 2, Grand tourer 1, Klasik 2, SUV 1,
   Lüks sedan 1, Elektrikli 1, Kült efsane 1. 113 araba, `[model, marka, ülke, puan]`. Uyum: aynı marka ve aynı ülke.
   Fotoğraflar Wikipedia'dan (`wikiMatch` araba kelimeleriyle eşleşir).

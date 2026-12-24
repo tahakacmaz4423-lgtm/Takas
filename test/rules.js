@@ -106,7 +106,7 @@ const tests = {
     }
   },
   'hızlı mod: 6 slot, her birinden 1'() {
-    for (const k of ['futbol', 'rap', 'garaj', 'yasam']) {
+    for (const k of ['futbol', 'superlig', 'rap', 'garaj', 'yasam']) {
       const { ps, view } = setup(4, { fast: true }, k);
       const v = view(ps[0]);
       assert.equal(v.category.slots.length, 6, k);

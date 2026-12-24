@@ -35,7 +35,7 @@ console.error = (...a) => { problems.push(a.map(String).join(' ')); logErr(...a)
 }
 
 const games = [];
-for (const cat of ['futbol', 'rap', 'garaj', 'yasam'])
+for (const cat of ['futbol', 'superlig', 'rap', 'garaj', 'yasam'])
   for (const [mode, fast, n] of [['auction', false, 3], ['auction', false, 2], ['auction', true, 3], ['auction', true, 1], ['reverse', false, 3], ['reverse', true, 2], ['draft', false, 3], ['draft', true, 2]])
     for (let k = 0; k < (mode === 'auction' ? 3 : 1); k++) {
       const { room, p } = G.createRoom('İnsan', cat);
