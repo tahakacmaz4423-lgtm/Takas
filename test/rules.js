@@ -278,26 +278,26 @@ const tests = {
     assert.equal(room.auction.state, 'sold');
     rejects(() => act(ps[0], 'card', { key: 'scope' }), /ihale sürerken/);
   },
-  'indirim ve kabart: önce yarı (yukarı yuvarlanır), sonra +5, bütçeyi aşmaz'() {
+  'indirim ve kabart: kazanan yarı fiyat öder; fiyatın %20’si ($3-8) kartı kullanana geçer'() {
     const { room, ps, act, view } = cards({ 0: ['half'], 1: ['raise'] });
     act(ps[0], 'card', { key: 'half' });
     act(ps[0], 'bid', { amount: 25 });
     rejects(() => act(ps[1], 'card', { key: 'raise', target: ps[2].id }), /değişti/);
     act(ps[1], 'card', { key: 'raise', target: ps[0].id });
     act(ps[1], 'pass'); act(ps[2], 'pass');
-    assert.equal(ps[0].budget, 100 - 18);
-    assert.deepEqual([view(null).auction.result.price, view(null).auction.result.paid], [25, 18]);
-    assert.equal(ps[0].roster[0].price, 18);
-    assert.deepEqual([room.stage.results[0].price, room.stage.results[0].bid], [18, 25]);
-    // Önde olan değişirse kabartma ona geçmez; parası yetmeyen elindeki kadar öder.
-    for (const [last, budget, left] of [[2, 100, 80], [1, 13, 0]]) {
+    assert.deepEqual([ps[0].budget, ps[1].budget], [100 - 13 - 5, 105]);
+    const v = view(null).auction;
+    assert.deepEqual([v.result.price, v.result.paid, v.tolls], [25, 13, [{ by: ps[1].id, of: ps[0].id, amount: 5 }]]);
+    assert.deepEqual([ps[0].roster[0].price, room.stage.results[0].price, room.stage.results[0].bid], [13, 13, 25]);
+    // En az 3, en çok 8; önde olan değişirse pay yok; elinde kalandan fazlası alınmaz.
+    for (const [price, budget, last, toll] of [[2, 100, 1, 3], [90, 100, 1, 8], [22, 100, 1, 4], [20, 100, 2, 0], [12, 13, 1, 1], [12, 12, 1, 0]]) {
       const g = cards({ 0: ['raise'] });
       g.ps[last].budget = budget;
-      g.act(g.ps[1], 'bid', { amount: 12 });
+      g.act(g.ps[1], 'bid', { amount: last === 1 ? price : 12 });
       g.act(g.ps[0], 'card', { key: 'raise' });
-      if (last === 2) g.act(g.ps[2], 'bid', { amount: 20 });
+      if (last === 2) g.act(g.ps[2], 'bid', { amount: price });
       for (const p of g.ps) if (p !== g.ps[last]) g.act(p, 'pass');
-      assert.equal(g.ps[last].budget, left);
+      assert.deepEqual([g.ps[last].budget, g.ps[0].budget], [budget - price - toll, 100 + toll]);
     }
     const one = cards({ 0: ['half'] });
     one.act(one.ps[0], 'card', { key: 'half' });
@@ -305,16 +305,24 @@ const tests = {
     one.act(one.ps[1], 'pass'); one.act(one.ps[2], 'pass');
     assert.equal(one.ps[0].budget, 99);
   },
-  'dürbün: sıradakini sadece bakan görür, puansız; mevki biterken yanmaz'() {
-    const { room, ps, act, view } = cards({ 0: ['scope'] });
-    const next = room.peek.item;
-    act(ps[0], 'card', { key: 'scope' });
-    assert.equal(view(ps[0]).auction.scoped.id, next);
-    assert.equal(view(ps[0]).auction.scoped.rating, null);
-    for (const x of [ps[1], null]) assert(!JSON.stringify(view(x)).includes(`"${next}"`));
-    act(ps[1], 'bid', { amount: 1 });
-    act(ps[0], 'pass'); act(ps[2], 'pass');
-    G.act(room, ps[0], 'leave'); // sayaç beklenmeden sıradaki: kalan iki kişi sürdürür
+  'dürbün: sıradakini ve 5 puanlık aralığını sadece bakan görür; mevki biterken yanmaz'() {
+    const at = new Set();
+    for (let k = 0; k < 60; k++) {
+      const { room, ps, act, view } = cards({ 0: ['scope'] });
+      const next = room.peek.item;
+      act(ps[0], 'card', { key: 'scope' });
+      const s = view(ps[0]).auction.scoped;
+      const real = Math.max(40, Math.min(99, getCategory('futbol').byId[next].rating + (room.form?.[next] || 0)));
+      assert.deepEqual([s.id, s.rating, s.hi - s.lo], [next, null, 4]);
+      assert(s.lo <= real && real <= s.hi);
+      at.add(real - s.lo);
+      for (const x of [ps[1], null]) assert(!JSON.stringify(view(x)).includes(`"${next}"`) && !JSON.stringify(view(x)).includes('"lo"'));
+      for (const p of ps) act(p, 'pass');
+      room.lots = { count: 99, at: 0 };
+      G.skip(room);
+      assert.deepEqual([view(ps[0]).auction.mine.range, view(ps[1]).auction.mine.range], [[s.lo, s.hi], null]);
+    }
+    assert(at.size >= 4, 'gerçek puan aralıkta hep aynı yerde olmamalı');
     const g = cards({ 0: ['scope'] });
     const c = getCategory('futbol');
     const slot = c.slots[0].key;
@@ -364,7 +372,7 @@ const tests = {
     l.act(l.ps[1], 'leave');
     assert.deepEqual([l.room.auction.bidder, l.room.auction.status[l.ps[2].id]], [l.ps[2].id, 'muted']);
   },
-  'çekiç: süre 3 saniyeye iner, teklifsiz olmaz'() {
+  'çekiç: süre 3 saniyeye iner, sonraki teklifler de en fazla 3 saniye verir; teklifsiz olmaz'() {
     const { room, ps, act } = cards({ 0: ['hammer'], 1: ['hammer'] });
     rejects(() => act(ps[0], 'card', { key: 'hammer' }), /teklif vermeli/);
     act(ps[2], 'bid', { amount: 2 });
@@ -373,7 +381,9 @@ const tests = {
     assert(left <= 3000 && left > 2900);
     rejects(() => act(ps[1], 'card', { key: 'hammer' }), /3 saniyeden az/);
     act(ps[1], 'bid', { amount: 3 });
-    assert(room.auction.deadline - Date.now() > 5000);
+    assert(room.auction.deadline - Date.now() <= 3000);
+    act(ps[0], 'spy'); // casus da uzatamaz
+    assert(room.auction.deadline - Date.now() <= 3000);
   },
   'zehir: satılana kadar sadece "biri dokundu" görünür, sonra −10 kalıcı'() {
     const sent = [];
@@ -450,18 +460,41 @@ const tests = {
     assert.deepEqual([a, b].map((x) => g.view(x).auction.fx.map((f) => [f.key, f.mine, 'by' in f])), [[['doping', true, false]], [['doping', false, false]]]);
     assert.deepEqual([b.roster[0].boost, g.room.poisoned[id]], [5, 5]);
   },
-  'yazı tura: ya bedava ya iki katı, bütçeyi aşmaz'() {
+  'yazı tura: ya bedava ya iki katı; paranın yarısından fazlası teklif edilemez'() {
     const paid = new Set();
     for (let k = 0; k < 40; k++) {
       const { ps, act, view } = cards({ 0: ['coin'] });
       act(ps[0], 'card', { key: 'coin' });
-      act(ps[0], 'bid', { amount: 60 }); act(ps[1], 'pass'); act(ps[2], 'pass');
+      rejects(() => act(ps[0], 'bid', { amount: 51 }), /en fazla \$50/);
+      act(ps[0], 'bid', { amount: 50 }); act(ps[1], 'pass'); act(ps[2], 'pass');
       const { flip, result } = view(null).auction;
       assert.equal(result.paid, flip.win ? 0 : 100);
       assert.equal(ps[0].budget, 100 - result.paid);
       paid.add(result.paid);
     }
     assert.equal(paid.size, 2);
+    // Teklifi zaten sınırı aşıyorsa ya da fiyat sınırı geçtiyse açılmaz; kapalı zarf, casus, Sen al ve ters artırma da sınıra uyar.
+    const g = cards({ 0: ['coin'], 1: ['coin'], 2: ['force'] });
+    g.act(g.ps[0], 'bid', { amount: 51 });
+    rejects(() => g.act(g.ps[0], 'card', { key: 'coin' }), /yarısından/);
+    rejects(() => g.act(g.ps[1], 'card', { key: 'coin' }), /geçti/);
+    const f = cards({ 0: ['coin'], 2: ['force'] });
+    f.act(f.ps[0], 'card', { key: 'coin' });
+    assert.equal(f.view(f.ps[0]).auction.mine.cap, 50);
+    f.act(f.ps[1], 'bid', { amount: 48 });
+    assert.deepEqual(f.view(f.ps[2]).myCards[0].barred.map((x) => x.why), ['Parası yetmiyor', 'Zaten önde']);
+    f.ps[0].budget = 104; f.act(f.ps[0], 'bid', { amount: 50 });
+    rejects(() => f.act(f.ps[0], 'spy'), /para kalmaz/);
+    const z = cards({ 0: ['coin'], 1: ['coin'] });
+    z.room.auction.mode = 'sealed';
+    z.act(z.ps[1], 'seal', { amount: 60 });
+    rejects(() => z.act(z.ps[1], 'card', { key: 'coin' }), /yarısından/);
+    z.act(z.ps[0], 'card', { key: 'coin' });
+    rejects(() => z.act(z.ps[0], 'seal', { amount: 51 }), /en fazla \$50/);
+    const r = cards({ 0: ['coin'] }, 3, { mode: 'reverse' });
+    r.ps[0].budget = 10;
+    r.act(r.ps[0], 'card', { key: 'coin' });
+    rejects(() => r.act(r.ps[0], 'grab', {}), /en fazla \$5/);
   },
   'sen al: teklif seçilenin olur'() {
     const { room, ps, act, view } = cards({ 1: ['force'] });
@@ -525,8 +558,12 @@ const tests = {
   },
   'sahte casus: rakiplere gerçeği gibi görünür, bedava, satılınca açıklanır'() {
     const real = cards({ 0: [] }), fake = cards({ 0: ['fspy'] });
-    real.act(real.ps[0], 'spy'); fake.act(fake.ps[0], 'card', { key: 'fspy' });
-    const pub = (g, i) => { const v = g.view(g.ps[i]); return [v.auction.spies.map((id) => g.ps.findIndex((p) => p.id === id)), v.auction.lies, v.auction.cards, v.players.map((p) => [p.budget, p.spyLeft])]; };
+    rejects(() => fake.act(fake.ps[0], 'card', { key: 'fspy', target: 'x:iyi' }), /seç/);
+    real.act(real.ps[0], 'spy'); fake.act(fake.ps[0], 'card', { key: 'fspy', target: `${fake.ps[0].id}:iyi` });
+    real.act(real.ps[0], 'mood', { mood: 'iyi' });
+    rejects(() => fake.act(fake.ps[0], 'mood', { mood: 'iyi' }), /Seçim bitti/);
+    fake.room.auction.asks = {}; fake.room.auction.moods = { [fake.ps[0].id]: 'iyi' }; // zamanlayıcı etkilesim.js'te denenir
+    const pub = (g, i) => { const v = g.view(g.ps[i]); return [v.auction.spies.map((id) => g.ps.findIndex((p) => p.id === id)), Object.values(v.auction.moods), v.auction.lies, v.auction.cards, v.players.map((p) => [p.budget, p.spyLeft])]; };
     assert.deepEqual(pub(fake, 1), pub(real, 1));
     assert.deepEqual([fake.ps[0].budget, fake.ps[0].spyLeft, fake.view(fake.ps[0]).auction.spies, fake.view(fake.ps[0]).auction.spied], [100, 3, [], null]);
     fake.act(fake.ps[1], 'bid', { amount: 2 }); fake.act(fake.ps[0], 'pass'); fake.act(fake.ps[2], 'pass');
@@ -573,18 +610,44 @@ const tests = {
     act(ps[1], 'pass'); act(ps[2], 'pass');
     assert.deepEqual([view(null).auction.result.pid, view(null).auction.lies[0].key], [ps[0].id, 'fpass']);
   },
-  'sahte bütçe ve şişirme: rakipler yanlış görür, gerçek hesap değişmez'() {
-    for (const [target, seen] of [['az', 12], ['cok', 100]]) {
-      const { ps, act, view } = cards({ 0: ['fcash'] });
+  'sahte bütçe: sıradaki ihaleden başlar, üç ihale harcamayla birlikte tutarlı kalır, sonunda açıklanır'() {
+    for (const target of ['az', 'cok']) {
+      const g = cards({ 0: ['fcash', 'fcash'] });
+      const { room, ps, act, view } = g;
+      const next = () => { room.lots = { count: 99, at: 0 }; G.skip(room); Object.assign(room.auction, { mode: 'open', boxed: false }); for (const p of ps) room.auction.status[p.id] = 'in'; };
       ps[0].budget = 60;
       rejects(() => act(ps[0], 'card', { key: 'fcash' }), /seç/);
+      act(ps[0], 'pass'); // yarıştan çekilen de kurabilir
+      const before = JSON.stringify(blind(view(ps[1])));
       act(ps[0], 'card', { key: 'fcash', target });
-      assert.deepEqual([ps[1], null, ps[0]].map((x) => view(x).players[0].budget), [seen, seen, 60]);
-      act(ps[0], 'bid', { amount: 30 });
-      assert.equal(view(ps[1]).players[0].budget, Math.max(seen, 30));
+      assert.equal(JSON.stringify(blind(view(ps[1]))), before);
+      const shown = view(ps[0]).auction.mine.cash.as;
+      const d = shown - 60;
+      assert(Math.abs(d) >= 10 && Math.abs(d) <= 25 && d < 0 === (target === 'az'));
       act(ps[1], 'pass'); act(ps[2], 'pass');
-      assert.equal(view(ps[1]).players[0].budget, 30);
+      assert.equal(view(ps[1]).players[0].budget, 60);
+      let real = 60;
+      for (let k = 0; k < 3; k++) {
+        next();
+        const see = () => [ps[1], null].map((x) => view(x).players[0].budget);
+        assert.deepEqual([see(), view(ps[0]).players[0].budget], [[real + d, real + d], real]);
+        if (k === 0) { ps[0].cards = null; rejects(() => act(ps[0], 'card', { key: 'fcash', target }), /zaten sürüyor/); }
+        act(ps[0], 'bid', { amount: 5 }); act(ps[1], 'pass'); act(ps[2], 'pass');
+        real -= 5;
+        assert.deepEqual([see(), view(ps[1]).auction.lies.map((x) => [x.key, x.pid])], k < 2 ? [[real + d, real + d], []] : [[real, real], [['fcash', ps[0].id]]]);
+      }
+      assert.deepEqual(room.cash, {});
     }
+    // Önde olan en az teklifi kadar (Yazı turada iki katı) parası varmış gibi görünür; yoksa yalan ortaya çıkardı.
+    const g = cards({ 0: [] });
+    g.room.cash = { [g.ps[0].id]: { off: -25, left: 2, on: true } };
+    g.ps[0].budget = 50;
+    g.act(g.ps[0], 'bid', { amount: 24 });
+    assert.equal(g.view(null).players[0].budget, 25);
+    g.room.auction.coin = [g.ps[0].id];
+    assert.equal(g.view(null).players[0].budget, 48);
+  },
+  'şişirme: rakipler fazla görür, gerçek hesap değişmez'() {
     const { room, ps, act, view } = cards({ 0: ['puff'] });
     rejects(() => act(ps[0], 'card', { key: 'puff', target: 9 }), /seç/);
     act(ps[0], 'card', { key: 'puff', target: 5 });
@@ -606,7 +669,7 @@ const tests = {
     for (const key of ['disguise']) {
       const g = cards({ 0: [key] });
       const real = g.room.peek.item;
-      g.act(g.ps[0], 'card', { key });
+      g.act(g.ps[0], 'card', { key, target: 'yildiz' });
       assert.equal(g.view(g.ps[0]).auction.mine.nextVeil.item.id, real);
       next(g);
       Object.assign(g.room.auction, { mode: 'open', boxed: false });
@@ -676,7 +739,7 @@ const tests = {
   },
   'bir ihalede 1 joker + 1 blöf'() {
     const { ps, act } = cards({ 0: ['half', 'coin', 'fspy', 'fpass'] });
-    act(ps[0], 'card', { key: 'half' }); act(ps[0], 'card', { key: 'fspy' });
+    act(ps[0], 'card', { key: 'half' }); act(ps[0], 'card', { key: 'fspy', target: `${ps[1].id}:kotu` });
     rejects(() => act(ps[0], 'card', { key: 'coin' }), /tek joker/);
     rejects(() => act(ps[0], 'card', { key: 'fpass' }), /tek blöf/);
   },

@@ -127,7 +127,7 @@ const tests = {
     const g = field({ 0: ['mute', 'half'], 1: ['half', 'coin', 'fspy'] });
     guard(g, 1, 'shield');
     g.card(g.ps[0], 'mute', g.ps[1].id);
-    g.card(g.ps[1], 'half'); g.card(g.ps[1], 'fspy');
+    g.card(g.ps[1], 'half'); g.card(g.ps[1], 'fspy', `${g.ps[0].id}:iyi`);
     rejects(() => g.card(g.ps[1], 'coin'), /tek joker/);
     rejects(() => g.card(g.ps[0], 'half'), /tek joker/);
     const h = field({ 1: ['shield', 'half'] });
@@ -193,7 +193,7 @@ const tests = {
     }
     // Parası yetmediği için boşa giden Sen al sayılmaz.
     const p = field({ 0: ['force'] });
-    p.room.auction.fakeCash = { [p.ps[1].id]: 50 }; p.ps[1].budget = 5;
+    p.room.cash = { [p.ps[1].id]: { off: 50, left: 2, on: true } }; p.ps[1].budget = 5;
     p.card(p.ps[0], 'force', p.ps[1].id);
     assert.equal(p.room.stage.hits[p.ps[1].id], 0);
   },
@@ -503,6 +503,62 @@ const tests = {
     const h = field({ 0: ['half', 'fhalf'] });
     h.card(h.ps[0], 'half');
     rejects(() => h.card(h.ps[0], 'fhalf'), /kimse inanmaz/);
+  },
+  'Sahte casus: yüzler; arkadaş adına yollanan, onun gerçekten bakmasıyla aynı görünür'() {
+    const times = { real: new Set(), fake: new Set() };
+    for (let k = 0; k < 60; k++) {
+      // Aynı odada: Can gerçekten bakıyor ya da Ali onun adına yolluyor. Ece, Mert ve TV aynı şeyi görür.
+      const g = field({ 0: ['fspy'] });
+      const [a, b, c, d] = g.ps;
+      const mood = k % 2 ? 'iyi' : 'kotu';
+      twin(g, (r, who) => { G.act(r, who(0), 'card', { key: 'fspy', target: `${who(2).id}:${mood}` }); }, (r, who) => G.act(r, who(2), 'spy'), [1, 3, null], 'arkadaş adına casus');
+      assert.deepEqual([g.view(c).auction.mine.spyAs, g.view(c).auction.spied, c.budget, g.view(c).players[2].budget, g.view(c).auction.mine.ask], [true, null, 100, 100, null]);
+      assert(!JSON.stringify(g.view(c).auction).includes('fspy') && !JSON.stringify(g.view(d).auction).includes('spyAs":true'));
+      times.fake.add(g.room.auction.asks[c.id].until - Date.now());
+      clock.clear();
+      const f = field({ 0: ['fspy'] });
+      f.card(f.ps[0], 'fspy', `${f.ps[2].id}:${mood}`);
+      assert.deepEqual(f.view(f.ps[1]).auction.moods, {});
+      clock.advance(4000);
+      assert.deepEqual(f.view(f.ps[1]).auction.moods, { [f.ps[2].id]: mood });
+      g.pass(a, b, c);
+      assert.deepEqual([b, a].map((x) => g.view(x).auction.lies.map((l) => [l.pid, l.of, l.mood])), [[[null, c.id, mood]], [[a.id, c.id, mood]]]); // kimin yolladığı gece sonunda
+      clock.clear();
+    }
+    assert(times.fake.has(4000) && times.fake.size > 10); // zamanından anlaşılmasın
+    const g = field({ 0: ['fspy', 'fspy'], 1: ['swap'] });
+    const [a, b, c, d] = g.ps;
+    g.act(b, 'spy');
+    const ask = g.view(b).auction.mine.ask;
+    assert.equal(ask.until - Date.now(), 4000);
+    assert.equal(g.view(a).auction.mine.ask, null);
+    g.act(b, 'mood', { mood: 'kotu' });
+    rejects(() => g.act(b, 'mood', { mood: 'iyi' }), /bitti/);
+    assert.deepEqual(g.view(d).auction.moods, { [b.id]: 'kotu' });
+    assert(!g.view(a).myCards[0].options.some((o) => o.id.startsWith(b.id))); // bakan yeniden bakmış görünemez
+    // Kart değişirse bakış silinir ama rakiplerin gördüğü para ve hak geri gelmez: gelseydi sahte olduğu anlaşılırdı.
+    g.card(a, 'fspy', `${a.id}:iyi`);
+    const see = () => { const p = g.view(d).players[0]; return [p.budget, p.spyLeft]; };
+    const was = see();
+    g.card(b, 'swap');
+    assert.deepEqual([g.view(d).auction.spies, g.view(d).auction.moods, see()], [[], {}, was]);
+    assert.deepEqual(was, [90, 2]);
+    g.act(a, 'spy');
+    assert.deepEqual(see(), [80, 1]);
+  },
+  'Kılık değiştir: kullanılan kimlik bir daha maske olmaz; Yazı tura Şişirme ile sınırı aşmış görünmez'() {
+    const g = game({ 0: ['disguise'], 1: ['disguise'] });
+    rejects(() => g.card(g.ps[0], 'disguise'), /Yıldız mı/);
+    const c = getCategory('futbol');
+    const free = c.items.filter((x) => x.slot === c.byId[g.room.peek.item].slot && !g.room.shown.includes(x.id)).sort((x, y) => y.rating - x.rating);
+    g.card(g.ps[0], 'disguise', 'yildiz');
+    const as = g.room.veil[0].as;
+    assert(c.byId[as].rating >= free[Math.ceil(free.length * 0.2) - 1].rating);
+    for (let k = 0; k < 40; k++) { g.room.auction.bluffed = []; g.room.veil = []; g.room.masks = [as]; g.room.cards[g.ps[1].id] = ['disguise']; g.card(g.ps[1], 'disguise', 'yildiz'); assert.notEqual(g.room.veil[0].as, as); }
+    const p = field({ 0: ['coin', 'puff'] });
+    p.card(p.ps[0], 'coin'); p.card(p.ps[0], 'puff', 8);
+    p.act(p.ps[0], 'bid', { amount: 46 });
+    assert.equal(p.view(p.ps[1]).auction.high, 50);
   },
   'rastgele saldırı yağmuru: kart sayısı korunur, sınır aşılmaz, oda hiç takılmaz'() {
     const pick = (l) => l[Math.floor(Math.random() * l.length)];

@@ -19,7 +19,7 @@ const tests = {
       const g = game({ 0: [key], 2: [key], 1: ['half'] });
       g.room.seq = 5;
       g.act(g.ps[3], 'bid', { amount: 7 });
-      const target = G.CARDS[key].attack || G.CARDS[key].targets ? g.ps[1].id : undefined;
+      const target = G.CARDS[key].attack || G.CARDS[key].targets ? g.ps[1].id : G.CARDS[key].options?.()[0].id;
       const play = (i) => (room, who) => G.act(room, who(i), 'card', { key, target });
       twin(g, play(0), play(2), [1, 3, null], key);
       for (const x of [g.ps[1], g.ps[2], g.ps[3], null]) assert(g.view(x).auction.cards.every((c) => c.pid === null && !('fake' in c)), key);
@@ -90,10 +90,10 @@ const tests = {
     g.pass(a, c, d);
     for (const x of [c, d, null]) assert(!g.view(x).auction.cards.length && !g.view(x).auction.lies.length);
     // Sahte bütçe açığı: yetmediği söylenmez.
-    const f = game({ 0: ['force'], 1: ['fcash'] });
+    const f = game({ 0: ['force'], 1: [] });
     f.ps[1].budget = 8;
     f.act(f.ps[2], 'bid', { amount: 10 });
-    f.card(f.ps[1], 'fcash', 'cok');
+    f.room.cash = { [f.ps[1].id]: { off: 20, left: 2, on: true } };
     const sent = [];
     const look = () => [1, 2, 3, null].map((i) => flat(f.view(i == null ? null : f.ps[i])));
     const before = look();
@@ -203,8 +203,11 @@ const tests = {
       const all = c.items.filter((x) => x.slot === slot).map((x) => x.id);
       const left = all.filter((id) => !g.room.shown.includes(id)).slice(0, 3);
       g.room.shown = all.filter((id) => !left.includes(id)); // geriye görülmemiş üç kişi kalsın
-      g.card(g.ps[0], 'disguise');
+      const kind = k % 2 ? 'yildiz' : 'vasat';
+      g.card(g.ps[0], 'disguise', kind);
       assert(left.includes(g.room.veil[0].as));
+      const sorted = left.map((id) => c.byId[id].rating).sort((x, y) => y - x);
+      assert.equal(c.byId[g.room.veil[0].as].rating, sorted[kind === 'yildiz' ? 0 : 1]);
     }
   },
   'zehir ve doping: satışta ad yok, iz satışta çıkar'() {

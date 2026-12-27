@@ -31,6 +31,8 @@ const guessOf = (room, p, h) => {
   const base = a.spies.includes(p.id) ? h.cat.byId[a.item].rating : see.box ? 80 : estimate(room, p, see.id);
   return base - (a.poison?.includes(p.id) ? 10 : 0) + (a.doping?.includes(p.id) ? 5 : 0);
 };
+// Yazı tura açıksa parasının yarısına kadar.
+const capOf = (a, p) => (a.coin?.includes(p.id) ? Math.floor(p.budget / 2) : p.budget);
 // Gözden çıkardığı fiyat. İndirim açıksa daha yükseğe çıkar; dürbünde daha iyisini gördüyse parasını saklar.
 function limit(room, p, est, left) {
   const a = room.auction;
@@ -38,8 +40,8 @@ function limit(room, p, est, left) {
   let want = (p.budget / left) * (0.3 + Math.max(0, (est - 72) / 18) ** 2 * 2.4) * mood * styleOf(p).bid;
   if (a.half?.includes(p.id)) want *= 1.7;
   const next = a.scope?.[p.id];
-  if (next) want *= estimate(room, p, next) > est + 4 ? 0.75 : 1.15;
-  return Math.min(p.budget, Math.round(want));
+  if (next) want *= next.lo + 2 > est + 4 ? 0.75 : 1.15;
+  return Math.min(capOf(a, p), Math.round(want));
 }
 
 // İhale kartı (joker ya da blöf): [anahtar, hedef] ya da null.
@@ -78,7 +80,7 @@ function playCard(room, p, h, bluff) {
     bomb: () => roll('bomb') < 0.12 && richest('bomb'),
     poison: () => !lead && est >= 84 && price > max * (falling ? 1.3 : 1) && price >= dear && roll('poison') < 0.35,
     doping: () => est >= 83 && (lead || falling) && price <= max && roll('doping') < 0.5,
-    fspy: () => est >= 80 && roll('fspy') < 0.2,
+    fspy: () => est >= 80 && roll('fspy') < 0.2 && anyOf('fspy'),
     fbid: () => est >= 80 && high >= dear * 0.5 && high < max * 1.5 && roll('fbid') < 0.35 && anyOf('fbid'),
     escape: () => lead && high >= dear && high > max * 0.8 && roll('escape') < 0.5,
     fpass: () => high > 0 && high < max && est >= 83 && roll('fpass') < 0.3 && anyOf('fpass'),
@@ -86,7 +88,7 @@ function playCard(room, p, h, bluff) {
     puff: () => high > 0 && high + 3 < max && roll('puff') < 0.45 && anyOf('puff'),
     fneedle: () => (lead || est < 80) && roll('fneedle') < 0.3,
     fhalf: () => est >= 80 && !lead && high < max && roll('fhalf') < 0.35,
-    disguise: () => roll('disguise') < 0.15,
+    disguise: () => roll('disguise') < 0.15 && anyOf('disguise'),
     ifra: () => roll('ifra') < 0.2 && anyTarget('ifra'),
   };
   for (const k of hand) {
@@ -159,13 +161,13 @@ function decide(room, p, h) {
     const max = limit(room, p, est, left);
     const passes = room.stage.passes[p.id] || 0;
     if (a.mode === 'duel') {
-      const top = Math.min(p.budget, Math.round(max * (0.85 + hash(p.id, a.n, 'düello') * 0.35)));
+      const top = Math.min(capOf(a, p), Math.round(max * (0.85 + hash(p.id, a.n, 'düello') * 0.35)));
       if (a.bidder === p.id) return ['seal', { amount: Math.max(a.high, top) }];
       return ['seal', { amount: top > a.high ? top : 0 }];
     }
-    if (a.mode === 'sealed') return ['seal', { amount: est < 75 && passes > 0 ? 0 : Math.min(p.budget, Math.max(est >= 75 ? 1 : 0, Math.round(max * (0.6 + hash(p.id, a.n, 'seal') * 0.35)))) }];
+    if (a.mode === 'sealed') return ['seal', { amount: est < 75 && passes > 0 ? 0 : Math.min(capOf(a, p), Math.max(est >= 75 ? 1 : 0, Math.round(max * (0.6 + hash(p.id, a.n, 'seal') * 0.35)))) }];
     // Ters artırma: fiyat gözden çıkardığına inince basar.
-    if (a.mode === 'reverse') return est < 78 && passes > 0 ? ['pass'] : est < 75 ? null : h.price <= Math.max(max, passes || !p.budget ? 0 : 1) ? ['grab', {}] : null;
+    if (a.mode === 'reverse') return est < 78 && passes > 0 ? ['pass'] : est < 75 ? null : h.price <= Math.max(max, passes || !capOf(a, p) ? 0 : 1) ? ['grab', {}] : null;
     // Gözü bağlıysa fiyatı bilmeden bir kez yüksek dener; tutmazsa bekler.
     if (h.dark(p)) return est < 78 ? ['pass'] : max >= 1 ? ['bid', { amount: Math.max(1, Math.round(max * (0.5 + hash(p.id, a.n, 'körebe') * 0.4))) }] : null;
     // Zayıf kartta pas hakkını harcar; sonradan daha iyisi çıkabilir.
@@ -175,7 +177,7 @@ function decide(room, p, h) {
       const step = Math.random() < 0.4 ? 1 : Math.max(1, Math.round(high * st.step * (0.5 + Math.random())) + Math.floor(Math.random() * 3));
       return ['bid', { amount: Math.max(min, Math.min(max, high + step)) }];
     }
-    if (high === 0 && p.budget >= min && passes === 0 && est >= 75) return ['bid', { amount: min }];
+    if (high === 0 && capOf(a, p) >= min && passes === 0 && est >= 75) return ['bid', { amount: min }];
     return ['pass'];
   }
 

@@ -8,7 +8,7 @@
 // whisper: yalnız yapan ve hedefi bilir, diğerleri olağan bir hamle görür. Fiyat ve görünüm etkileri game.js içindedir.
 // Yeni kart: etkisi aşağıdaki tabloya, sınıfı ve etkileşim kuralları META tablosuna yazılır.
 const RULES = {
-  raise: 5, hammer: 3000, poison: -10, doping: 5, force: 3, fake: [3, 8], puff: [3, 8],
+  raise: { share: 0.2, min: 3, max: 8 }, hammer: 3000, poison: -10, doping: 5, force: 3, fake: [3, 8], puff: [3, 8], cash: 3, range: 5,
 };
 // Kart sınıfları. Dağıtım ve kart değiştirme sınıfa göre yapılır.
 const CLASSES = {
@@ -30,9 +30,9 @@ const DEAL = [
 // mix: başka kart ya da kuralla karşılaşınca ne olur. Mevcut etkileri anlatır, değiştirmez.
 const META = {
   half: { cls: 'ekonomi', short: 'Kazanırsan yarı fiyat', when: 'Yarıştayken',
-    mix: { coin: 'Önce yarı fiyat, sonra para atılır.', raise: 'Kabartma yarıya inmez, sonra eklenir.' } },
-  raise: { cls: 'ekonomi', short: 'Öndeki alırsa $5 fazla öder', when: 'Bir rakip öndeyken',
-    mix: { half: 'Yarı fiyattan sonra eklenir.', coin: 'Para atıldıktan sonra eklenir.', fbid: 'Kart öncekine kalırsa ona geçmez.', escape: 'Kart öncekine kalırsa ona geçmez.' } },
+    mix: { raise: 'Pay, yarıya inmemiş ihale fiyatından hesaplanır.', fhalf: 'Rakipler ikisini ayırt edemez.' } },
+  raise: { cls: 'ekonomi', short: 'Öndeki alırsa sana pay öder', when: 'Bir rakip öndeyken',
+    mix: { half: 'Pay, ihale fiyatından hesaplanır.', coin: 'Kart bedavaya gelse de pay ödenir.', fbid: 'Kart öncekine kalırsa pay düşer.', escape: 'Kart öncekine kalırsa pay düşer.' } },
   doping: { cls: 'ekonomi', short: 'Satıştaki kart +5 puan', when: 'Yarıştayken',
     mix: { poison: 'Toplanır.', bomb: 'Toplanır.', doping: 'İki kişi yaparsa bir kez sayılır.', swap: 'Yeni gelen karta geçer.' } },
   mute: { cls: 'saldiri', short: 'Rakip teklif veremez', when: 'Yarıştayken',
@@ -50,29 +50,29 @@ const META = {
   grabcard: { cls: 'saldiri', short: 'Rakipten bir kart çal', when: 'Her ihalede',
     mix: { grabcard: 'Sende olan kart çalınmaz.' } },
   hammer: { cls: 'savunma', short: 'Kalan süre 3 saniye', when: 'Teklif varken',
-    mix: { force: 'Yeni teklif sayılır, süre uzar.' } },
+    mix: { force: 'Yeni teklif sayılır, süre 3 saniyeye döner.', swap: 'Yeni gelen karta 5 saniye verilir.', fspy: 'Süre en fazla 3 saniye olur.' } },
   shield: { cls: 'savunma', short: 'İlk saldırıyı engeller', when: 'Her ihalede kurulur',
     mix: { bomb: 'Bomba atanın elinde kalır.', mute: 'Engeller.', blind: 'Engeller.', redcard: 'Engeller.', force: 'Engeller.', grabcard: 'Engeller.', mirror: 'Aynı anda yalnız biri kurulu olur.', ifra: 'İz görünmez, İftira harcanmaz.' } },
   mirror: { cls: 'savunma', short: 'İlk saldırıyı geri çevirir', when: 'Her ihalede kurulur',
     mix: { bomb: 'Bomba atanın elinde kalır.', mute: 'Geri çevirir.', blind: 'Geri çevirir.', redcard: 'Geri çevirir.', force: 'Geri çevirir.', grabcard: 'Geri çevirir: atanın bir kartı sana geçer.', shield: 'Aynı anda yalnız biri kurulu olur.', ifra: 'Saldırı, adı kullanılan kişiye döner.' } },
   antidote: { cls: 'savunma', short: 'Eksi puanı siler', when: 'Her ihalede',
     mix: { poison: 'Siler.', bomb: 'Kadrondaki kartın bomba eksisini siler.', doping: 'Artı puana dokunmaz.', fneedle: 'Boşa gider.' } },
-  scope: { cls: 'bilgi', short: 'Sıradakini gör', when: 'Sırada kart varken',
+  scope: { cls: 'bilgi', short: 'Sıradakini ve aralığını gör', when: 'Sırada kart varken',
     mix: { swap: 'Değiştir kullanılırsa bilgi silinir.', disguise: 'Dürbün gerçeği gösterir.' } },
   coin: { cls: 'ekonomi', short: 'Ya bedava ya iki katı', when: 'Yarıştayken',
-    mix: { half: 'Yarı fiyattan sonra atılır.', raise: 'Kabartma en son eklenir.' } },
+    mix: { raise: 'Kart bedavaya gelse de pay ödenir.', force: 'Paranın yarısını aşan teklif üstüne atılamaz.', puff: 'Şişen fiyat da paranın yarısını geçemez.' } },
   swap: { cls: 'risk', short: 'Kart gider, sıradaki gelir', when: 'Sırada kart varken',
     mix: { scope: 'Eski bilgi silinir.', disguise: 'Sıradakine kurulan perde onunla gelir.', yalan: 'Teklif aynı kaldığı için suçlama sürer.' } },
   towheel: { cls: 'risk', short: 'İhale iptal, kart çarka', when: 'İki kişi varken',
     mix: { fbid: 'Teklifler boşa gider.', yalan: 'İhale iptal sayılır, suçlama hakkı geri verilir.' } },
-  fspy: { cls: 'blof', short: 'Puana bakmış görün', when: 'Casus hakkın varken',
-    mix: { fcash: 'Görünen paradan casus ücreti de düşer.', swap: 'Değiştir kullanılırsa silinir.' } },
+  fspy: { cls: 'blof', short: 'Biri puana bakmış görünsün', when: 'Casus hakkı varken',
+    mix: { fcash: 'Görünen paradan casus ücreti de düşer.', swap: 'Yeni karta bakılmamış sayılır.' } },
   fbid: { cls: 'blof', short: 'Almadan fiyatı yükselt', when: 'Bir rakip öndeyken',
     mix: { duel: 'Düello başlatacak kadar yükseltilemez.', escape: 'Üst üste gelirse gerçek teklife kadar geri gidilir.', yalan: 'Teklif öndeyken yakalanabilir.' } },
   fpass: { cls: 'blof', short: 'Çekilmiş görün', when: 'Önde değilken',
     mix: { mute: 'Rakip seni susturamaz; istersen susturulmuş görünürsün.', ifra: 'Susturulmuş görünürsen iftira ettiğin kişi suçlu görünür.' } },
-  fcash: { cls: 'blof', short: 'Paranı yanlış göster', when: 'Her ihalede',
-    mix: { fspy: 'Etkiler toplanır.', fbid: 'Öndeyken en az teklifin kadar paran görünür.' } },
+  fcash: { cls: 'blof', short: '3 ihale paranı yanlış göster', when: 'Her ihalede',
+    mix: { fspy: 'Etkiler toplanır.', coin: 'Öndeyken en az teklifinin iki katı paran görünür.', fbid: 'Öndeyken en az teklifin kadar paran görünür.' } },
   puff: { cls: 'blof', short: 'Teklifin fazla görünsün', when: 'Teklif vermeden önce',
     mix: { duel: 'Düello başlarsa şişirilen fiyat gerçek olur.', yalan: 'Şişirme sürerken yakalanabilir.' } },
   escape: { cls: 'blof', short: 'Öndeyken gizlice kaç', when: 'Sen öndeyken',
@@ -102,13 +102,15 @@ module.exports = (g) => {
   const span = ([lo, hi]) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
   const armed = (room, p) => (room.guards?.[p.id] ? 'Zaten kurulu bir savunman var.' : null);
   const noNext = (room) => (g.nextUp(room) ? null : 'Bu turda sırada kimse yok.');
-  // Sıradaki kart yerine rakiplere gösterilecek kayıt: mümkünse daha iyi biri.
-  function double(room) {
+  // Sıradaki kart yerine rakiplere gösterilecek kayıt. Bu maçta görülen ya da daha önce maske olan biri seçilmez: yalan hemen anlaşılırdı.
+  // yildiz: mevkinin en iyi beşte biri; vasat: ortanın altı (en dipteki değil, o da inandırıcı olmaz).
+  function double(room, kind) {
     const c = g.cat(room);
     const real = c.byId[g.nextUp(room)];
-    const free = c.items.filter((x) => x.slot === real.slot && x.id !== real.id && x.id !== room.auction.item && !g.owned(room).has(x.id) && !room.shown.includes(x.id)); // bu maçta görülen biri çıkarsa yalan hemen anlaşılır
-    const better = free.filter((x) => x.rating >= real.rating + 4);
-    return g.pick(better.length ? better : free);
+    const free = c.items.filter((x) => x.slot === real.slot && x.id !== real.id && x.id !== room.auction.item && !g.owned(room).has(x.id) && !room.shown.includes(x.id) && !room.masks?.includes(x.id)).sort((x, y) => y.rating - x.rating);
+    const top = Math.ceil(free.length * 0.2);
+    const low = free.slice(Math.max(top, Math.floor(free.length * 0.55)), Math.ceil(free.length * 0.85));
+    return g.pick(kind === 'yildiz' ? free.slice(0, top) : low.length ? low : free.slice(-1));
   }
 
   const jokers = {
@@ -117,12 +119,18 @@ module.exports = (g) => {
       use: (room, p, a) => { a.half = add(a.half, p.id); },
     },
     coin: {
-      icon: '🎰', name: 'Yazı tura', desc: 'Kazanırsan para atılır: ya bedava alırsın ya iki katını ödersin.', rounds: ALL,
+      icon: '🎰', name: 'Yazı tura', desc: 'Bu ihalede paranın en fazla yarısını teklif edebilirsin. Kazanırsan para atılır: ya bedava alırsın ya iki katını ödersin.', rounds: ALL,
+      block: (room, p, a) => g.coinBlock(room, p, a),
       use: (room, p, a) => { a.coin = add(a.coin, p.id); },
     },
     scope: {
-      icon: '🔭', name: 'Dürbün', desc: 'Sırada kim var, sadece sen görürsün. Puanı görünmez.', rounds: ALL, seated: false, block: noNext,
-      use: (room, p, a) => { a.scope = { ...a.scope, [p.id]: g.nextUp(room) }; },
+      icon: '🔭', name: 'Dürbün', desc: `Sırada kim var, puanı hangi ${R.range} puanlık aralıkta, sadece sen görürsün.`, rounds: ALL, seated: false, block: noNext,
+      use: (room, p, a) => {
+        const item = g.nextUp(room);
+        const lo = Math.max(40, Math.min(100 - R.range, g.cat(room).byId[item].rating - g.rnd(R.range))); // gerçek puan aralığın neresinde, belli değil
+        a.scope = { ...a.scope, [p.id]: { item, lo } };
+        room.scoped = { ...room.scoped, [p.id]: { item, lo } }; // o kart satışa gelince hatırlatılır
+      },
     },
     mute: {
       icon: '🤐', name: 'Sustur', anon: true, desc: 'Seçtiğin rakip bu ihalede artık teklif veremez. Öndekine işlemez.', rounds: [...OPEN, 'sealed', 'reverse'], seated: false, // çekilen de susturabilir: yoksa üç kişide kimin yaptığı hemen belli olurdu
@@ -141,11 +149,11 @@ module.exports = (g) => {
       use: (room, p, a, target) => g.cure(room, p, target),
     },
     raise: {
-      icon: '💸', name: 'Kabart', desc: `Şu an önde olan alırsa $${R.raise} fazla öder.`, rounds: [...OPEN, 'duel'], seated: false, leader: true,
+      icon: '💸', name: 'Kabart', desc: `Şu an önde olan alırsa, fiyatın %20’sini sana öder ($${R.raise.min}-${R.raise.max}).`, rounds: [...OPEN, 'duel'], seated: false, leader: true,
       block: (room, p, a) => (!a.bidder ? 'Henüz önde olan yok.' : a.bidder === p.id ? 'Önde sen varsın, kendine kullanamazsın.' : null),
       use: (room, p, a, target) => {
         if (target && target !== a.bidder) fail('Önde olan değişti, tekrar bak.');
-        a.raise = { ...a.raise, [a.bidder]: (a.raise?.[a.bidder] || 0) + R.raise };
+        a.raise = add(a.raise, { by: p.id, of: a.bidder });
         return a.bidder;
       },
     },
@@ -153,9 +161,9 @@ module.exports = (g) => {
       icon: '🫵', name: 'Sen al', anon: true, whisper: true, desc: `Fiyat $${R.force} artar ve teklif seçtiğin rakibin olur. Diğerleri onu kendi teklifi sanar. Parası yetmezse kart boşa gider.`, rounds: OPEN, seated: false,
     },
     hammer: {
-      icon: '⏱️', name: 'Çekiç', desc: 'Kalan süre 3 saniyeye iner. Yeni teklif gelirse süre yine uzar.', rounds: OPEN, seated: false,
+      icon: '⏱️', name: 'Çekiç', desc: 'Kalan süre 3 saniyeye iner. Bu ihalede her yeni teklif süreyi en fazla 3 saniyeye getirir.', rounds: OPEN, seated: false,
       block: (room, p, a) => (!a.high ? 'Önce biri teklif vermeli.' : a.deadline - Date.now() <= R.hammer ? 'Zaten 3 saniyeden az kaldı.' : null),
-      use: (room, p, a) => { a.deadline = 0; a.total = R.hammer; g.extend(room, R.hammer); },
+      use: (room, p, a) => { a.hammer = true; a.deadline = 0; a.total = R.hammer; g.extend(room, R.hammer); },
     },
     poison: {
       icon: '☠️', name: 'Zehir', anon: true, touch: true, desc: `Satıştaki kart ${-R.poison} puan düşer. Herkes “Biri bu karta dokundu” görür, ne olduğu satılınca çıkar. Sen alırsan sana da işler.`, rounds: ALL, seated: false, secret: true,
@@ -192,14 +200,23 @@ module.exports = (g) => {
   const NAMED = (k) => !jokers[k].anon && !jokers[k].secret; // kullananın adı herkese yazılan jokerler
   const bluffs = {
     fspy: {
-      icon: '🕵️', name: 'Sahte casus', desc: 'Herkese casusla puana bakmış görünürsün ama bakmadın. Bedava, casus hakkın gitmez.', rounds: ALL,
-      block: (room, p, a) => (a.spies.includes(p.id) ? 'Puana zaten gerçekten baktın.' : p.spyLeft < 1 || p.budget < g.SPY_COST ? 'Casusa hakkın ya da paran yok, kimse inanmaz.' : null),
-      use: (room, p, a) => { a.fakeSpies = add(a.fakeSpies, p.id); if (a.mode !== 'reverse') g.extend(room, 5000); },
+      icon: '🕵️', name: 'Sahte casus', desc: 'Sen ya da seçtiğin arkadaşın casusla puana bakmış görünür. Yüzünü de sen seçersin. Bedava, casus hakkı gitmez.', rounds: ALL,
+      options: (room, p) => g.spyFaces(room, p).flatMap((x) => [['iyi', '🤩 Çok iyi'], ['kotu', '😬 Kötü']].map(([m, t]) => ({ id: `${x.id}:${m}`, label: `${x.id === p.id ? 'Sen' : x.name}: ${t}` }))),
+      block: (room, p) => need(g.spyFaces(room, p), 'Casusa hakkı ve parası olan kalmadı, kimse inanmaz.'),
+      use: (room, p, a, target) => {
+        const [id, mood] = String(target || '').split(':');
+        if (!g.spyFaces(room, p).some((x) => x.id === id) || !['iyi', 'kotu'].includes(mood)) fail('Kim bakmış, yüzü nasıl görünsün, seç.');
+        a.fakeSpies = add(a.fakeSpies, { pid: id, by: p.id, mood });
+        g.looked(a, id);
+        g.askMood(room, id, mood);
+        if (a.mode !== 'reverse') g.extend(room, 5000);
+        return target;
+      },
     },
     fbid: {
       icon: '💰', name: 'Sahte teklif', desc: `Fiyatı seçtiğin kadar ($${R.fake[0]}-${R.fake[1]}) yükseltirsin. Kimse geçmezse kart sana kalmaz, bir önceki teklif verene onun fiyatından gider.`, rounds: OPEN, bids: true,
       options: (room, p, a) => g.fakeSteps(room, p).map((n) => ({ id: n, label: `+$${n}` })),
-      block: (room, p, a) => (!a.bidder ? 'Önce başka biri teklif vermeli.' : a.bidder === p.id ? 'Önde zaten sen varsın.' : p.budget < g.shownHigh(a, p.id) + R.fake[0] ? 'Paran yetmiyor, kimse inanmaz.' : need(g.fakeSteps(room, p), 'Şu an gerçek teklif düello başlatır, sahtesi belli olur.')),
+      block: (room, p, a) => (!a.bidder ? 'Önce başka biri teklif vermeli.' : a.bidder === p.id ? 'Önde zaten sen varsın.' : g.capOf(a, p) < g.shownHigh(a, p.id) + R.fake[0] ? 'Paran yetmiyor, kimse inanmaz.' : need(g.fakeSteps(room, p), 'Şu an gerçek teklif düello başlatır, sahtesi belli olur.')),
       use: (room, p, a, target) => { g.placeBid(room, p.id, g.shownHigh(a, p.id) + choose(g.fakeSteps(room, p), Number(target), 'Kaç dolar yükselteceğini seç.'), { fake: true }); },
     },
     fpass: {
@@ -214,18 +231,19 @@ module.exports = (g) => {
       },
     },
     fcash: {
-      icon: '💵', name: 'Sahte bütçe', desc: 'Bu ihale boyunca rakipler paranı yanlış görür: çok az ya da çok fazla.', rounds: ALL,
+      icon: '💵', name: 'Sahte bütçe', desc: `Sıradaki ihaleden başlayarak ${R.cash} ihale boyunca rakipler paranı yanlış görür. Harcadıkça o da düşer, sonunda ortaya çıkar.`, rounds: ALL, seated: false, quiet: true,
+      block: (room, p) => (room.cash?.[p.id] ? 'Sahte bütçen zaten sürüyor.' : need(g.cashOptions(room, p), 'Paranı inandırıcı şekilde değiştiremezsin.')),
       options: (room, p) => g.cashOptions(room, p).map(([id, n]) => ({ id, label: `${id === 'az' ? 'Az' : 'Çok'} göster: $${n}` })),
       use: (room, p, a, target) => {
         const hit = g.cashOptions(room, p).find(([id]) => id === target);
         if (!hit) fail('Az mı çok mu görünsün, seç.');
-        a.fakeCash = { ...a.fakeCash, [p.id]: hit[1] - p.budget };
+        room.cash = { ...room.cash, [p.id]: { off: hit[1] - p.budget, left: R.cash, on: false } };
       },
     },
     puff: {
       icon: '🎈', name: 'Şişirme', desc: `Bu ihaledeki sonraki teklifin rakiplere seçtiğin kadar ($${R.puff[0]}-${R.puff[1]}) fazla görünür. Kazanırsan gerçek fiyatı ödersin. Teklif vermezsen kart elinde kalır.`, rounds: OPEN, secret: true, quiet: true,
       options: () => span(R.puff).map((n) => ({ id: n, label: `+$${n}` })),
-      block: (room, p, a) => (a.bidder === p.id ? 'Önde zaten sen varsın. Teklif vermeden önce kullan.' : p.budget < g.shownHigh(a, p.id) + 1 + R.puff[0] ? 'Paran o kadar yok, kimse inanmaz.' : null),
+      block: (room, p, a) => (a.bidder === p.id ? 'Önde zaten sen varsın. Teklif vermeden önce kullan.' : g.capOf(a, p) < g.shownHigh(a, p.id) + 1 + R.puff[0] ? 'Paran o kadar yok, kimse inanmaz.' : null),
       use: (room, p, a, target) => { a.puffArm = { ...a.puffArm, [p.id]: choose(span(R.puff), Number(target), 'Kaç dolar fazla görünsün, seç.') }; },
     },
     escape: {
@@ -234,10 +252,12 @@ module.exports = (g) => {
       use: (room, p, a) => { a.bids.at(-1).fake = true; },
     },
     disguise: {
-      icon: '🥸', name: 'Kılık değiştir', desc: 'Sıradaki kart rakiplere başka biri gibi görünür. Gerçeği sadece sen bilirsin, satılınca maske düşer.', rounds: ALL, seated: false, secret: true, next: true, anon: true, block: noNext,
-      use: (room, p) => {
-        const as = double(room);
+      icon: '🥸', name: 'Kılık değiştir', desc: 'Sıradaki kart rakiplere bir yıldız ya da vasat biri gibi görünür. Gerçeği sadece sen bilirsin, satılınca maske düşer.', rounds: ALL, seated: false, secret: true, next: true, anon: true, block: noNext,
+      options: () => [{ id: 'yildiz', label: '🌟 Yıldız göster' }, { id: 'vasat', label: '🥱 Vasat göster' }],
+      use: (room, p, a, target) => {
+        const as = double(room, choose(['yildiz', 'vasat'], target, 'Yıldız mı vasat mı görünsün, seç.'));
         if (!as) fail('Yerine geçecek kimse kalmadı.');
+        room.masks = add(room.masks, as.id);
         veil(room, p, 'disguise', { as: as.id });
       },
     },

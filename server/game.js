@@ -32,6 +32,7 @@ const EXTRAS = ['stars', 'duel', 'form', 'spy', 'loan', 'crisis', 'cards', ...(P
 const FORM_MAX = 3; // form: reytingler her oyunda gizlice en fazla bu kadar oynar
 const SPY_COUNT = 3; // casus: oyun başına hak ve her bakışın bedeli
 const SPY_COST = 10;
+const MOOD_MS = 4000; // casusla bakanın yüz seçme süresi
 const LOAN = { limit: 5, amount: 20, cost: 0.5 }; // tefeci: bütçe limit ya da altındayken bir kez; finalde ortalamadan düşer
 const GUESS_PRIZE = 1;
 const STAR = { min: 90, bonus: Number(process.env.TAKAS_STAR) || 6 }; // kadro gücü: finalde min ve üstü her kayıt bu kadar fazla sayılır
@@ -212,12 +213,37 @@ function shownStatus(a, id, viewer) {
   if (a.mode === 'reverse') return a.muted?.includes(id) ? 'muted' : 'in';
   return st === 'in' && a.fakePass?.[id] ? a.fakePass[id] : st;
 }
-const fakeSpy = (a, id) => !!a.fakeSpies?.includes(id) && !a.spies.includes(id);
+// Sahte casus: { pid: bakmış görünen, by: kartı kullanan, mood }. gone: Değiştir ile kart değişti; bakış silinir ama görünen para ve hak geri gelmez.
+const fakeSpy = (a, id) => !!a.fakeSpies?.some((x) => x.pid === id && !x.gone) && !a.spies.includes(id);
+const spyDebt = (a, id) => (a.fakeSpies || []).filter((x) => x.pid === id && (x.gone || !a.spies.includes(id))).length;
+const spyShown = (a, p, viewer) => p.spyLeft - (live(a) && p.id !== viewer ? spyDebt(a, p.id) : 0);
+// Rakiplere göre şu an casus gönderebilecek olanlar (kartı kullanan dahil).
+const spyFaces = (room, p) => { const a = room.auction; return active(room).filter((x) => shownStatus(a, x.id, p.id) === 'in' && !a.spies.includes(x.id) && !fakeSpy(a, x.id) && spyShown(a, x, null) >= 1 && shownBudget(room, x, p.id) >= SPY_COST); };
+// Casus gönderenin yüzü: gerçekte bakan seçer (seçmezse rastgele), sahtesinde kartı kullanan seçmiştir. Çıkış zamanından ayırt edilemesin diye
+// sahtesi bazen tam süre sonunda, bazen daha önce görünür.
+function askMood(room, pid, mood = null) {
+  const a = room.auction;
+  if (a.moods?.[pid] || a.asks?.[pid]) return;
+  const ms = (mood || player(room, pid).bot) && rnd(100) >= 40 ? 1200 + rnd(MOOD_MS - 1200) : MOOD_MS;
+  const ask = { mood, until: Date.now() + ms / SPEED };
+  a.asks = { ...a.asks, [pid]: ask };
+  later(room, `mood:${pid}`, ms, () => { if (a.asks?.[pid] === ask) setMood(a, pid, mood || pick(['iyi', 'kotu'])); });
+}
+const looked = (a, id) => { if (!a.looks?.includes(id)) a.looks = [...(a.looks || []), id]; }; // herkesin gördüğü sıra
+function setMood(a, pid, mood) {
+  a.asks = { ...a.asks };
+  delete a.asks[pid];
+  a.moods = { ...a.moods, [pid]: mood };
+}
 function shownBudget(room, p, viewer) {
   const a = room.phase === 'auction' && room.auction;
-  if (p.id === viewer || !live(a)) return p.budget;
-  const n = Math.max(0, p.budget + (a.fakeCash?.[p.id] || 0) - (fakeSpy(a, p.id) ? SPY_COST : 0));
-  return a.bidder === p.id ? Math.max(n, shownHigh(a, viewer)) : n;
+  if (p.id === viewer) return p.budget;
+  // Sahte bütçe ihaleler arasında da sürer; harcadıkça gerçek parayla birlikte düşer.
+  const c = room.cash?.[p.id];
+  const n = c?.on ? Math.max(Math.min(3, p.budget), Math.min(Math.max(room.settings.budget, p.budget), p.budget + c.off)) : p.budget;
+  if (!live(a)) return n;
+  const m = Math.max(0, n - spyDebt(a, p.id) * SPY_COST);
+  return a.bidder === p.id ? Math.max(m, shownHigh(a, viewer) * (a.coin?.includes(p.id) ? 2 : 1)) : m;
 }
 // Satıştaki kayıt bu kişiye ne görünüyor: { id, box }. Kılığı kuran gerçeği görür.
 function shownItem(a, viewer) {
@@ -227,7 +253,15 @@ function shownItem(a, viewer) {
   return { id: veils.at(-1)?.as || a.item };
 }
 
-const capOf = (a, p, budget = p.budget) => budget; // teklif edebileceği en yüksek tutar
+// Teklif edebileceği en yüksek tutar: Yazı tura açıksa parasının yarısı.
+const capOf = (a, p, budget = p.budget) => (a?.coin?.includes(p.id) ? Math.floor(budget / 2) : budget);
+const overCap = (a, p) => (a.coin?.includes(p.id) ? `🎰 Yazı turada en fazla $${capOf(a, p)} verebilirsin.` : 'Bütçen yetmiyor.');
+function coinBlock(room, p, a) {
+  const half = Math.floor(p.budget / 2);
+  if (half < 1) return 'Paran çok az.';
+  if ((a.bidder === p.id ? shownHigh(a, null) : a.sealed?.[p.id] || 0) > half) return `Şu anki teklifin paranın yarısından ($${half}) fazla.`;
+  return a.mode !== 'reverse' && a.bidder !== p.id && !isBlind(a, p.id) && shownHigh(a, p.id) >= half ? `Fiyat paranın yarısını ($${half}) geçti.` : null;
+}
 const rosterSize = (room) => cat(room).slots.reduce((s, x) => s + x.count, 0);
 const loot = (room, p, id) => cardsOf(room, id).filter((k) => !cardsOf(room, p.id).includes(k));
 // Öndekinden başka, herkese göre hâlâ yarışan rakip var mı? Yoksa çekilmek ihaleyi bitirir; sahte pas da bitmeyen ihaleyle ele verirdi.
@@ -238,7 +272,7 @@ function fakeSteps(room, p) {
   const high = shownHigh(a, p.id);
   const [lo, hi] = CARD.fake;
   const out = [];
-  for (let n = lo; n <= hi; n++) if (p.budget >= high + n && !duelRival(room, [...a.bids, { pid: p.id }], high + n, p.id)) out.push(n);
+  for (let n = lo; n <= hi; n++) if (capOf(a, p) >= high + n && !duelRival(room, [...a.bids, { pid: p.id }], high + n, p.id)) out.push(n);
   return out;
 }
 // Panzehir: satıştaki kartın zehrini ya da kendi kadrondaki bir kartın eksilerini siler. Satıştaki temizse boşa gider;
@@ -295,12 +329,17 @@ function closeBluffs(room) {
   E.finishSteal(room); // Kart çal seçimi yarım kaldıysa ilk kart geçer
   for (const pid of Object.keys(a.puffArm || {})) giveBack(room, pid, 'puff');
   delete a.puffArm;
+  for (const [pid, c] of Object.entries(room.cash || {})) {
+    if (!c.on || --c.left > 0) continue;
+    delete room.cash[pid]; // süresi doldu: gerçek para görünür, yalanı açıklanır
+    a.lies = [...(a.lies || []), { pid, key: 'fcash', target: null }];
+  }
   const sold = a.state === 'sold';
   for (const x of a.lies || []) {
     const i = x.key === 'fbid' ? a.bids.findLastIndex((b) => b.fake && b.pid === x.pid) : -1; // sahte teklif ve ondan önceki fiyat
     const at = x.key === 'fhalf' ? a.cards.find((y) => y.fake && y.key === 'half' && y.pid === x.pid)?.high ?? null : null;
     note(room, {
-      t: 'bluff', n: a.n, key: x.key, by: x.pid, item: a.item, as: x.as || null, won: !!x.won, look: x.look || null, at, real: x.real ?? null, shown: x.shown ?? null, duel: !!x.duel,
+      t: 'bluff', n: a.n, key: x.key, by: x.pid, item: a.item, as: x.as || null, won: !!x.won, look: x.look || null, of: x.of || null, at, real: x.real ?? null, shown: x.shown ?? null, duel: !!x.duel,
       winner: sold ? a.bidder : null, price: sold ? a.high : null, paid: sold ? a.result?.paid ?? null : null, spied: a.spies.includes(x.pid), mode: a.mode, fake: a.bids[i]?.amount ?? null, prev: a.bids[i - 1]?.amount ?? null,
       caught: !!a.accuse?.some((y) => y.of === x.pid && y.key === x.key && y.truth),
     });
@@ -312,7 +351,9 @@ const giveBack = (room, pid, key) => { if (!player(room, pid)?.left) room.cards 
 const isBlind = (a, id) => live(a) && ['open', 'mystery'].includes(a.mode) && !!a.blind?.includes(id) && a.status[id] === 'in';
 function cashOptions(room, p) {
   const full = Math.max(room.settings.budget, p.budget); // baştaki paradan fazlasına kimse inanmaz
-  return [['az', Math.floor(p.budget * 0.2)], ['cok', Math.min(full, p.budget + Math.round(room.settings.budget * 0.4))]].filter(([, n]) => n !== p.budget);
+  const k = room.settings.budget / 100;
+  const d = Math.round((10 + ((p.budget * 7 + room.seq * 11) % 16)) * k); // $10-25; aynı ihalede hep aynı, telefonda oynamaz
+  return [['az', Math.max(Math.min(3, p.budget), p.budget - d)], ['cok', Math.min(full, p.budget + d)]].filter(([, n]) => Math.abs(n - p.budget) >= 5 * k);
 }
 
 // YALAN sadece normal açık artırmada; blöfler ihale kartlarıyla geldiği için kartlar kapalıysa o da kapalıdır.
@@ -367,16 +408,28 @@ function cardBlock(room, p, k) {
   if (!c.bluff && !c.anon && !c.secret && a.fakeHalf?.includes(p.id)) return 'Rakipler İndirim kullandın sanıyor. Adın yazan ikinci joker seni ele verir.';
   return c.block?.(room, p, a) || (E.isAttack(k) && !E.targets(room, p, k).length ? 'Şu an seçebileceğin kimse yok.' : null);
 }
-// Kazananın gerçekte ödeyeceği: önce yarı fiyat (yukarı yuvarlanır), sonra yazı tura, en son kabartma; bütçeyi aşmaz.
+// Kazananın gerçekte ödeyeceği: yarı fiyat (yukarı yuvarlanır) ya da yazı tura; bütçeyi aşmaz.
 function priceToPay(a, p) {
   let n = a.half?.includes(p.id) ? Math.ceil(a.high / 2) : a.high;
   if (a.flip) n = a.flip.win ? 0 : n * 2;
-  return Math.min(p.budget, n + (a.raise?.[p.id] || 0));
+  return Math.min(p.budget, n);
+}
+// Kabart: önde olan kazandıysa kartı kullanana ihale fiyatının beşte birini öder; elindekinden fazlası alınmaz.
+function payTolls(room, a, p) {
+  const { share, min, max } = CARD.raise;
+  for (const x of a.raise || []) {
+    const by = player(room, x.by);
+    const amount = x.of === p.id && by && !by.left ? Math.min(p.budget, Math.max(min, Math.min(max, Math.round(a.high * share)))) : 0;
+    if (!amount) continue;
+    p.budget -= amount;
+    by.budget += amount;
+    a.tolls = [...(a.tolls || []), { by: x.by, of: p.id, amount }];
+  }
 }
 
 const CARDS = makeCards({
   fail, rnd, pick, SPY_COST, active, player, owned, cat, crisisNow, bidMs, passState, bombBlock: (room) => E.bombBlock(room),
-  nextUp, cashOptions, fakeSteps, lastRival, fakeMute, shownHigh, shownStatus, extend, placeBid, swapItem, startWheel, cure,
+  nextUp, cashOptions, fakeSteps, lastRival, fakeMute, shownHigh, shownStatus, extend, placeBid, swapItem, startWheel, cure, capOf, coinBlock, spyFaces, askMood, looked,
 });
 // Saldırıların ortak yolu: hedef, nefes hakkı, İftira, Kalkan/Ayna, etki (etki.js).
 const E = makeEffects({
@@ -568,6 +621,9 @@ function resetGame(room) {
     burn: {},
     guards: {}, // kurulu savunmalar: { kişi: 'shield' | 'mirror' }
     breath: {}, // nefes hakkı bekleyenler
+    cash: {}, // Sahte bütçe: { kişi: { off: fark, left: kalan ihale, on } }
+    scoped: {}, // Dürbünle görülen kart ve puan aralığı
+    masks: [], // Kılık değiştir ile kullanılan kimlikler
     log: [], // gizli olay kaydı
     frames: {}, // hazır bekleyen iftiralar: { yapan: üstüne yıkılacak }
     truth: null,
@@ -727,10 +783,10 @@ const actions = {
     if (!Number.isFinite(amount) || amount < 1) fail('Geçersiz teklif.');
     const min = shownHigh(a, p.id) + 1;
     if (amount < min) fail(isBlind(a, p.id) ? '🙈 Yetmedi, daha yüksek dene.' : `Teklif en az $${min} olmalı.`);
-    if (amount > p.budget) fail('Bütçen yetmiyor.');
+    if (amount > capOf(a, p)) fail(overCap(a, p));
     // Şişirme hazırsa rakipler bu teklifi baştan fazla görür; parasından fazlası görünmez.
     const plus = a.puffArm?.[p.id] || 0;
-    const shown = Math.min(p.budget, amount + plus);
+    const shown = Math.min(capOf(a, p), amount + plus);
     if (shown > amount) {
       delete a.puffArm[p.id];
       a.lies = [...(a.lies || []), { pid: p.id, key: 'puff', target: null, real: amount, shown }];
@@ -748,7 +804,7 @@ const actions = {
     const now = priceNow(a);
     seen = Math.floor(Number(seen));
     const price = Number.isFinite(seen) ? Math.min(now, Math.max(seen, now - 3, 1)) : now;
-    if (price > p.budget) fail('Paran henüz yetmiyor, biraz daha düşsün.');
+    if (price > capOf(a, p)) fail(a.coin?.includes(p.id) ? overCap(a, p) : 'Paran henüz yetmiyor, biraz daha düşsün.');
     a.high = price;
     a.bidder = p.id;
     a.bids.push({ pid: p.id, amount: price });
@@ -774,7 +830,7 @@ const actions = {
     if (a.status[p.id] !== 'in') fail('Bu oyuncu için teklif veremezsin.');
     amount = Math.floor(Number(amount));
     if (!Number.isFinite(amount) || amount < 0) fail('Geçersiz teklif.');
-    if (amount > p.budget) fail('Bütçen yetmiyor.');
+    if (amount > capOf(a, p)) fail(overCap(a, p));
     if (a.mode === 'duel') {
       // Öndeki kendi teklifinin altına inemez; diğerleri ya geçer ya çekilir (0).
       if (a.bidder === p.id && amount < a.high) fail(`Teklifin $${a.high} altına inemez.`);
@@ -796,14 +852,20 @@ const actions = {
     if (p.spyLeft < 1) fail('Casus hakkın bitti.');
     if (p.budget < SPY_COST) fail(`Casus için $${SPY_COST} lazım.`);
     const held = Math.max(a.bidder === p.id ? shownHigh(a, null) : 0, a.sealed[p.id] || 0);
-    if (p.budget - SPY_COST < held) fail('Teklifin için para kalmaz.');
+    if (capOf(a, p, p.budget - SPY_COST) < held) fail('Teklifin için para kalmaz.');
     p.budget -= SPY_COST;
     p.spyLeft--;
     a.spies.push(p.id);
-    if (a.mode === 'reverse') return; // fiyat düşmeye devam eder
-    // Düşünmek için en az birkaç saniye kalsın.
-    a.deadline = Math.max(a.deadline, Date.now() + 5000);
-    setTimer(room, a.deadline - Date.now(), () => timeout(room));
+    looked(a, p.id);
+    askMood(room, p.id);
+    if (a.mode !== 'reverse') extend(room, 5000); // düşünmek için en az birkaç saniye kalsın; ters artırmada fiyat düşmeye devam eder
+  },
+  // Casusla bakanın yüzü: 🤩 ya da 😬. İstediğini seçer, doğru olmak zorunda değil.
+  mood(room, p, { mood }) {
+    const a = room.phase === 'auction' && room.auction;
+    if (!a || !a.asks?.[p.id] || a.asks[p.id].mood) fail('Seçim bitti.');
+    if (!['iyi', 'kotu'].includes(mood)) fail('Bir yüz seç.');
+    setMood(a, p.id, mood);
   },
 
   // İhale kartı: ihale başına kişi başı bir joker ve bir blöf. Reddedilirse kart yanmaz.
@@ -835,7 +897,7 @@ const actions = {
     if (c.bluff) {
       a.bluffed = [...(a.bluffed || []), p.id];
       if (c.next) room.veil.at(-1).print = print?.pid || null; // sıradaki karta yapılan, o kart gelince eklenir
-      else if (!c.quiet) a.lies = [...(a.lies || []), { pid: p.id, key, target: null, ...(key === 'fpass' && { look: hit }), ...(key === 'fneedle' && { print: print?.pid || null }) }];
+      else if (!c.quiet) a.lies = [...(a.lies || []), { pid: p.id, key, target: null, ...(key === 'fpass' && { look: hit }), ...(key === 'fspy' && { of: hit.split(':')[0], mood: hit.split(':')[1] }), ...(key === 'fneedle' && { print: print?.pid || null }) }];
     } else a.cards = [...(a.cards || []), { pid: p.id, key, target: hit, ...(c.anon && { print: print?.pid || null }), ...(dud && { dud }) }];
     return (c.secret && !c.touch) || dud ? 'secret' : null;
   },
@@ -1216,6 +1278,7 @@ function nextAuction(room) {
   };
   // Bir önceki ihalede bu kayda kılık giydirildiyse rakipler öyle görür.
   room.veil = [];
+  for (const c of Object.values(room.cash || {})) c.on = true; // sahte bütçe ihale ortasında değil, yeni ihaleyle başlar
   if (banned.length) room.auction.banned = banned;
   if (breath.length) room.auction.breath = breath;
   if (veils.length) Object.assign(room.auction, { veils, lies: veils.map(veilLie) });
@@ -1249,8 +1312,9 @@ function unmask(a, id) {
   if (a.fakePass) delete a.fakePass[id];
 }
 // Süreyi en az ms kalacak şekilde uzatır.
-function extend(room, ms) {
+function extend(room, ms, free) {
   const a = room.auction;
+  if (a.hammer && !free) ms = Math.min(ms, CARD.hammer); // Çekiç vurulduysa süre en fazla 3 saniyeye döner
   a.deadline = Math.max(a.deadline, Date.now() + ms);
   setTimer(room, a.deadline - Date.now(), () => timeout(room));
 }
@@ -1262,7 +1326,7 @@ function placeBid(room, id, amount, { fake, forced, shown } = {}) {
   a.bidSeq = (a.bidSeq || 0) + 1; // teklifin kimliği: suçlama bu numaraya bağlanır
   a.bids.push({ id: a.bidSeq, pid: id, amount, ...(fake && { fake }), ...(forced && { forced }), ...(shown && { shown }) });
   unmask(a, id);
-  a.total = bidMs(room);
+  a.total = a.hammer ? Math.min(CARD.hammer, bidMs(room)) : bidMs(room);
   a.deadline = Math.max(a.deadline, Date.now() + a.total);
   if (!checkResolve(room) && (fake || !startDuel(room))) extend(room, 0);
 }
@@ -1286,7 +1350,7 @@ function duelRival(room, bids, high, bidder) {
   const ids = [...new Set(last.map((b) => b.pid))];
   if (last.length < DUEL.bids || ids.length !== 2 || high < room.settings.budget * DUEL.share) return null;
   const rival = player(room, ids.find((id) => id !== bidder));
-  return !rival || shownStatus(a, rival.id, null) !== 'in' || rival.budget <= high ? null : rival;
+  return !rival || shownStatus(a, rival.id, null) !== 'in' || capOf(a, rival) <= high ? null : rival;
 }
 function startDuel(room) {
   const a = room.auction;
@@ -1424,6 +1488,7 @@ function sell(room) {
   if (a.coin?.includes(p.id)) a.flip = { pid: p.id, win: rnd(2) === 1 };
   const paid = priceToPay(a, p);
   p.budget -= paid;
+  payTolls(room, a, p);
   // Sen al tuttu: kart, teklifi kendi vermeyen kişiye kaldı.
   const push = a.mode !== 'duel' && a.bids.at(-1)?.forced && room.log?.findLast((x) => x.key === 'force' && x.n === a.n && x.hit === p.id);
   if (push) push.out = { pid: p.id, item: a.item, price: a.high, paid };
@@ -1434,7 +1499,7 @@ function sell(room) {
   a.hits = Object.keys(a.guesses).filter((id) => a.guesses[id] === a.high && player(room, id) && !player(room, id).left);
   for (const id of a.hits) { player(room, id).budget += GUESS_PRIZE; player(room, id).guessed++; }
   settleLies(room);
-  setTimer(room, (room.settings.fast ? 2300 : 2800) + (a.fx.length || a.flip || a.boom ? 900 : 0) + showLies(a), () => nextAuction(room));
+  setTimer(room, (room.settings.fast ? 2300 : 2800) + (a.fx.length || a.flip || a.boom || a.tolls ? 900 : 0) + showLies(a), () => nextAuction(room));
 }
 
 // Değiştir: satıştaki gider, sıradaki aynı fiyatla yerine geçer. Eski karta bakanların bilgisi yenisi için geçmez.
@@ -1448,10 +1513,10 @@ function swapItem(room) {
   a.lies = [...(a.lies || []), ...veils.map(veilLie)];
   const ev = room.log?.at(-1);
   if (ev?.key === 'swap') ev.now = a.item;
-  Object.assign(a, { spies: [], fakeSpies: [], scope: null });
+  Object.assign(a, { spies: [], fakeSpies: (a.fakeSpies || []).map((x) => ({ ...x, gone: true })), moods: {}, asks: {}, looks: [], scope: null });
   const next = drawItem(room, slot.key);
   room.peek = next && next.id !== a.item ? { slot: slot.key, item: next.id } : null;
-  if (a.mode !== 'reverse') extend(room, 5000); // yeni karta karar verecek zaman kalsın
+  if (a.mode !== 'reverse') extend(room, 5000, true); // yeni karta karar verecek zaman kalsın
 }
 
 function noBid(room) {
@@ -1558,6 +1623,7 @@ const protectCount = (room) => Math.min(room.players.length, room.settings.fast 
 
 function startProtect(room) {
   E.fizz(room); // havuz erken bittiyse elde bomba kalmasın
+  room.cash = {}; // ihaleler bitti, herkesin gerçek parası görünür
   room.phase = 'protect';
   room.protect = {};
   room.captain = {};
@@ -1676,6 +1742,7 @@ function leaveMidGame(room, p) {
   const a = room.auction;
   if (a?.steal && [a.steal.by, a.steal.from].includes(p.id)) E.finishSteal(room);
   E.gone(room, p);
+  if (room.cash) delete room.cash[p.id];
   if (room.phase === 'auction' && a && a.mode === 'sealed') {
     delete a.status[p.id];
     delete a.sealed[p.id];
@@ -2027,7 +2094,7 @@ function view(room, pid, connected) {
       online: !!p.bot || connected.has(p.id),
       bot: !!p.bot,
       left: !!p.left,
-      spyLeft: p.spyLeft - (live(a) && p.id !== pid && fakeSpy(a, p.id) ? 1 : 0),
+      spyLeft: spyShown(a, p, pid),
       loan: !!p.loan,
       hasPenalty: !!p.penalty,
       roster: p.roster.map((r) => ({ ...item(r.itemId), price: r.price, boost: r.boost, via: r.via, chem: chem[r.itemId] || 0 })),
@@ -2061,21 +2128,24 @@ function view(room, pid, connected) {
       accuse: ended ? (a.accuse || []).map((x) => (x.void ? { by: x.by, of: x.of, amount: x.amount, void: true } : { by: x.by, of: x.of, amount: x.amount, truth: x.truth, key: x.key, paid: x.paid })) : [],
       status: Object.fromEntries(Object.keys(a.status).map((id) => [id, shownStatus(a, id, pid)])),
       total: a.total,
-      spies: live(a) ? [...(a.spies || []), ...(a.fakeSpies || []).filter((id) => id !== pid && fakeSpy(a, id))] : a.spies || [],
+      spies: live(a) ? (a.looks || a.spies || []).filter((id) => a.spies.includes(id) || (id !== pid && fakeSpy(a, id))) : a.spies || [], // sıra da ele vermez
+      moods: a.moods || {}, // casusla bakanların yüzü
+      hammer: !!a.hammer,
       spied: pid && !a.lot && a.spies?.includes(pid) ? c.byId[a.item].rating : null,
       myGuess: a.guesses?.[pid] ?? null,
       guesses: a.state === 'sold' ? a.guesses : null,
       hits: a.hits || [],
       cards: (a.cards || []).map((x) => cardView(a, x, pid)).filter(Boolean),
-      half: live(a) ? [...(a.half || []), ...(a.fakeHalf || []).filter((id) => id !== pid)] : a.half || [],
+      half: live(a) ? (a.cards || []).filter((x) => x.key === 'half' && (!x.fake || x.pid !== pid)).map((x) => x.pid) : a.half || [],
       touches: a.touches || 0, // karta kaç kez dokunuldu: zehir mi, doping mi, numara mı, burada yazmaz
       cures: ended ? a.cures || [] : [],
-      raise: a.raise || {},
+      raise: a.raise || [], // [{ by, of }]
+      tolls: a.tolls || [],
       coin: a.coin || [],
       flip: a.flip || null,
       // Kimin yaptığı yazılmaz: sadece kendi işin (mine) ve kalan parmak izleri.
       fx: shown ? (a.fx || []).map((x) => ({ key: x.key, amount: x.amount, mine: !!pid && x.by.includes(pid), prints: x.prints || [] })) : [],
-      lies: ended ? (a.lies || []).map((x) => { const anon = !!CARDS[x.key]?.anon; return { ...x, pid: anon && x.pid !== pid ? null : x.pid, as: x.as ? item(x.as) : null }; }) : [],
+      lies: ended ? (a.lies || []).map((x) => { const anon = !!CARDS[x.key]?.anon || (!!x.of && x.of !== x.pid); return { ...x, pid: anon && x.pid !== pid ? null : x.pid, as: x.as ? item(x.as) : null }; }) : [],
       // Sadece sahibine: bu ihalede yaptığı blöf, çaldığı kart ve kurduğu perdeler.
       mine: pid && live(a) ? {
         bluff: a.lies?.find((x) => x.pid === pid && !CARDS[x.key]?.next)?.key || null,
@@ -2089,9 +2159,13 @@ function view(room, pid, connected) {
         puffed: a.bidder === pid && shownHigh(a, null) !== a.high ? shownHigh(a, null) : null,
         lieBlock: lieOn(room) ? lieBlock(room, player(room, pid)) : null,
         accused: (a.accuse || []).filter((x) => x.by === pid).map((x) => ({ of: x.of, amount: x.amount }))[0] || null,
-        cash: a.fakeCash?.[pid] != null ? shownBudget(room, player(room, pid), null) : null,
+        cash: room.cash?.[pid] ? { as: room.cash[pid].on ? shownBudget(room, player(room, pid), null) : player(room, pid)?.budget + room.cash[pid].off, left: room.cash[pid].left, on: room.cash[pid].on } : null,
+        cap: a.coin?.includes(pid) ? capOf(a, player(room, pid)) : null,
+        ask: a.asks?.[pid] && !a.asks[pid].mood ? { until: a.asks[pid].until } : null, // casus yüzünü seçme
+        spyAs: a.fakeSpies?.some((x) => x.pid === pid && x.by !== pid && !x.gone) || false, // biri senin adına casus yolladı
+        range: room.scoped?.[pid]?.item === a.item ? [room.scoped[pid].lo, room.scoped[pid].lo + CARD.range - 1] : null,
       } : null,
-      scoped: pid && a.scope?.[pid] ? item(a.scope[pid]) : null, // dürbün: sadece bakana
+      scoped: pid && a.scope?.[pid] ? { ...item(a.scope[pid].item), lo: a.scope[pid].lo, hi: a.scope[pid].lo + CARD.range - 1 } : null, // dürbün: sadece bakana
       mode: see.box && a.mode === 'open' ? 'mystery' : a.mode || 'open',
       boxed: live(a) ? !!see.box : !!a.boxed,
       duel: a.duel || null,
@@ -2189,7 +2263,10 @@ function upgrade(room) {
   if (a.steal) E.finishSteal(room);
   for (const k of ['cards', 'lies', 'veils']) if (a[k]) a[k] = a[k].filter((x) => known(x.key));
   a.fx = (a.fx || []).filter((x) => known(x.key));
-  for (const k of ['step', 'lens', 'dice']) delete a[k];
+  for (const k of ['step', 'lens', 'dice', 'fakeCash', 'asks', 'looks']) delete a[k];
+  if (a.raise && !Array.isArray(a.raise)) a.raise = [];
+  a.scope = Object.fromEntries(Object.entries(a.scope || {}).filter(([, x]) => x?.item));
+  a.fakeSpies = (a.fakeSpies || []).map((x) => (x.pid ? x : { pid: x, by: x, mood: 'iyi' }));
   if (a.lot && !known(a.lot)) a.lot = pick(cardPool(room).filter((k) => !!CARDS[k].bluff === bluffWas.has(a.lot)));
 }
 
