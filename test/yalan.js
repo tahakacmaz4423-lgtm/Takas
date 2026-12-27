@@ -35,8 +35,8 @@ const flat = (v) => JSON.stringify({ ...v, now: 0 });
 const cls = (k) => G.CARDS[k].cls;
 
 const tests = {
-  'sınıflar: 23 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
-    assert.equal(KEYS.length, 23);
+  'sınıflar: 25 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
+    assert.equal(KEYS.length, 25);
     for (const k of ['pass', 'back', 'lens', 'dice', 'big', 'hide', 'fog', 'golden']) assert(!KEYS.includes(k), `kaldırılan kart: ${k}`);
     for (const k of KEYS) {
       const c = G.CARDS[k];
@@ -139,7 +139,7 @@ const tests = {
     rejects(() => act(ps[0], 'swapCard', { key: 'scope' }), /hakkın duruyor/);
     assert.equal(view(ps[0]).prep.swapped, null);
     act(ps[0], 'swapCard', { key: 'half' });
-    assert.equal(room.cards[ps[0].id][0], 'doping');
+    assert(['doping', 'coin'].includes(room.cards[ps[0].id][0]));
   },
   'hazırlık: herkes hazırsa beklemez; ayrılan beklenmez; botlar da hazırlanır'() {
     const g = lobby(4);

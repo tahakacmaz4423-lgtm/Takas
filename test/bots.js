@@ -1,6 +1,6 @@
 // Bot testi: aynı anda onlarca odada bot oynatır. Her oyun finale varmalı, botlar bütçeyi ve kuralları aşmamalı.
 process.env.TAKAS_SAVE = require('path').join(require('os').tmpdir(), `takas-bots-${process.pid}.json`);
-process.env.TAKAS_SPEED = process.env.TAKAS_SPEED || '40';
+process.env.TAKAS_SPEED = process.env.TAKAS_SPEED || '70';
 const assert = require('assert');
 const G = require('../server/game');
 const { decide } = require('../server/bots');

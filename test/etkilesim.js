@@ -1,0 +1,314 @@
+// Kart etkileşimleri: Kalkan, Ayna, İftira, nefes hakkı, tur sınırı, Kırmızı kart, Kart çal ve birbirleriyle sonuçları.
+const save = require('path').join(require('os').tmpdir(), `takas-etki-${process.pid}.json`);
+process.env.TAKAS_SAVE = save;
+process.env.TAKAS_SPEED = '1';
+const clock = require('./saat');
+const assert = require('assert');
+const fs = require('fs');
+const G = require('../server/game');
+const F = require('../server/facts');
+const { getCategory } = require('../server/db');
+const { none, flat, rejects, NAMES, game, withPrint, twin } = require('./oda');
+
+const ATTACKS = Object.keys(G.CARDS).filter((k) => G.CARDS[k].attack);
+const ANONS = ATTACKS.filter((k) => G.CARDS[k].anon);
+// Saldırı bu kişiye işledi mi (ihalenin ve odanın gerçek durumuna bakar).
+const landed = (g, key, id) => {
+  const a = g.room.auction;
+  return { mute: () => a.status[id] === 'muted', blind: () => !!a.blind?.includes(id), redcard: () => !!g.room.banned.includes(id), force: () => a.bidder === id && a.bids.at(-1).forced === true, grabcard: () => !!a.lost?.[id] }[key]();
+};
+const nobody = (g, key) => g.ps.every((p) => !landed(g, key, p.id));
+// Ali (0) ya da Can (2) atar, hedef Ece (1), Mert (3) $7 ile önde ve seyirci. Herkesin çalınacak kartı var.
+const field = (hands = {}, n = 4) => {
+  const g = game({ 1: ['half', 'coin', 'fspy'], 3: ['half', 'swap'], ...hands }, n);
+  g.act(g.ps.at(-1), 'bid', { amount: 7 });
+  return g;
+};
+const guard = (g, i, k) => { g.room.guards = { ...g.room.guards, [g.ps[i].id]: k }; };
+
+const tests = {
+  'savunma: gizli kurulur, bekler, ikincisi kurulamaz, ayrı turda da durur'() {
+    for (const key of ['shield', 'mirror']) {
+      const g = field({ 1: [key, key === 'shield' ? 'mirror' : 'shield'] });
+      const b = g.ps[1];
+      const look = () => [0, 2, 3, null].map((i) => flat(g.view(i == null ? null : g.ps[i])));
+      const before = look();
+      const sent = [];
+      G.setOnChange((_r, only) => sent.push(only));
+      g.card(b, key);
+      G.setOnChange(() => {});
+      assert.deepEqual([sent, look()], [[b.id], before]);
+      assert.deepEqual([g.view(b).myGuard, g.view(g.ps[0]).myGuard, g.view(null).myGuard], [key, null, null]);
+      g.next();
+      rejects(() => g.card(b, key === 'shield' ? 'mirror' : 'shield'), /kurulu bir savunman/);
+      G.act(g.room, g.ps[0], 'bid', { amount: 1 });
+      assert.equal(g.room.guards[b.id], key);
+    }
+  },
+  'Kalkan: her saldırıyı bir kez engeller; kimin attığı kimsenin ekranında yok; İftira harcanmaz'() {
+    for (const key of ATTACKS) for (const on of [false, true]) withPrint(on, () => {
+      const g = field({ 0: [key, 'half'], 2: [key, 'half'] });
+      guard(g, 1, 'shield');
+      const target = g.ps[1].id;
+      if (G.CARDS[key].anon) twin(g, (r, who) => G.act(r, who(0), 'card', { key, target }), (r, who) => G.act(r, who(2), 'card', { key, target }), [1, 3, null], `Kalkan ${key}`);
+      else g.card(g.ps[0], key, target);
+      assert(nobody(g, key), key);
+      assert.deepEqual([g.room.guards, g.room.cards[g.ps[0].id], g.view(g.ps[1]).myGuard], [{}, ['half'], null]);
+      if (G.CARDS[key].anon) assert.deepEqual(g.view(g.ps[3]).auction.cards, [{ pid: null, key, target, print: null, end: 'shield' }]);
+      // İkinci saldırı artık işler.
+      g.room.cards[g.ps[2].id] = [key];
+      g.card(g.ps[2], key, target);
+      assert(landed(g, key, target) || g.room.auction.steal, key);
+      const f = field({ 0: [key] });
+      guard(f, 1, 'shield');
+      f.room.frames = { [f.ps[0].id]: f.ps[2].id };
+      f.card(f.ps[0], key, f.ps[1].id);
+      assert.deepEqual([f.room.frames[f.ps[0].id], f.room.log.filter((e) => e.t === 'frame')], [f.ps[2].id, []]);
+    });
+  },
+  'Ayna: her saldırı atana döner ve adı herkese çıkar; yansıyan yeniden yansımaz'() {
+    for (const key of ANONS) {
+      const g = field({ 0: [key, 'half', 'blind', 'mute'].filter((k, i, l) => l.indexOf(k) === i) });
+      const [a, b] = g.ps;
+      guard(g, 1, 'mirror'); guard(g, 0, 'mirror'); // saldıranın da Aynası var: devreye girmez, kurulu kalır
+      g.card(a, key, b.id);
+      assert(landed(g, key, a.id) && !landed(g, key, b.id), key);
+      assert.deepEqual(g.room.guards, { [a.id]: 'mirror' });
+      for (const x of [b, g.ps[2], g.ps[3], null]) assert.deepEqual(g.view(x).auction.cards, [{ pid: null, key, target: b.id, print: null, end: 'mirror', back: a.id }], key);
+      assert(!g.room.cards[a.id].includes(key));
+      if (key === 'grabcard') assert(g.view(b).auction.mine.stole && g.view(a).auction.mine.lost === g.view(b).auction.mine.stole && !g.view(null).auction.mine);
+    }
+  },
+  'Ayna + İftira: masuma döner; ekranlar masum gerçekten atmış gibi birebir aynıdır'() {
+    for (const key of ANONS) withPrint(false, () => {
+      const g = field({ 0: [key, 'raise', 'coin'], 2: [key, 'raise', 'coin'] });
+      guard(g, 1, 'mirror');
+      const [a, b, c] = g.ps;
+      const target = b.id;
+      twin(g, (r, who) => { r.frames = { [who(0).id]: who(2).id }; G.act(r, who(0), 'card', { key, target }); }, (r, who) => { G.act(r, who(2), 'card', { key, target }); }, [3, null], `Ayna+İftira ${key}`);
+      assert(landed(g, key, c.id) && !landed(g, key, a.id) && !landed(g, key, b.id), key);
+      assert.equal(g.view(b).auction.cards[0].back, c.id);
+      assert.deepEqual([g.room.frames, g.room.log.at(-1).t, g.room.log.at(-1).mirror], [{}, 'frame', true]);
+    });
+  },
+  'Ayna: döneceği kişi uygun değilse saldırı iptal; kart yine de gider, İftira bekler'() {
+    // Önde olan susturulamaz ve teklifi üstüne alamaz; cezası bekleyene ikinci ceza, gözü bağlıya ikinci bağ olmaz.
+    const cases = { mute: (g) => g.act(g.ps[0], 'bid', { amount: 9 }), force: (g) => g.act(g.ps[0], 'bid', { amount: 9 }), blind: (g) => { g.room.auction.blind = [g.ps[0].id]; }, redcard: (g) => { g.room.banned = [g.ps[0].id]; }, grabcard: (g) => { g.room.cards[g.ps[0].id] = ['grabcard', 'half']; } };
+    for (const key of ANONS) {
+      const g = field({ 0: [key] });
+      cases[key](g);
+      guard(g, 1, 'mirror');
+      const n = JSON.stringify([g.room.banned, g.room.auction.blind, g.room.auction.bidder]);
+      g.card(g.ps[0], key, g.ps[1].id);
+      assert.deepEqual([g.view(null).auction.cards.at(-1).end, g.view(null).auction.cards.at(-1).back, JSON.stringify([g.room.banned, g.room.auction.blind, g.room.auction.bidder])], ['cancel', undefined, n], key);
+      assert(!g.room.cards[g.ps[0].id].includes(key) && !g.room.guards[g.ps[1].id]);
+    }
+    // İftira edilen çekildiyse saldırı iptal olur, iftira durur. Çekilmiş görünende de öyle: gizli hali anlaşılmaz.
+    for (const hide of [false, true]) {
+      const g = field({ 0: ['mute'], 2: ['fpass'] });
+      g.room.frames = { [g.ps[0].id]: g.ps[2].id };
+      if (hide) g.card(g.ps[2], 'fpass', 'pas'); else g.act(g.ps[2], 'pass');
+      guard(g, 1, 'mirror');
+      g.card(g.ps[0], 'mute', g.ps[1].id);
+      assert.deepEqual([g.view(null).auction.cards.at(-1).end, g.room.frames[g.ps[0].id], g.room.auction.state], ['cancel', g.ps[2].id, 'bidding']);
+      if (hide) assert.equal(g.room.auction.status[g.ps[2].id], 'in');
+    }
+    // İftira edilen odadan ayrıldıysa iftira düşmüştür: saldırı gerçek sahibine döner.
+    const g = field({ 0: ['mute'] });
+    g.room.frames = { [g.ps[0].id]: g.ps[2].id };
+    g.act(g.ps[2], 'leave');
+    guard(g, 1, 'mirror');
+    g.card(g.ps[0], 'mute', g.ps[1].id);
+    assert.equal(g.room.auction.status[g.ps[0].id], 'muted');
+  },
+  'savunmanın tetiklenmesi sahibinin joker ve blöf hakkını yemez; bir ihalede 1 joker + 1 blöf sürer'() {
+    const g = field({ 0: ['mute', 'half'], 1: ['half', 'coin', 'fspy'] });
+    guard(g, 1, 'shield');
+    g.card(g.ps[0], 'mute', g.ps[1].id);
+    g.card(g.ps[1], 'half'); g.card(g.ps[1], 'fspy');
+    rejects(() => g.card(g.ps[1], 'coin'), /tek joker/);
+    rejects(() => g.card(g.ps[0], 'half'), /tek joker/);
+    const h = field({ 1: ['shield', 'half'] });
+    h.card(h.ps[1], 'shield');
+    rejects(() => h.card(h.ps[1], 'half'), /tek joker/); // kurmak joker hakkından gider
+  },
+  'nefes hakkı: Sustur, Körebe ve Kırmızı kart yiyen, girebileceği sonraki ihalede üçüne de kapalı; ondan sonra açık'() {
+    for (const key of ['mute', 'blind']) {
+      const g = field({ 0: [key] });
+      const [a, b] = g.ps;
+      g.card(a, key, b.id);
+      const deal = () => { g.room.cards[a.id] = ['mute', 'blind', 'redcard', 'force']; };
+      deal(); g.room.auction.cards = g.room.auction.cards.map((x) => ({ ...x, pid: 'eski' })); // joker hakkı geri gelsin
+      const why = (k) => g.view(a).myCards.find((x) => x.key === k).barred.find((x) => x.id === b.id)?.why || null;
+      assert.equal(why('redcard'), 'Nefes hakkı var'); // sıradaki ihaleye işleyecekti
+      g.next(); deal();
+      assert.deepEqual(g.view(null).auction.breath, [b.id]);
+      for (const k of ['mute', 'blind', 'redcard']) { assert.equal(why(k), 'Nefes hakkı var'); rejects(() => g.card(a, k, b.id), /Ece: Nefes hakkı/); }
+      g.act(g.ps[3], 'bid', { amount: 2 });
+      assert.equal(why('force'), null); // diğer saldırılara açık
+      g.next();
+      assert.deepEqual([g.view(null).auction.breath, why('mute'), why('blind'), why('redcard')], [[], null, null, null]);
+    }
+    const g = game({ 0: ['redcard'] });
+    const b = g.ps[1];
+    g.card(g.ps[0], 'redcard', b.id);
+    g.next();
+    assert.deepEqual([g.view(null).auction.banned, g.view(null).auction.breath, g.room.auction.status[b.id]], [[b.id], [], undefined]);
+    // Araya kart ihalesi girerse hak yanmaz: sadece oyuncu ihalesinde harcanır.
+    G.startLot(g.room, 'coin');
+    g.next();
+    assert.deepEqual([g.view(null).auction.banned, g.view(null).auction.breath], [[], [b.id]]);
+    // Engellenen saldırı nefes vermez; Ayna'dan dönen, isabet ettiğine verir.
+    const h = field({ 0: ['blind'], 2: ['blind'] });
+    guard(h, 1, 'shield'); h.card(h.ps[0], 'blind', h.ps[1].id);
+    assert.deepEqual(h.room.breath, {});
+    guard(h, 1, 'mirror'); h.card(h.ps[2], 'blind', h.ps[1].id);
+    assert.deepEqual(h.room.breath, { [h.ps[2].id]: true });
+  },
+  'tur sınırı: bir turda kişi başı en fazla iki saldırı; engellenen de yansıyan da sayılır; yeni turda sıfırlanır'() {
+    const g = field({ 0: ['blind'], 2: ['grabcard'], 3: ['redcard'] });
+    const [a, b, c, d] = g.ps;
+    guard(g, 1, 'shield');
+    g.card(a, 'blind', b.id); g.card(c, 'grabcard', b.id);
+    assert.deepEqual(g.view(d).myCards[0].barred, [{ id: b.id, why: 'Bu turda 2 saldırı yedi' }]);
+    rejects(() => g.card(d, 'redcard', b.id), /2 saldırı/);
+    assert.deepEqual(g.room.cards[d.id], ['redcard']);
+    G.act(g.room, c, 'steal', { key: g.room.auction.steal.opts[1] });
+    g.room.stage = { ...g.room.stage, hits: {} };
+    assert.deepEqual(g.view(d).myCards[0].barred, []);
+    const m = field({ 0: ['blind'] });
+    guard(m, 1, 'mirror');
+    m.card(m.ps[0], 'blind', m.ps[1].id);
+    assert.deepEqual(m.room.stage.hits, { [m.ps[1].id]: 1, [m.ps[0].id]: 1 });
+    // Susturulmuş görünen, gerçekten susturulmuş gibi sayılır; yoksa numarası hedef listesinden anlaşılırdı.
+    for (const fake of [false, true]) {
+      const f = field({ 0: ['mute'], 1: ['fpass'], 2: ['redcard'] });
+      f.room.stage.hits = { [f.ps[1].id]: 1 };
+      if (fake) f.card(f.ps[1], 'fpass', 'sus'); else f.card(f.ps[0], 'mute', f.ps[1].id);
+      assert.deepEqual(f.view(f.ps[2]).myCards[0].barred.map((x) => x.why), ['Nefes hakkı var']);
+      f.room.stage.hits = { [f.ps[1].id]: fake ? 0 : 1 };
+      assert.deepEqual(f.view(f.ps[2]).myCards[0].barred.map((x) => x.why), ['Nefes hakkı var']);
+    }
+    // Parası yetmediği için boşa giden Sen al sayılmaz.
+    const p = field({ 0: ['force'] });
+    p.room.auction.fakeCash = { [p.ps[1].id]: 50 }; p.ps[1].budget = 5;
+    p.card(p.ps[0], 'force', p.ps[1].id);
+    assert.equal(p.room.stage.hits[p.ps[1].id], 0);
+  },
+  'Kırmızı kart: tur bitse de bekler; hedef tek başınaysa sonraki ortak ihaleye kalır; işlemeyecekse seçilemez'() {
+    const c = getCategory('futbol');
+    const fill = (g, i, n) => { // bu mevkide n yer kalsın
+      const slot = c.slots[g.room.stageIndex];
+      const p = g.ps[i];
+      const have = p.roster.filter((r) => r.slot === slot.key).length;
+      for (const it of c.items.filter((x) => x.slot === slot.key && !g.room.shown.includes(x.id) && !g.ps.some((y) => y.roster.some((r) => r.itemId === x.id))).slice(0, Math.max(0, slot.count - have - n))) { p.roster.push({ itemId: it.id, slot: slot.key, price: 0, boost: 0 }); g.room.shown.push(it.id); }
+    };
+    const g = game({ 0: ['redcard'] }, 3);
+    g.card(g.ps[0], 'redcard', g.ps[1].id);
+    for (const i of [0, 1, 2]) fill(g, i, 0);
+    G.skip(g.room);
+    assert.equal(g.room.phase, 'reveal');
+    g.act(g.ps[0], 'next');
+    assert.deepEqual([g.room.phase, g.view(null).auction.banned], ['auction', [g.ps[1].id]]);
+    // Sadece hedefin yeri kaldıysa o ihalede ceza sayılmaz, bekler.
+    const h = game({ 0: ['redcard'] }, 3);
+    h.card(h.ps[0], 'redcard', h.ps[1].id);
+    fill(h, 0, 0); fill(h, 2, 0);
+    h.next();
+    assert.deepEqual([h.view(null).auction.banned, h.room.banned, h.room.auction.status[h.ps[1].id]], [[], [h.ps[1].id], 'in']);
+    // Son mevkide hedefin bir daha rakiple gireceği ihale kalmadıysa.
+    const e = game({ 0: ['redcard'] }, 3);
+    e.room.stageIndex = c.slots.length - 1;
+    for (const s of c.slots.slice(0, -1)) for (const p of e.ps) for (let k = 0; k < s.count; k++) p.roster.push({ itemId: `${p.id}${s.key}${k}`, slot: s.key, price: 0, boost: 0 });
+    const last = c.slots.at(-1);
+    e.ps.forEach((p, i) => { for (let k = 0; k < last.count - (i === 2 ? 0 : 1); k++) p.roster.push({ itemId: `${p.id}x${k}`, slot: last.key, price: 0, boost: 0 }); });
+    assert.throws(() => e.card(e.ps[0], 'redcard', e.ps[1].id), /kimse yok|kalmadı/);
+  },
+  'Kart çal: iki kart görülür, biri seçilir; seçilene kadar kimse bir şey görmez; süre, satış ve ayrılma'() {
+    const start = () => { const g = field({ 0: ['grabcard'], 1: ['half', 'coin', 'fspy', 'mute'] }); return g; };
+    const g = start();
+    const [a, b, c, d] = g.ps;
+    const look = () => [b, c, d, null].map((x) => flat(g.view(x)));
+    const before = look();
+    const sent = [];
+    G.setOnChange((_r, only) => sent.push(only));
+    withPrint(false, () => g.card(a, 'grabcard', b.id));
+    G.setOnChange(() => {});
+    assert.deepEqual([sent, look()], [[a.id], before]);
+    const s = g.view(a).auction.mine.steal;
+    assert.deepEqual([s.from, s.options.length, new Set(s.options).size, s.until - Date.now()], [b.id, 2, 2, 6000]);
+    const other = ['half', 'coin', 'fspy', 'mute'].find((k) => !s.options.includes(k));
+    rejects(() => g.act(a, 'steal', { key: other }), /seçeneklerde yok/);
+    rejects(() => g.act(c, 'steal', { key: s.options[0] }), /Seçim bitti/);
+    g.act(a, 'steal', { key: s.options[1] });
+    assert.deepEqual([g.room.cards[a.id], g.room.cards[b.id].includes(s.options[1]), g.view(b).auction.mine.lost], [[s.options[1]], false, s.options[1]]);
+    assert.deepEqual(g.view(d).auction.cards, [{ pid: null, key: 'grabcard', target: b.id, print: null }]);
+    assert(!JSON.stringify(g.view(d).auction).includes('stole":"'));
+    rejects(() => g.act(a, 'steal', { key: s.options[0] }), /Seçim bitti/);
+    clock.advance(6100);
+    assert.equal(g.room.cards[a.id].length, 1);
+    // Süre dolar ya da ihale biterse ilk kart; kurban o arada kartı harcadıysa diğeri; hiçbiri kalmadıysa kart boşa gider.
+    for (const how of ['süre', 'satış', 'harcadı', 'boş', 'hırsız ayrıldı', 'kurban ayrıldı']) {
+      const h = start();
+      const [x, y, z, w] = h.ps;
+      h.card(x, 'grabcard', y.id);
+      const { options } = h.view(x).auction.mine.steal;
+      if (how === 'süre') clock.advance(6100);
+      if (how === 'satış') { h.act(z, 'pass'); h.act(y, 'pass'); h.act(x, 'pass'); assert.equal(h.room.auction.state, 'sold'); }
+      if (how === 'harcadı') { h.room.cards[y.id] = h.room.cards[y.id].filter((k) => k !== options[0]); clock.advance(6100); }
+      if (how === 'boş') { h.room.cards[y.id] = []; clock.advance(6100); }
+      if (how === 'hırsız ayrıldı') h.act(x, 'leave');
+      if (how === 'kurban ayrıldı') h.act(y, 'leave');
+      assert.equal(h.room.auction.steal, undefined, how);
+      const want = { süre: [options[0]], satış: [options[0]], harcadı: [options[1]], boş: [], 'hırsız ayrıldı': h.room.cards[x.id], 'kurban ayrıldı': [options[0]] }[how];
+      assert.deepEqual(h.room.cards[x.id], want, how);
+      if (how === 'boş') assert(!h.view(w).auction.cards.length);
+    }
+    // Sunucu seçim sırasında kapanırsa oda ilk kartla sürer.
+    const r = start();
+    r.card(r.ps[0], 'grabcard', r.ps[1].id);
+    const [first] = r.room.auction.steal.opts;
+    clock.clear();
+    fs.writeFileSync(save, JSON.stringify([r.room])); G.rooms.clear();
+    const log = console.log; console.log = () => {}; G.loadSaved(); console.log = log;
+    assert.deepEqual(G.rooms.get(r.room.code).cards[r.ps[0].id], [first]);
+    clock.clear();
+  },
+  'rastgele saldırı yağmuru: kart sayısı korunur, sınır aşılmaz, oda hiç takılmaz'() {
+    const pick = (l) => l[Math.floor(Math.random() * l.length)];
+    let ends = {};
+    for (let k = 0; k < 150; k++) {
+      const n = 2 + (k % 3);
+      const g = game({}, n, k % 4 === 3 ? { mode: 'reverse' } : {});
+      for (let i = 0; i < 40 && g.room.phase === 'auction'; i++) {
+        const p = pick(g.ps);
+        const a = g.room.auction;
+        if (a.state !== 'bidding') { G.skip(g.room); continue; }
+        if (Math.random() < 0.3) guard(g, g.ps.indexOf(p), pick(['shield', 'mirror']));
+        if (n > 2 && Math.random() < 0.3) g.room.frames = { ...g.room.frames, [p.id]: pick(g.ps.filter((x) => x !== p)).id };
+        const key = pick(ATTACKS.filter((x) => G.CARDS[x].rounds.includes(a.mode)));
+        if (key && !g.room.cards[p.id].includes(key)) g.room.cards[p.id].push(key);
+        const total = () => g.ps.reduce((t, x) => t + g.room.cards[x.id].length, 0);
+        const before = total();
+        const t = g.view(p).myCards.find((x) => x.key === key)?.targets;
+        if (t?.length && !g.view(p).myCards.find((x) => x.key === key).block) {
+          g.card(p, key, pick(t));
+          const rec = a.cards.at(-1);
+          ends[rec.end || 'tuttu'] = (ends[rec.end || 'tuttu'] || 0) + 1;
+          assert.equal(total(), before - 1, key);
+          if (a.steal) g.act(p, 'steal', { key: a.steal.opts[0] });
+        } else if (a.status[p.id] === 'in' && a.mode === 'open' && a.bidder !== p.id && p.budget > a.high) g.act(p, 'bid', { amount: a.high + 1 });
+        assert(Object.values(g.room.stage?.hits || {}).every((x) => x <= 2 && x >= 0), JSON.stringify(g.room.stage.hits));
+        for (const x of [...g.ps, null]) g.view(x);
+      }
+    }
+    for (const e of ['tuttu', 'shield', 'mirror', 'cancel']) assert(ends[e] > 5, JSON.stringify(ends));
+  },
+};
+let bad = 0;
+for (const [name, fn] of Object.entries(tests)) {
+  try { fn(); console.log('✓', name); } catch (e) { bad++; console.error('✗', name, '\n ', e.stack.split('\n').slice(0, 26).join('\n  ')); }
+}
+console.log(bad ? `${bad} etkileşim testi başarısız` : 'TAMAM: kart etkileşim testleri geçti.');
+fs.rmSync(save, { force: true });
+process.exit(bad ? 1 : 0);

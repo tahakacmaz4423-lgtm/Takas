@@ -1,7 +1,7 @@
 // İhale kartları: jokerler (gerçek etki) ve blöfler (rakiplere yalan). Açık artırma sürerken kullanılır.
 // Elde ne olduğu, kaç tane kaldığı rakiplere gösterilmez. Oyunun sonundaki jokerlerden ayrıdır.
 // rounds: kullanılabildiği turlar; seated: false ise yarıştan çekilen de kullanabilir; min: en az kaç kişilik oyunda dağıtılır;
-// targets: seçilebilecek rakipler; options: seçilebilecek diğer şeyler [{ id, label }];
+// targets: seçilebilecek rakipler (saldırılarda etki.js karar verir); options: seçilebilecek diğer şeyler [{ id, label }];
 // ok: kategoriye uygun mu; secret: kullanıldığı an kimsenin ekranında bir şey değişmez; block: engel varsa sebebi; use: etkisi (hedefi döndürür).
 // next: etkisi sıradaki karttadır. quiet: ihale bitince de açıklanmaz, kendi zamanında açıklanır.
 // anon: imzasız iş. Kimin yaptığı maç sonuna kadar yazılmaz; sadece yapanın ekranında ve (varsa) parmak izinde ad görünür.
@@ -45,12 +45,16 @@ const META = {
     mix: { bomb: 'Aynı kişide birden çok bomba bir kez sayılır.', poison: 'Toplanır.', doping: 'Toplanır.' } },
   blind: { cls: 'saldiri', short: 'Rakip fiyatı göremez', when: 'Açık teklifte',
     mix: { yalan: 'Gözü bağlı olan suçlama yapamaz.' } },
-  redcard: { cls: 'saldiri', short: 'Rakip sıradakine giremez', when: 'Sırada kart varken',
-    mix: { redcard: 'Aynı kişiye iki kez verilmez; kimse kalmıyorsa ceza sayılmaz.' } },
+  redcard: { cls: 'saldiri', short: 'Rakip ilk ihaleye giremez', when: 'Her ihalede',
+    mix: { redcard: 'Cezası bekleyene ikinci kez verilmez; başka giren yoksa ceza bekler.' } },
   grabcard: { cls: 'saldiri', short: 'Rakipten bir kart çal', when: 'Her ihalede',
     mix: { grabcard: 'Sende olan kart çalınmaz.' } },
   hammer: { cls: 'savunma', short: 'Kalan süre 3 saniye', when: 'Teklif varken',
     mix: { force: 'Yeni teklif sayılır, süre uzar.' } },
+  shield: { cls: 'savunma', short: 'İlk saldırıyı engeller', when: 'Her ihalede kurulur',
+    mix: { mute: 'Engeller.', blind: 'Engeller.', redcard: 'Engeller.', force: 'Engeller.', grabcard: 'Engeller.', mirror: 'Aynı anda yalnız biri kurulu olur.', ifra: 'İz görünmez, İftira harcanmaz.' } },
+  mirror: { cls: 'savunma', short: 'İlk saldırıyı geri çevirir', when: 'Her ihalede kurulur',
+    mix: { mute: 'Geri çevirir.', blind: 'Geri çevirir.', redcard: 'Geri çevirir.', force: 'Geri çevirir.', grabcard: 'Geri çevirir: atanın bir kartı sana geçer.', shield: 'Aynı anda yalnız biri kurulu olur.', ifra: 'Saldırı, adı kullanılan kişiye döner.' } },
   scope: { cls: 'bilgi', short: 'Sıradakini gör', when: 'Sırada kart varken',
     mix: { swap: 'Değiştir kullanılırsa bilgi silinir.', disguise: 'Dürbün gerçeği gösterir.' } },
   coin: { cls: 'ekonomi', short: 'Ya bedava ya iki katı', when: 'Yarıştayken',
@@ -77,6 +81,8 @@ const META = {
 };
 const OPEN = ['open', 'mystery'];
 const ALL = [...OPEN, 'sealed', 'duel', 'reverse'];
+// Rakibi doğrudan hedef alanlar: hedef şartları ve etkileri etki.js içinde, burada sadece tanımları var.
+const ATTACKS = ['mute', 'blind', 'redcard', 'force', 'grabcard'];
 const add = (list, id) => [...(list || []), id];
 
 module.exports = (g) => {
@@ -88,6 +94,7 @@ module.exports = (g) => {
   const veil = (room, p, key, more) => { room.veil = add(room.veil, { pid: p.id, key, item: g.nextUp(room), ...more }); };
   const pickRival = (room, p) => others(room, p).map((x) => x.id);
   const span = ([lo, hi]) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+  const armed = (room, p) => (room.guards?.[p.id] ? 'Zaten kurulu bir savunman var.' : null);
   const noNext = (room) => (g.nextUp(room) ? null : 'Bu turda sırada kimse yok.');
   // Sıradaki kart yerine rakiplere gösterilecek kayıt: mümkünse daha iyi biri.
   function double(room) {
@@ -113,18 +120,14 @@ module.exports = (g) => {
     },
     mute: {
       icon: '🤐', name: 'Sustur', anon: true, desc: 'Seçtiğin rakip bu ihalede artık teklif veremez. Öndekine işlemez.', rounds: [...OPEN, 'sealed', 'reverse'], seated: false, // çekilen de susturabilir: yoksa üç kişide kimin yaptığı hemen belli olurdu
-      targets: (room, p, a) => g.muteTargets(p, a),
-      block: (room, p, a) => need(g.muteTargets(p, a), 'Susturabileceğin kimse yok.'),
-      use: (room, p, a, target) => {
-        if (target && target === a.bidder) fail('Önde olan susturulamaz.');
-        choose(g.muteTargets(p, a), target, 'Bu kişi susturulamaz.');
-        a.muted = add(a.muted, target);
-        // Ters artırmada gizlice pas geçmiş olabilir: pası geçerli kalır, joker boşa gider ama belli edilmez.
-        if (a.status[target] === 'in') a.status[target] = 'muted';
-        if (a.mode === 'sealed') g.sealedDone(room);
-        else g.checkResolve(room);
-        return target;
-      },
+    },
+    shield: {
+      icon: '🛡️', name: 'Kalkan', desc: 'Gizlice kurulur ve bekler. Sana gelen ilk saldırıyı engeller. Kimin attığını söylemez.', rounds: ALL, seated: false, secret: true,
+      block: armed, use: (room, p) => { room.guards = { ...room.guards, [p.id]: 'shield' }; },
+    },
+    mirror: {
+      icon: '🪞', name: 'Ayna', desc: 'Gizlice kurulur ve bekler. Sana gelen ilk saldırı atana döner, adı ortaya çıkar. İftira varsa suçu üstüne atılana döner.', rounds: ALL, seated: false, secret: true,
+      block: armed, use: (room, p) => { room.guards = { ...room.guards, [p.id]: 'mirror' }; },
     },
     raise: {
       icon: '💸', name: 'Kabart', desc: `Şu an önde olan alırsa $${R.raise} fazla öder.`, rounds: [...OPEN, 'duel'], seated: false, leader: true,
@@ -137,15 +140,6 @@ module.exports = (g) => {
     },
     force: {
       icon: '🫵', name: 'Sen al', anon: true, whisper: true, desc: `Fiyat $${R.force} artar ve teklif seçtiğin rakibin olur. Diğerleri onu kendi teklifi sanar. Parası yetmezse kart boşa gider.`, rounds: OPEN, seated: false,
-      targets: (room, p, a) => g.forceTargets(room, p),
-      block: (room, p) => need(g.forceTargets(room, p), 'Üstüne atabileceğin kimse yok.'),
-      use: (room, p, a, target) => {
-        choose(g.forceTargets(room, p), target, 'Bu kişiye atılamaz.');
-        const amount = g.shownHigh(a, p.id) + R.force;
-        if (g.player(room, target).budget < amount) { a.dud = true; return target; } // görünen parası yalandı: kart yanar, bunu sadece yapan anlar
-        g.placeBid(room, target, amount, { forced: true });
-        return target;
-      },
     },
     hammer: {
       icon: '⏱️', name: 'Çekiç', desc: 'Kalan süre 3 saniyeye iner. Yeni teklif gelirse süre yine uzar.', rounds: OPEN, seated: false,
@@ -177,35 +171,12 @@ module.exports = (g) => {
     },
     blind: {
       icon: '🙈', name: 'Körebe', anon: true, desc: 'Seçtiğin rakip bu ihalede fiyatı ve kimin önde olduğunu göremez.', rounds: OPEN, seated: false,
-      targets: (room, p, a) => g.blindTargets(a, p),
-      block: (room, p, a) => need(g.blindTargets(a, p), 'Gözünü bağlayabileceğin kimse yok.'),
-      use: (room, p, a, target) => {
-        a.blind = add(a.blind, choose(g.blindTargets(a, p), target, 'Bu kişi seçilemez.'));
-        return target;
-      },
     },
     redcard: {
-      icon: '⛔', name: 'Kırmızı kart', anon: true, desc: 'Seçtiğin rakip sıradaki ihaleye giremez.', rounds: ALL, seated: false,
-      targets: (room, p) => g.banTargets(room, p),
-      block: (room, p) => noNext(room) || need(g.banTargets(room, p), 'Sıradaki ihaleye girecek rakip yok.'),
-      use: (room, p, a, target) => {
-        room.banned = add(room.banned, choose(g.banTargets(room, p), target, 'Bu kişi seçilemez.'));
-        return target;
-      },
+      icon: '⛔', name: 'Kırmızı kart', anon: true, desc: 'Seçtiğin rakip girebileceği ilk ihaleye giremez. Tur değişse de ceza bekler.', rounds: ALL, seated: false,
     },
     grabcard: {
-      icon: '🃏', name: 'Kart çal', anon: true, desc: 'Seçtiğin rakibin elinden rastgele bir joker ya da blöf senin olur.', rounds: ALL, seated: false,
-      targets: (room, p) => pickRival(room, p).filter((id) => g.loot(room, p, id).length),
-      block: (room, p) => need(pickRival(room, p).filter((id) => g.loot(room, p, id).length), 'Rakiplerde çalınacak kart yok.'),
-      use: (room, p, a, target) => {
-        choose(pickRival(room, p).filter((id) => g.loot(room, p, id).length), target, 'Bu kişiden çalınacak kart yok.');
-        const key = g.pick(g.loot(room, p, target));
-        room.cards[target] = room.cards[target].filter((k) => k !== key);
-        room.cards[p.id] = [...room.cards[p.id], key];
-        a.stole = { ...a.stole, [p.id]: key };
-        a.lost = { ...a.lost, [target]: key };
-        return target;
-      },
+      icon: '🃏', name: 'Kart çal', anon: true, desc: 'Seçtiğin rakibin iki kartını görür, birini alırsın. 6 saniyen var.', rounds: ALL, seated: false,
     },
     doping: {
       icon: '💉', name: 'Doping', anon: true, desc: `Satıştaki kart gizlice ${R.doping} puan artar. Kim alırsa ona yarar, satılınca belli olur.`, rounds: ALL, seated: false, secret: true,
@@ -282,6 +253,7 @@ module.exports = (g) => {
   bluffs.puff.caught = (a) => a.bids.at(-1)?.shown != null;
   const all = { ...jokers, ...bluffs };
   for (const [k, c] of Object.entries(all)) Object.assign(c, META[k]);
+  for (const k of ATTACKS) all[k].attack = true;
   return all;
 };
 Object.assign(module.exports, { RULES, CLASSES, DEAL });

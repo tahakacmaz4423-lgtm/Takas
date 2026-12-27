@@ -66,6 +66,8 @@ function playCard(room, p, h, bluff) {
     mute: () => est >= 86 && price <= max * (falling ? 1.5 : 1) && roll('mute') < 0.6 && richest('mute'),
     blind: () => est >= 85 && high < max && roll('blind') < 0.4 && richest('blind'),
     redcard: () => roll('redcard') < 0.1 && richest('redcard'),
+    shield: () => roll('shield') < 0.25,
+    mirror: () => roll('mirror') < 0.25,
     raise: () => high > max && high >= dear && roll('raise') < 0.6 && a.bidder,
     force: () => high >= Math.max(3, max * 0.5) && est < 83 && roll('force') < 0.4 && richest('force'),
     hammer: () => lead && high < max * 0.7 && est >= 82 && roll('hammer') < 0.6,

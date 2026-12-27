@@ -223,7 +223,7 @@ const tests = {
   },
   'ihale kartları: 3 joker + 3 blöf dağıtılır, eli ve sayısı sadece sahibi görür'() {
     const kinds = (h) => [h.filter((k) => !G.CARDS[k].bluff).length, h.filter((k) => G.CARDS[k].bluff).length];
-    for (const [settings, n, cat] of [[{}, 23], [{ fast: true }, 23], [{ mode: 'reverse' }, 15], [{}, 23, 'rap'], [{ extras: { spy: false, crisis: false } }, 22]]) {
+    for (const [settings, n, cat] of [[{}, 25], [{ fast: true }, 25], [{ mode: 'reverse' }, 17], [{}, 25, 'rap'], [{ extras: { spy: false, crisis: false } }, 24]]) {
       const seen = new Set();
       for (let k = 0; k < 25; k++) {
         const { room, ps, act, view } = setup(3, settings, cat);
@@ -326,8 +326,8 @@ const tests = {
     const { room, ps, act, view } = cards({ 0: ['mute'] });
     act(ps[1], 'bid', { amount: 4 });
     rejects(() => act(ps[0], 'card', { key: 'mute', target: ps[1].id }), /Önde/);
-    rejects(() => act(ps[0], 'card', { key: 'mute', target: ps[0].id }), /susturulamaz/);
-    rejects(() => act(ps[0], 'card', { key: 'mute' }), /susturulamaz/);
+    rejects(() => act(ps[0], 'card', { key: 'mute', target: ps[0].id }), /rakip seç/);
+    rejects(() => act(ps[0], 'card', { key: 'mute' }), /rakip seç/);
     const passes = room.stage.passes[ps[2].id];
     act(ps[0], 'card', { key: 'mute', target: ps[2].id });
     rejects(() => act(ps[2], 'bid', { amount: 9 }), /veremezsin/);
@@ -476,7 +476,7 @@ const tests = {
   'sen al: teklif seçilenin olur'() {
     const { room, ps, act, view } = cards({ 1: ['force'] });
     act(ps[2], 'bid', { amount: 5 });
-    rejects(() => act(ps[1], 'card', { key: 'force', target: ps[2].id }), /atılamaz/);
+    rejects(() => act(ps[1], 'card', { key: 'force', target: ps[2].id }), /Zaten önde/);
     act(ps[1], 'card', { key: 'force', target: ps[0].id });
     assert.deepEqual([room.auction.bidder, room.auction.high], [ps[0].id, 8]);
     act(ps[1], 'pass'); act(ps[2], 'pass');
@@ -486,6 +486,7 @@ const tests = {
     poor.act(poor.ps[2], 'bid', { amount: 5 });
     assert.deepEqual(poor.view(poor.ps[0]).myCards[0].targets, []);
     rejects(() => poor.act(poor.ps[0], 'card', { key: 'force', target: poor.ps[1].id }), /kimse yok/);
+    assert.deepEqual(poor.view(poor.ps[0]).myCards[0].barred.map((x) => x.why), ['Parası yetmiyor', 'Zaten önde']);
   },
   'değiştir: sıradaki gelir, fiyat ve önde olan aynı kalır, casus bilgisi taşınmaz'() {
     const { room, ps, act, view } = cards({ 0: ['swap'] });
@@ -524,7 +525,7 @@ const tests = {
     act(ps[0], 'pass'); act(ps[1], 'pass');
     assert.deepEqual([view(ps[2]).auction.blind, view(ps[2]).auction.high], [false, 25]);
   },
-  'kart çal: rastgele bir kart el değiştirir'() {
+  'kart çal: tek uygun kart varsa seçim beklemeden geçer'() {
     const { room, ps, act, view } = cards({ 0: ['grabcard', 'half'], 1: ['half', 'poison'] });
     assert.deepEqual(view(ps[0]).myCards[0].targets, [ps[1].id]);
     act(ps[0], 'card', { key: 'grabcard', target: ps[1].id });

@@ -98,7 +98,7 @@ function worker() {
       if (/"(fake|truth|lieLeft|bluffed|bidSeq|log|framed|frames|forced|shown)"/.test(JSON.stringify(v))) err('blöf ya da suçlama sonucu ihale bitmeden sızdı');
       // İmzasız iş: yapanın adı sadece kendi ekranında; geri kalan herkes için kayıt sahipsizdir.
       for (const x of v.auction.cards) if (G.CARDS[x.key].anon && x.pid && x.pid !== p?.id) err(`${x.key} imzası sızdı`);
-      if (v.auction.cards.some((x) => x.key === 'force' && x.pid == null && x.target !== p?.id)) err('Sen al başkasına belli oldu');
+      if (v.auction.cards.some((x) => x.key === 'force' && !x.end && x.pid == null && x.target !== p?.id)) err('Sen al başkasına belli oldu');
       if (v.auction.accuse.length || v.auction.lies.length) err('suçlama ihale bitmeden açıklandı');
     }
     if (!a || a.seen === a.state || ['bidding', 'wheel'].includes(a.state)) return;

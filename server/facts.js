@@ -67,7 +67,8 @@ const acts = (room) => (room.log || []).filter((e) => e.t === 'act' && !e.dud);
 const kaziks = (room) => acts(room).filter((e) => HARM.has(e.key));
 // Kazığın kime isabet ettiği; henüz kimseye işlemediyse (alınmayan zehirli kart, patlamayan bomba) null.
 function victim(e) {
-  const to = ['poison', 'bomb', 'force'].includes(e.key) ? e.out?.pid : ['swap', 'towheel'].includes(e.key) ? e.hurt : e.key === 'redcard' && !e.out ? null : e.target;
+  const hit = 'hit' in e ? e.hit : e.target; // Kalkan ya da iptal: null, Ayna: döndüğü kişi
+  const to = ['poison', 'bomb', 'force'].includes(e.key) ? e.out?.pid : ['swap', 'towheel'].includes(e.key) ? e.hurt : e.key === 'redcard' && !e.out ? null : e.key === 'grabcard' && !e.stole ? null : hit;
   return to && to !== e.by ? to : null;
 }
 
