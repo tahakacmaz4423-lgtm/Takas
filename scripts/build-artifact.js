@@ -14,7 +14,9 @@ const IMG_SRC = imgArg > 0 ? process.argv[imgArg + 1] : null;
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const slug = (s) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // Bir <script> içine güvenle konacak metin.
-const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+// Açıklama satırları sayfaya girmez (sadece tümü açıklama olan satırlar çıkarılır; koda dokunulmaz).
+const noComments = (s) => s.replace(/^[ \t]*\/\/.*\n/gm, '');
+const safe = (s) => noComments(s).replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'img'), { recursive: true });
@@ -40,7 +42,7 @@ const cats = fs.readdirSync(catDir).filter((f) => f.endsWith('.json')).map((f) =
   return { file: f, json: JSON.stringify(raw).replace(/</g, '\\u003c') };
 });
 
-const css = read('public/style.css');
+const css = read('public/style.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const body = read('public/index.html').match(/<body[^>]*>([\s\S]*?)<script/)[1].trim();
 const bodyTag = read('public/index.html').match(/<body[^>]*>/)[0];
 // Yeni bir sunucu dosyası eklenince burada bir şey değiştirmek gerekmesin: klasördeki her modül ilk istendiğinde çalışır.
