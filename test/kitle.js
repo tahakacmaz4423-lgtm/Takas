@@ -6,7 +6,7 @@ const path = require('path');
 const MATCHES = Number(process.env.MATCHES) || 400;
 const CATS = ['futbol', 'superlig', 'rap', 'garaj', 'yasam'];
 // Her 10 maçın 8'i normal açık artırma (yarısı 3, yarısı 4 kişi), biri hızlı mod, biri ters artırma.
-const plan = (i) => ({ n: 3 + (i % 2), cat: CATS[Math.floor(i / 2) % 5], fast: i % 20 === 16 || i % 20 === 17, mode: i % 20 >= 18 ? 'reverse' : 'auction' });
+const plan = (i) => ({ n: 3 + (i % 2), cat: CATS[(Math.floor(i / 2) + Math.floor(i / 20)) % 5], fast: i % 20 === 16 || i % 20 === 17, mode: i % 20 >= 18 ? 'reverse' : 'auction' });
 
 if (process.send && process.env.KITLE_PART) worker(); else main();
 
@@ -57,7 +57,9 @@ function report(all, sec) {
   console.table(B);
   const ac = normal.flatMap((g) => g.accuse), ok = ac.filter((x) => !x.void);
   console.log(`Suçlama: ${ac.length}, doğru ${ok.filter((x) => x.truth).length}, yanlış ${ok.filter((x) => !x.truth).length}, iptal ${ac.length - ok.length}; başarı ${pct(ok.filter((x) => x.truth).length, ok.length)}; kullanılan hak ${pct(ac.length, sum(normal, (g) => g.n * 2))}`);
-  console.log(`Eksik ödenen ceza (parası yetmeyen): ${ok.filter((x) => x.paid < 5).length}`);
+  console.log(`Eksik ödenen ceza (parası yetmeyen): ${ok.filter((x) => x.paid < (x.truth ? 6 : 2)).length}`);
+  const told = all.filter((g) => g.facts);
+  console.log(`Gecenin Gerçekleri: maç başına ${mean(told, (g) => g.facts.length).toFixed(1)} olay. Son maçtan:\n${(told.at(-1)?.facts || []).map((t) => `  • ${t}`).join('\n')}`);
   const errs = all.flatMap((g) => g.errors);
   console.log(`Denetlenen görünüm: ${sum(all, (g) => g.views)}, hata: ${errs.length}`);
   if (!ok.some((x) => x.truth) || !ok.some((x) => !x.truth)) errs.push('doğru ya da yanlış suçlama hiç olmadı');
@@ -93,7 +95,10 @@ function worker() {
       if (!p && (v.myCards.length || v.myLies != null || v.auction?.mine)) err('TV gizli bilgi aldı');
       if (room.phase === 'prep' && !p && JSON.stringify(v).includes('"swapped":{')) err('kart değişimi TVye sızdı');
       if (!a || !['bidding', 'wheel'].includes(a.state)) continue;
-      if (/"(fake|truth|lieLeft|bluffed|bidSeq)"/.test(JSON.stringify(v))) err('blöf ya da suçlama sonucu ihale bitmeden sızdı');
+      if (/"(fake|truth|lieLeft|bluffed|bidSeq|log|framed|frames|forced|shown)"/.test(JSON.stringify(v))) err('blöf ya da suçlama sonucu ihale bitmeden sızdı');
+      // İmzasız iş: yapanın adı sadece kendi ekranında; geri kalan herkes için kayıt sahipsizdir.
+      for (const x of v.auction.cards) if (G.CARDS[x.key].anon && x.pid && x.pid !== p?.id) err(`${x.key} imzası sızdı`);
+      if (v.auction.cards.some((x) => x.key === 'force' && x.pid == null && x.target !== p?.id)) err('Sen al başkasına belli oldu');
       if (v.auction.accuse.length || v.auction.lies.length) err('suçlama ihale bitmeden açıklandı');
     }
     if (!a || a.seen === a.state || ['bidding', 'wheel'].includes(a.state)) return;
@@ -102,11 +107,11 @@ function worker() {
     if (a.lot) { if (a.state === 'sold') { g.had[a.lot] = (g.had[a.lot] || 0) + 1; g.lotPaid += a.high; } return; }
     g.auctions++;
     if (a.result.type === 'sold') g.paid += a.result.paid;
-    for (const x of [...(a.cards || []), ...(a.lies || [])]) g.used[x.key] = (g.used[x.key] || 0) + 1;
+    for (const x of [...(a.cards || []).filter((c) => !c.fake), ...(a.lies || [])]) g.used[x.key] = (g.used[x.key] || 0) + 1;
     const real = (a.accuse || []);
     for (const x of real) {
       g.accuse.push({ truth: x.truth, void: !!x.void, paid: x.paid || 0 });
-      if (!x.done || (!x.void && !(x.paid >= 0 && x.paid <= G.LIAR.prize))) err('suçlama sonuçlanmadı');
+      if (!x.done || (!x.void && !(x.paid >= 0 && x.paid <= (x.truth ? G.LIAR.win : G.LIAR.lose)))) err('suçlama sonuçlanmadı');
     }
     if (new Set(real.map((x) => x.by)).size !== real.length || new Set(real.map((x) => x.bid)).size !== real.length) err('mükerrer suçlama');
     if (real.length && !['open', 'mystery', 'duel'].includes(a.mode)) err(`${a.mode} modunda suçlama`);
@@ -146,6 +151,16 @@ function worker() {
     let crisis = null;
     while (room.phase !== 'final' && Date.now() - t0 < 3 * 3600e3 && clock.step()) {
       if (room.crisis && room.crisis !== crisis) { crisis = room.crisis; cur.crisis += crisis.changes.reduce((s, x) => s + x.n, 0); }
+    }
+    // Gecenin Gerçekleri: oylama ve olaylar kendiliğinden biter, her cümle dolu ve kayıttaki oyunculardan.
+    cur.used.ifra = room.log.filter((e) => e.t === 'frame').length + Object.keys(room.frames).length;
+    if (room.truth) {
+      if (G.view(room, p.id, none).night.items.length) err('gerçekler oylamadan önce açıldı');
+      for (let k = 0; k < 40 && room.truth.step !== 'done' && clock.step(); k++);
+      const N = G.view(room, null, none).night;
+      if (N.step !== 'done' || !N.items.length || N.items.length > 8 || !N.verdict.text) err('gerçekler bitmedi');
+      for (const t of [...N.items, N.verdict]) if (/undefined|null|NaN|[{}]|\$0\b/.test(t.text)) err(`bozuk cümle: ${t.text}`);
+      cur.facts = N.items.map((t) => t.text);
     }
     if (room.phase !== 'final') err(`finale varmadı (${room.phase})`);
     // Kasa hesabı: giren ve çıkan her dolar tutmalı; cezalar toplamı değiştirmez.

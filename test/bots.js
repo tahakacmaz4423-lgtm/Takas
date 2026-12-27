@@ -58,6 +58,8 @@ const human = setInterval(() => games.forEach(({ room, p }, i) => {
 
 G.setOnChange((room) => {
   const a = room.auction;
+  // İftira hiçbir ekranda görünmez, olay kaydından sayılır.
+  used.ifra = Math.max(used.ifra || 0, Object.keys(room.frames).length + room.log.filter((e) => e.t === 'frame').length);
   if (!a) return;
   if (a.lot && a.state !== 'bidding' && !counted.has(a)) { counted.set(a, 1); lots++; bought += a.state === 'sold'; }
   if (a.lot) return;

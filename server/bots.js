@@ -59,6 +59,8 @@ function playCard(room, p, h, bluff) {
   const dear = room.settings.budget * 0.08;
   // Hedef: parası en çok görünen rakip.
   const richest = (k) => { const ids = h.targets(p, k); return room.players.filter((x) => ids.includes(x.id)).sort((x, y) => h.budget(y, p) - h.budget(x, p))[0].id; };
+  const anyOf = (k) => { const o = h.options(p, k); return o[Math.floor(roll(`${k} kaç`) * o.length)]; };
+  const anyTarget = (k) => { const o = h.targets(p, k); return o[Math.floor(roll(`${k} kim`) * o.length)]; };
   const PLAY = {
     half: () => est >= 85 && max >= 6 && roll('half') < 0.7 && (falling ? price <= max * 1.7 : ['sealed', 'duel'].includes(a.mode) || (price >= max * 0.4 && price <= max * 1.5)),
     coin: () => lead && high >= 3 && high * 2 <= p.budget && roll('coin') < 0.35,
@@ -81,15 +83,16 @@ function playCard(room, p, h, bluff) {
     poison: () => !lead && est >= 84 && price > max * (falling ? 1.3 : 1) && price >= dear && roll('poison') < 0.35,
     doping: () => est >= 83 && (lead || falling) && price <= max && roll('doping') < 0.5,
     fspy: () => est >= 80 && roll('fspy') < 0.2,
-    fbid: () => est >= 80 && high >= dear * 0.5 && high < max * 1.5 && roll('fbid') < 0.35,
+    fbid: () => est >= 80 && high >= dear * 0.5 && high < max * 1.5 && roll('fbid') < 0.35 && anyOf('fbid'),
     escape: () => lead && high >= dear && high > max * 0.8 && roll('escape') < 0.5,
-    fpass: () => high > 0 && high < max && est >= 83 && roll('fpass') < 0.3,
+    fpass: () => high > 0 && high < max && est >= 83 && roll('fpass') < 0.3 && anyOf('fpass'),
     fcash: () => roll('fcash') < 0.12 && h.options(p, 'fcash').at(roll('az') < 0.5 ? 0 : -1),
-    puff: () => lead && high < max && roll('puff') < 0.45,
+    puff: () => high > 0 && high + 3 < max && roll('puff') < 0.45 && anyOf('puff'),
     disguise: () => roll('disguise') < 0.15,
     hide: () => roll('hide') < 0.15,
     fog: () => roll('fog') < 0.15,
     golden: () => roll('golden') < 0.15,
+    ifra: () => roll('ifra') < 0.2 && anyTarget('ifra'),
   };
   for (const k of hand) {
     const hit = PLAY[k]?.();
@@ -107,8 +110,8 @@ function suspects(room, p, h) {
   const q = h.accuse(p);
   if (!q) return null;
   const max = limit(room, p, guessOf(room, p, h), Math.max(1, h.size - p.roster.length));
-  const five = q.prev && q.high - q.prev === 5; // blöfler hep tam $5 artırır
-  let odds = five ? 0.14 : 0.006;
+  const jump = q.prev ? q.high - q.prev : 0; // blöfler fiyatı $3-8 artırır
+  let odds = jump >= 3 && jump <= 8 ? 0.06 : 0.006;
   if (q.high > max * 1.4) odds *= 1.5; // "bu kart bu parayı etmez"
   if (q.high >= q.cash * 0.9) odds *= 1.3; // parasının dibine kadar girmiş
   return hash(p.id, room.gameNo, room.auction.n, q.bid, 'yalan') < odds * styleOf(p).doubt ? ['accuse', { bid: q.bid }] : null;

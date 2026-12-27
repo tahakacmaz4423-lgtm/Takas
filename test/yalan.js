@@ -35,8 +35,8 @@ const flat = (v) => JSON.stringify({ ...v, now: 0 });
 const cls = (k) => G.CARDS[k].cls;
 
 const tests = {
-  'sınıflar: 30 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
-    assert.equal(KEYS.length, 30);
+  'sınıflar: 31 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
+    assert.equal(KEYS.length, 31);
     for (const k of KEYS) {
       const c = G.CARDS[k];
       assert(G.CLASSES[c.cls], k);
@@ -171,13 +171,14 @@ const tests = {
       assert.deepEqual([view(ps[0]).rules.lie, view(ps[0]).myLies], [null, null]);
     }
   },
-  'YALAN doğru: sahte teklif, şişirme, kaçış; blöfçü $5 öder'() {
+  'YALAN doğru: sahte teklif, şişirme, kaçış; blöfçü $6 öder'() {
     for (const key of ['fbid', 'puff', 'escape']) {
       const g = game({ 0: [key] });
       const [a, b, c] = g.ps;
       g.act(b, 'bid', { amount: 10 });
+      if (key === 'puff') g.act(a, 'card', { key, target: 5 });
       if (key !== 'fbid') g.act(a, 'bid', { amount: 15 });
-      g.act(a, 'card', { key });
+      if (key !== 'puff') g.act(a, 'card', { key, target: 5 });
       const end = g.room.auction.deadline;
       g.lie(c);
       assert.equal(g.room.auction.deadline, end, 'süre değişmemeli');
@@ -185,23 +186,23 @@ const tests = {
       assert(!/truth|"done"/.test(JSON.stringify(g.view(c))));
       g.pass(b, c);
       const v = g.view(null).auction;
-      assert.deepEqual(v.accuse, [{ by: c.id, of: a.id, amount: key === 'puff' ? 20 : 15, truth: true, key, paid: 5 }]);
+      assert.deepEqual(v.accuse, [{ by: c.id, of: a.id, amount: key === 'puff' ? 20 : 15, truth: true, key, paid: 6 }]);
       const paid = v.result.pid === a.id ? 15 : 10;
-      assert.deepEqual([c.budget, g.sum()], [105, 300 - paid]);
-      assert.equal(a.budget, v.result.pid === a.id ? 80 : 95);
+      assert.deepEqual([c.budget, g.sum()], [106, 300 - paid]);
+      assert.equal(a.budget, v.result.pid === a.id ? 79 : 94);
     }
   },
-  'YALAN yanlış: gerçek teklifte suçlayan $5 öder; Sen al ile atılan teklif blöf değildir'() {
+  'YALAN yanlış: gerçek teklifte suçlayan $2 öder; Sen al ile atılan teklif blöf değildir'() {
     const g = game({ 0: ['force'] });
     const [a, b, c] = g.ps;
     g.act(b, 'bid', { amount: 10 });
     g.lie(c);
     g.pass(a, c);
-    assert.deepEqual(g.view(b).auction.accuse, [{ by: c.id, of: b.id, amount: 10, truth: false, key: null, paid: 5 }]);
-    assert.deepEqual([a.budget, b.budget, c.budget], [100, 95, 95]);
+    assert.deepEqual(g.view(b).auction.accuse, [{ by: c.id, of: b.id, amount: 10, truth: false, key: null, paid: 2 }]);
+    assert.deepEqual([a.budget, b.budget, c.budget], [100, 92, 98]);
     const f = game({ 0: ['force'], 1: ['fbid'] });
     f.act(f.ps[2], 'bid', { amount: 4 });
-    f.act(f.ps[1], 'card', { key: 'fbid' });
+    f.act(f.ps[1], 'card', { key: 'fbid', target: 5 });
     f.act(f.ps[2], 'bid', { amount: 12 });
     f.act(f.ps[0], 'card', { key: 'force', target: f.ps[1].id }); // blöfçünün üstüne bu kez gerçek teklif kaldı
     f.lie(f.ps[0]);
@@ -209,7 +210,12 @@ const tests = {
     assert.equal(f.view(null).auction.accuse[0].truth, false);
   },
   'YALAN o andaki teklife bakar: sonraki Kaçış, Şişirme ve teklifler sonucu değiştirmez'() {
-    for (const key of ['escape', 'puff']) {
+    { // Şişirme artık teklifle birlikte yapılır, sonradan eklenemez
+      const g = game({ 0: ['puff'] });
+      g.act(g.ps[0], 'bid', { amount: 5 });
+      rejects(() => g.act(g.ps[0], 'card', { key: 'puff', target: 5 }), /Teklif vermeden önce/);
+    }
+    for (const key of ['escape']) {
       const g = game({ 0: [key] });
       const [a, b, c] = g.ps;
       g.act(b, 'bid', { amount: 10 }); g.act(a, 'bid', { amount: 15 });
@@ -224,7 +230,7 @@ const tests = {
     const g = game({ 0: ['fbid'] }, 4);
     const [a, b, c, d] = g.ps;
     g.act(b, 'bid', { amount: 10 });
-    g.act(a, 'card', { key: 'fbid' });
+    g.act(a, 'card', { key: 'fbid', target: 5 });
     const old = g.view(c).auction.bidId;
     g.lie(c);
     g.act(b, 'bid', { amount: 20 });
@@ -233,8 +239,8 @@ const tests = {
     g.lie(d);
     rejects(() => g.lie(c), /bir kez/);
     g.pass(a, c, d);
-    assert.deepEqual(g.view(null).auction.accuse.map((x) => [x.by, x.of, x.truth, x.paid]), [[c.id, a.id, true, 5], [d.id, b.id, false, 5]]);
-    assert.deepEqual(g.ps.map((p) => p.budget), [95, 85, 105, 95]);
+    assert.deepEqual(g.view(null).auction.accuse.map((x) => [x.by, x.of, x.truth, x.paid]), [[c.id, a.id, true, 6], [d.id, b.id, false, 2]]);
+    assert.deepEqual(g.ps.map((p) => p.budget), [94, 82, 106, 98]);
     // Sahte teklif geçildikten sonra önceki sahte teklif yeni teklifi "sahte" yapmaz.
     assert.equal(g.room.auction.accuse[1].key, null);
   },
@@ -282,15 +288,15 @@ const tests = {
     assert.equal(e.room.auction.mode, 'duel');
     assert.deepEqual(e.view(null).auction.accuse, []);
     e.act(e.ps[0], 'seal', { amount: 0 }); e.act(e.ps[1], 'seal', { amount: 15 }); e.act(e.ps[2], 'pass');
-    assert.deepEqual([e.room.auction.state, e.ps.map((p) => p.budget)], ['sold', [105, 85, 95]]);
+    assert.deepEqual([e.room.auction.state, e.ps.map((p) => p.budget)], ['sold', [102, 85, 98]]);
   },
   'ceza: önce ihale ödenir, para eksiye düşmez ve yoktan oluşmaz'() {
-    for (const [budget, bid, paid] of [[20, 20, 0], [20, 17, 3], [20, 12, 5]]) {
+    for (const [budget, bid, paid] of [[20, 20, 0], [20, 17, 3], [20, 12, 6]]) {
       const g = game({ 0: ['puff'] });
       const [a, b, c] = g.ps;
       a.budget = budget;
       g.act(a, 'bid', { amount: bid });
-      g.room.auction.puff = { pid: a.id, amount: bid }; // parası yetmese de şişirmiş say
+      g.room.auction.bids.at(-1).shown = bid + 5; // parası yetmese de şişirmiş say
       g.lie(c);
       const before = g.sum();
       g.pass(b, c);
@@ -310,7 +316,7 @@ const tests = {
     const g = game({ 1: ['towheel'], 0: ['fbid'] });
     const [a, b, c] = g.ps;
     g.act(b, 'bid', { amount: 5 });
-    g.act(a, 'card', { key: 'fbid' });
+    g.act(a, 'card', { key: 'fbid', target: 5 });
     g.lie(c);
     assert.equal(g.view(c).myLies, 1);
     g.act(b, 'card', { key: 'towheel' });
@@ -343,7 +349,7 @@ const tests = {
     const g = game({ 0: ['fbid'] });
     const [a, b, c] = g.ps;
     g.act(b, 'bid', { amount: 5 });
-    g.act(a, 'card', { key: 'fbid' });
+    g.act(a, 'card', { key: 'fbid', target: 5 });
     const look = () => [a, b, null].map((x) => flat(g.view(x)));
     const before = look();
     const sent = [];
@@ -359,12 +365,13 @@ const tests = {
       const g = game({ 0: [key], 2: KEYS, 1: KEYS }, 3 + (k % 2)); // rakiplerin elinde bütün kartlar: engel ve hedef listeleri de sızdırmasın
       const [a, b, c] = g.ps;
       g.act(b, 'bid', { amount: 6 + (k % 20) });
+      if (key === 'puff') g.act(a, 'card', { key, target: 3 + (k % 6) });
       if (key !== 'fbid') g.act(a, 'bid', { amount: 11 + (k % 20) });
-      g.act(a, 'card', { key });
+      if (key !== 'puff') g.act(a, 'card', { key, target: 3 + (k % 6) });
       const real = structuredClone(g.room);
       const x = real.auction;
-      if (key === 'puff') { x.high += 5; x.bids.at(-1).amount += 5; }
-      delete x.puff; delete x.lies; delete x.bluffed; delete x.bids.at(-1).fake;
+      if (key === 'puff') { x.high = x.bids.at(-1).amount = x.bids.at(-1).shown; delete x.bids.at(-1).shown; }
+      delete x.lies; delete x.bluffed; delete x.bids.at(-1).fake;
       for (const w of [b, c, null]) assert.equal(flat(G.view(g.room, w && w.id, none)), flat(G.view(real, w && w.id, none)), key);
       const bot = (room, p) => { const y = room.players.find((q) => q.id === p.id); return JSON.stringify(decide(room, Object.assign(Object.create(y), { bot: { style: k % 3 } }), G.botView(room))); };
       const rnd = Math.random;
@@ -398,7 +405,7 @@ const tests = {
     assert.deepEqual([again.p.id, G.view(again.room, again.p.id, none).myCards.map((c) => c.key)], [p.ps[0].id, hand]);
     const g = game({ 0: ['fbid'] });
     g.act(g.ps[1], 'bid', { amount: 5 });
-    g.act(g.ps[0], 'card', { key: 'fbid' });
+    g.act(g.ps[0], 'card', { key: 'fbid', target: 5 });
     g.lie(g.ps[2]);
     clock.clear();
     fs.writeFileSync(save, JSON.stringify([p.room, g.room]));
@@ -412,7 +419,7 @@ const tests = {
     const v = G.view(q, g.ps[2].id, none);
     assert.deepEqual([v.myLies, v.auction.mine.accused.of], [1, g.ps[0].id]);
     for (const x of [1, 2]) G.act(q, q.players[x], 'pass');
-    assert.deepEqual([q.auction.accuse[0].truth, q.players[2].budget], [true, 105]);
+    assert.deepEqual([q.auction.accuse[0].truth, q.players[2].budget], [true, 106]);
     clock.advance(15100);
     assert.equal(r.phase, 'auction');
   },
@@ -425,7 +432,7 @@ const tests = {
     g.lie(g.ps[1]);
     assert.equal(g.view(g.ps[1]).myLies, 1);
     g.pass(g.ps[1], g.ps[2]);
-    assert.equal(g.ps[0].budget, 100);
+    assert.equal(g.ps[0].budget, 97);
   },
 };
 let bad = 0;

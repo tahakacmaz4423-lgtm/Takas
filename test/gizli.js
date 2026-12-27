@@ -70,7 +70,7 @@ async function drop(c) { // bağlantı kopar, telefon kendi oturumuyla döner
   Object.assign(room.auction, { mode: 'open', boxed: false });
   room.cards[a.st.me] = ['fbid'];
   await b.act('bid', { amount: 10 });
-  assert.equal(await a.act('card', { key: 'fbid' }), 'ok');
+  assert.equal(await a.act('card', { key: 'fbid', target: 5 }), 'ok');
   await until(() => [...all, tv].every((x) => x.st.auction.high === 15), 'sahte teklif');
   const m = [a, b, d, tv].map((x) => x.log.length);
   const stop = room.auction.deadline;
@@ -88,9 +88,25 @@ async function drop(c) { // bağlantı kopar, telefon kendi oturumuyla döner
   for (const x of [b, c, d]) await x.act('pass');
   await until(() => [...all, tv].every((x) => x.st.auction.state === 'sold'), 'satış');
   for (const x of [...all, tv]) {
-    assert.deepEqual(x.st.auction.accuse.map((y) => [y.by, y.of, y.truth, y.paid]), [[c.st.me, a.st.me, true, 5]]);
-    assert.deepEqual(x.st.players.map((p) => p.budget), [95, 90, 105, 100]);
+    assert.deepEqual(x.st.auction.accuse.map((y) => [y.by, y.of, y.truth, y.paid]), [[c.st.me, a.st.me, true, 6]]);
+    assert.deepEqual(x.st.players.map((p) => p.budget), [94, 90, 106, 100]);
   }
+
+  // İmzasız kazık ağda: b, d'nin parmak iziyle c'yi susturur. Diğerlerinin paketinde b'nin adı geçmez, iz sahte olduğunu söylemez.
+  G.skip(room);
+  Object.assign(room.auction, { mode: 'open', boxed: false, lot: undefined });
+  Object.assign(room.auction, room.auction.item ? {} : { item: room.peek.item });
+  room.auction.status = Object.fromEntries(all.map((x) => [x.st.me, 'in']));
+  room.cards[b.st.me] = ['ifra', 'mute'];
+  const k = [a, c, d, tv].map((x) => x.log.length);
+  assert.equal(await b.act('card', { key: 'ifra', target: d.st.me }), 'ok');
+  await until(() => b.st.auction?.mine?.frame === d.st.me, 'iftira');
+  await wait(60);
+  assert.deepEqual([a, c, d, tv].map((x) => x.log.length), k, 'iftira kimseye haber verilmemeli');
+  assert.equal(await b.act('card', { key: 'mute', target: c.st.me }), 'ok');
+  await until(() => [a, c, d, tv].every((x) => x.st.auction?.cards.length), 'sustur');
+  for (const x of [a, c, d, tv]) assert.deepEqual(x.st.auction.cards, [{ pid: null, key: 'mute', target: c.st.me, print: d.st.me }]);
+  assert.equal(b.st.auction.cards[0].pid, b.st.me);
 
   // Bütün paketler: ihale sürerken blöf, suçlama ya da rakip eli yok.
   let count = 0;
@@ -99,10 +115,12 @@ async function drop(c) { // bağlantı kopar, telefon kendi oturumuyla döner
     if (!st.me) assert(!st.myCards.length && st.myLies == null && !st.prep?.swapped && !st.auction?.mine);
     assert(st.players.every((p) => !('cards' in p) && !('lieLeft' in p)));
     if (st.auction && ['bidding', 'wheel'].includes(st.auction.state)) {
-      assert(!/"(fake|truth|bluffed|lieLeft|bidSeq)"/.test(JSON.stringify(st)));
+      assert(!/"(fake|truth|bluffed|lieLeft|bidSeq|log|framed|frames|forced|shown|past)":(?!null)/.test(JSON.stringify(st)));
       assert.deepEqual([st.auction.lies, st.auction.accuse], [[], []]);
       if (st.auction.mine?.accused) assert.equal(x, c);
       if (st.auction.mine?.bluff) assert.equal(x, a);
+      if (st.auction.mine?.frame) assert.equal(x, b);
+      if (x !== b) assert(st.auction.cards.every((y) => y.pid !== b.st.me));
     }
   }
   console.log(`TAMAM: ağ ve gizlilik testi geçti (${count} paket denetlendi).`);
