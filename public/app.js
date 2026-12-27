@@ -1338,10 +1338,12 @@
         <div class="rdots">${S.players.filter((p) => !p.left && !p.bot).map((p) => `<span class="${N.voted.includes(p.id) ? 'rdy' : ''}">${dot(p)}${N.voted.includes(p.id) ? '✓' : '…'}</span>`).join('')}</div>${go('Oylamayı bitir')}</div>`;
     }
     const V = N.verdict;
-    const items = (tv ? (V ? [] : N.items.slice(-4)) : N.items).map((x) => `<div class="fact ${x === N.items.at(-1) && N.step === 'facts' ? 'new' : ''} ${x.title ? 'big' : ''}"><i>${x.icon}</i><div>${x.title ? `<b>${esc(x.title)}</b>` : ''}${esc(x.text)}</div></div>`).reverse().join('');
+    const items = (tv ? (V ? [] : N.items.slice(-4)) : N.items).map((x) => `<div class="fact ${x === N.items.at(-1) && N.step === 'facts' ? 'new' : ''} ${x.title ? 'big' : ''}"><i>${x.icon}</i><div>${x.title ? `<b>${esc(x.title)}</b>` : ''}${esc(x.text)}</div></div>`).reverse();
+    // Düğme en yeni gerçeğin hemen altında: liste uzasa da parmağın altından kaçmaz.
+    if (N.step === 'facts') items.splice(1, 0, go(N.at < N.total ? 'Sıradaki gerçek' : 'Haini açıkla'));
     return `<div class="panel night"><h3>🔦 Gecenin Gerçekleri ${N.step === 'facts' ? `<small class="muted">${N.at}/${N.total}</small>` : ''}</h3>
       ${V ? `<div class="verdict"><b>${V.villains.length ? '😈 Gecenin haini' : '🕊️ Hain yok'}</b><p>${esc(V.text)}</p>${V.counts.length ? `<div class="votes">${V.counts.map((c) => `<span>${dot(pl(c.pid) || { color: '#888' })} ${esc(pl(c.pid)?.name || '?')} · ${c.n} oy</span>`).join('')}</div>` : ''}</div>` : ''}
-      ${items}${N.step === 'facts' ? go(N.at < N.total ? 'Sıradaki gerçek' : 'Haini açıkla') : ''}</div>`;
+      ${items.join('')}</div>`;
   }
   let calmFinal = 0; // ödüller bir kez canlanır; oy ve gerçek geldikçe ekran baştan oynamasın
   function renderFinal() {
