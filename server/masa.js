@@ -236,12 +236,12 @@ module.exports = (g) => {
   function mix(room, p) {
     const hands = handsFor(room, p);
     if (hands.length < 2) fail('En az iki kişinin elinde kart olmalı.');
-    // Halka: herkes bir kart verir, bir sonrakinden alır; kimse kendi kartını geri almaz. Eldeki kartın aynısı olabildiğince gelmez.
+    // Halka: herkes bir kart verir, bir sonrakinden alır; kimse kendi kartını geri almaz.
     let best = null;
     for (let i = 0; i < 60 && best?.cost !== 0; i++) {
       const ring = shuffle(hands).map(([id, h]) => ({ id, card: pick(h) }));
       const moves = ring.map((x, j) => ({ from: x.id, to: ring[(j + 1) % ring.length].id, card: x.card }));
-      const cost = moves.filter((m) => g.cardsOf(room, m.to).filter((k) => k !== moves.find((y) => y.from === m.to).card).includes(m.card)).length;
+      const cost = moves.filter((m) => g.cardsOf(room, m.to).includes(m.card)).length; // elindekinin ya da verdiğinin aynısı olabildiğince gelmez
       if (!best || cost < best.cost) best = { cost, moves };
     }
     const next = { ...room.cards };

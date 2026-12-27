@@ -164,7 +164,10 @@ function worker() {
     }
     if (room.phase !== 'final') err(`finale varmadı (${room.phase})`);
     // Kasa hesabı: giren ve çıkan her dolar tutmalı; cezalar toplamı değiştirmez.
-    const want = n * 100 + room.players.reduce((s, x) => s + (x.loan ? 20 : 0) - (3 - x.spyLeft) * 10 + x.guessed, 0) + cur.crisis - cur.paid - cur.lotPaid;
+    // Masa kartlarında kasaya giren ve çıkan: Ortaklık ve gerçek hediye para basar, Çal–Çal yakar; kalanı el değiştirir.
+    const masa = room.log.reduce((s, e) => s + (e.t === 'pact' ? (e.a === 'cal' && e.b === 'cal' ? -Object.values(e.lost).reduce((x, y) => x + y, 0) : e.thief ? 14 : 16) : e.t === 'trojan' && e.gift && e.ok ? 15 : 0), 0);
+    if (room.reqs?.length || room.bets?.length) err('finalde açık istek ya da iddia kaldı');
+    const want = n * 100 + room.players.reduce((s, x) => s + (x.loan ? 20 : 0) - (3 - x.spyLeft) * 10 + x.guessed, 0) + cur.crisis - cur.paid - cur.lotPaid + masa;
     const have = room.players.reduce((s, x) => s + x.budget, 0);
     if (want !== have) err(`kasa tutmuyor: ${have}, olması gereken ${want}`);
     const lies = cur.accuse.filter((x) => !x.void).length;

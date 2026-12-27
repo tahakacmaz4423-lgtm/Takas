@@ -18,7 +18,7 @@ const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
-const stats = { lots: 0, sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, reverse: 0, spies: 0, guesses: 0, loans: 0, crises: [], cards: {}, poisoned: new Map(), fxOf: new Set(), booms: new Set() };
+const stats = { lots: 0, sold: 0, wheel: 0, discarded: 0, resumed: false, hands: [], sealed: 0, mystery: 0, picks: 0, autoPicks: 0, reverse: 0, spies: 0, guesses: 0, loans: 0, crises: [], cards: {}, poisoned: new Map(), fxOf: new Set(), booms: new Set(), news: new Set(), masa: new Map() };
 const mark = (id, n) => { const x = stats.poisoned.get(id) || { good: 0, bad: 0 }; x[n > 0 ? 'good' : 'bad'] += n; stats.poisoned.set(id, x); };
 const hidden = (id) => { const x = stats.poisoned.get(id); return x ? x.good + x.bad : 0; };
 const rnd = (n) => Math.floor(Math.random() * n);
@@ -82,7 +82,8 @@ function checkCards(b, st, a) {
   const c = free[rnd(free.length)];
   if (c) once(b, `card${a.n}`, () => {
     if (Math.random() < 0.6) return;
-    const target = c.targets?.[0] || c.options?.[rnd(c.options.length)].id;
+    const opt = c.options?.length ? c.options[rnd(c.options.length)].id : undefined;
+    const target = c.targets?.length && opt ? `${opt}:${c.targets[0]}` : c.targets?.[0] || opt;
     b.s.emit('act', { type: 'card', key: c.key, target }, (r) => {
       if (!r.ok) return;
       stats.cards[c.key] = (stats.cards[c.key] || 0) + 1;
@@ -100,6 +101,14 @@ function play(b, st) {
     return act(b, 'leave');
   }
   for (const p of st.players) if (p.budget < 0) fail(`${p.name} bütçesi eksi`);
+  // Masa kartları: istek gelince cevapla (Bot 1 bazen susar), gizli puan kırılmasını duyurudan takip et.
+  const q = st.masa.ask;
+  if (q) once(b, `ask${q.id}${q.step}`, () => { if (b.i === 1 && Math.random() < 0.3) return; const can = q.options.filter((o) => !o.block); act(b, 'reply', { id: q.id, v: can[rnd(can.length)].v }); });
+  for (const x of st.masa.news) if (['tribute', 'revenge'].includes(x.t) && x.item && !stats.news.has(x.id)) {
+    stats.news.add(x.id);
+    mark(st.players.flatMap((p) => p.roster).find((r) => r.name === x.item).id, x.points);
+  }
+  for (const x of st.masa.news) if (b.i === 0 && !stats.masa.has(x.id)) stats.masa.set(x.id, x.t);
   if (st.phase === 'prep') {
     if (st.players.some((p) => p.id !== st.me && p.cards) || st.myCards.length !== 6) fail('Kart hazırlığında el yanlış');
     const c = st.myCards.find((x) => x.swap);
@@ -155,7 +164,7 @@ function play(b, st) {
       else act(b, 'pass');
     });
   } else if (['reveal', 'tradeResult', 'jokerResult'].includes(st.phase)) {
-    if (b.i === 0) once(b, `next-${st.phase}-${st.stageIndex}`, () => act(b, 'next'));
+    if (b.i === 0 && !st.masa.open.length) once(b, `next-${st.phase}-${st.stageIndex}`, () => act(b, 'next'));
   } else if (st.phase === 'protect' && !me.protected) {
     once(b, 'protect', () => act(b, 'protect', { ids: me.roster.slice(0, st.protectCount).map((r) => r.id), captain: me.roster.at(-1 - b.i).id }));
   } else if (st.phase === 'protect' && st.players.some((p) => p.id !== st.me && p.captain)) {
@@ -244,6 +253,7 @@ function check(st) {
     if (!LEAVE && !stats.lots) fail('Kart ihalesi hiç gelmedi');
     if (!Object.keys(stats.cards).length) fail('İhale jokeri hiç kullanılmadı');
     console.log('İhale jokerleri:', JSON.stringify(stats.cards), 'zehirlenen:', stats.poisoned.size);
+    console.log('Masa:', JSON.stringify([...stats.masa.values()].reduce((o, t) => ({ ...o, [t]: (o[t] || 0) + 1 }), {})));
     console.log('Casus:', stats.spies, 'Tahmin:', stats.guesses, 'Borç:', stats.loans, 'Kriz:', stats.crises.join(', '));
     if (MODE === 'reverse' && !stats.reverse) fail('Ters artırma hiç olmadı');
     if (MODE === 'auction' && !FAST && !stats.sealed) fail('Kapalı zarf turu hiç gelmedi');
