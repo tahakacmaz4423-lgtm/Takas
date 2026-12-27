@@ -21,8 +21,6 @@
   const ok = { ok: true };
   const err = (m) => ({ ok: false, error: m });
   const ID_RE = /^[a-z0-9]{6,16}$/;
-  const BOT_NAMES = ['Bot Kartal', 'Bot Aslan', 'Bot Kanarya'];
-  const SPEED = Math.max(1, Number(ls.get('takas.speed')) || 1); // sadece testlerde
 
   let mode = null; // 'host' | 'bots' | 'guest'
   let code = null;
@@ -98,6 +96,8 @@
       online = new Set(ch.peers.map((p) => p.presence?.pid).filter((x) => typeof x === 'string'));
       online.add(myId);
       push();
+      const room = mode === 'host' && G.rooms.get(code);
+      if (room) G.presence(room); // kopan kişi oylamada beklenmesin
     }));
     if (mode === 'host') {
       unsubs.push(named.on('join', (m) => hostJoin(m.data)));
@@ -175,8 +175,11 @@
     if (room.code !== code) return;
     push();
     if (mode === 'host') writeDoc();
-    if (mode === 'bots') botTick(room);
   });
+  G.setOnReact((room, r) => { if (room.code === code) fire('react', r); }); // botların tepkileri
+
+  // Motor kimin bağlı olduğunu bilsin: çevrimdışı kişi oylamayı ya da bombayı kilitlemesin.
+  G.setOnline((room) => (mode === 'host' && room.code === code ? onlineFor(room) : null));
 
   function reset() {
     leaveChannel();
@@ -234,13 +237,8 @@
         const { room } = G.createRoom(p.name, p.categoryId || 'futbol', myId);
         mode = 'bots';
         code = room.code;
-        room.bots = [];
         const n = Math.max(1, Math.min(3, Number(p.count) || 2));
-        for (let i = 0; i < n; i++) {
-          const id = `bot${i}${rid().slice(0, 4)}`;
-          G.joinRoom(room.code, BOT_NAMES[i], id);
-          room.bots.push(id);
-        }
+        for (let i = 0; i < n; i++) G.act(room, room.players[0], 'addBot'); // botları oyun motoru oynatır
         fire('joined', { code, token: 'bots', pid: myId });
         push();
         return ack(ok);
@@ -286,7 +284,6 @@
         }
         fire('joined', { code, token: mode, pid: myId });
         push();
-        if (mode === 'bots') botTick(room);
         return ack(ok);
       }
 
@@ -308,96 +305,6 @@
     } catch (e) {
       if (!(e instanceof G.GameError)) console.error(e);
       ack(err(e instanceof G.GameError ? e.message : 'Bir hata oldu.'));
-    }
-  }
-
-  // ---------- botlar ----------
-  let botTimer = null;
-  function botTick(room) {
-    clearTimeout(botTimer);
-    if (!room.bots?.length) return;
-    botTimer = setTimeout(() => {
-      for (const id of room.bots) {
-        const p = room.players.find((x) => x.id === id);
-        if (!p) continue;
-        try { botAct(room, p); } catch (e) { if (!(e instanceof G.GameError)) console.error(e); }
-      }
-    }, (700 + Math.random() * 1100) / SPEED);
-  }
-  // Botlar futbolu "bilir": gizli reytingi tahminle (gürültülü) kullanır.
-  const noise = (seed) => { let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 0.75 + (h % 1000) / 2000; };
-  function botAct(room, p) {
-    const cat = DB.getCategory(room.categoryId);
-    const rating = (id) => cat.byId[id].rating;
-    const ph = room.phase;
-    if (ph === 'auction') {
-      const a = room.auction;
-      if (!a || a.state !== 'bidding' || a.status[p.id] !== 'in' || a.bidder === p.id) return;
-      const r = rating(a.item) * noise(`${a.n}${p.id}`) ** 0.08;
-      const left = Math.max(1, cat.slots.reduce((t, x) => t + x.count, 0) - p.roster.length);
-      const avg = p.budget / left;
-      const want = avg * (0.3 + Math.max(0, (r - 72) / 18) ** 2 * 2.4) * noise(`${p.id}${a.n}`);
-      const max = Math.min(p.budget, Math.round(want));
-      if (a.mode === 'sealed') {
-        // Kapalı zarf: değerinin %55-90'ı kadar yaz; zayıf oyuncuya pas hakkı varsa yazma.
-        if (a.sealed[p.id] != null) return;
-        const passes = room.stage.passes[p.id] || 0;
-        const amount = r < 74 && passes > 0 ? 0 : Math.max(r >= 74 ? 1 : 0, Math.min(p.budget, Math.round(max * (0.55 + Math.random() * 0.35))));
-        G.act(room, p, 'seal', { amount });
-        return;
-      }
-      if (a.high < max) {
-        // İnsan gibi: bazen +1, çoğu zaman fiyatın %10-25'i kadar artır.
-        const step = Math.random() < 0.35 ? 1 : Math.max(1, Math.round(a.high * (0.1 + Math.random() * 0.15)) + Math.floor(Math.random() * 3));
-        G.act(room, p, 'bid', { amount: Math.min(max, a.high + step) });
-      } else if (a.high === 0 && p.budget > 0 && (room.stage.passes[p.id] || 0) === 0 && r >= 74) {
-        G.act(room, p, 'bid', { amount: 1 }); // pas hakkı yoksa çarka düşmek yerine $1 dene
-      } else G.act(room, p, 'pass');
-    } else if (ph === 'protect' && !room.protect[p.id]) {
-      const ids = p.roster.slice().sort((x, y) => rating(y.itemId) - rating(x.itemId)).slice(0, Math.min(room.players.length, 5)).map((x) => x.itemId);
-      G.act(room, p, 'protect', { ids });
-    } else if (ph === 'trade' && !room.trades[p.id]) {
-      const prot = new Set(room.protect[p.id]);
-      const used = new Set();
-      const list = [];
-      for (const o of room.players.filter((x) => x.id !== p.id)) {
-        let best = null;
-        for (const t of o.roster) {
-          const mine = p.roster.filter((m) => m.slot === t.slot && !prot.has(m.itemId) && !used.has(m.itemId)).sort((x, y) => rating(x.itemId) - rating(y.itemId))[0];
-          if (!mine) continue;
-          const gain = rating(t.itemId) - rating(mine.itemId);
-          if (gain > 2 && (!best || gain > best.gain)) best = { gain, take: t.itemId, give: mine.itemId };
-        }
-        if (best && Math.random() < 0.85) { used.add(best.give); list.push({ target: o.id, take: best.take, give: best.give }); }
-      }
-      G.act(room, p, 'trade', { list });
-    } else if (ph === 'joker' && !room.jokers[p.id]) {
-      // Rastgele gelen jokerleri mantıklı kullan: +10 en iyiye, iade en kötüye, sabotaj rakibin en iyisine,
-      // hırsız en kârlı aynı mevki takasına, hat jokerleri her zaman.
-      const hand = room.jokerHands?.[p.id] || [];
-      const mine = p.roster.slice().sort((x, y) => rating(x.itemId) - rating(y.itemId));
-      const opps = room.players.filter((x) => x.id !== p.id && !x.left);
-      const used = new Set();
-      const picks = {};
-      for (const k of hand) {
-        if (k === 'boost' || k === 'reroll') {
-          const r = (k === 'boost' ? mine.slice().reverse() : mine).find((x) => !used.has(x.itemId));
-          if (r) { picks[k] = r.itemId; used.add(r.itemId); }
-        } else if (k === 'sabotage') {
-          const all = opps.flatMap((o) => o.roster.map((r) => ({ o, r }))).sort((x, y) => rating(y.r.itemId) - rating(x.r.itemId));
-          if (all[0]) picks.sabotage = { target: all[0].o.id, item: all[0].r.itemId };
-        } else if (k === 'steal') {
-          let best = null;
-          for (const o of opps) for (const t of o.roster) {
-            const g = mine.find((m) => m.slot === t.slot && !used.has(m.itemId));
-            if (!g) continue;
-            const gain = rating(t.itemId) - rating(g.itemId);
-            if (!best || gain > best.gain) best = { gain, target: o.id, take: t.itemId, give: g.itemId };
-          }
-          if (best && best.gain > 0) { picks.steal = { target: best.target, take: best.take, give: best.give }; used.add(best.give); }
-        } else picks[k] = true;
-      }
-      G.act(room, p, 'joker', { picks });
     }
   }
 

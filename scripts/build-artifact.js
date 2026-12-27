@@ -1,5 +1,5 @@
 // Oyunu tek sayfalık Claude sayfası (artifact) olarak derler: dist/artifact/index.html (+ img/).
-// Sunucu kodu (server/db.js, server/game.js) değiştirilmeden tarayıcıda çalıştırılır.
+// Sunucu kodu (server/ içindeki her modül, index.js hariç) değiştirilmeden tarayıcıda çalıştırılır.
 //
 // Kullanım: node scripts/build-artifact.js [--img fotoğraf-klasörü]
 //   Fotoğraf klasöründe <oyuncu-adı-slug>.jpg dosyaları varsa sayfaya eklenir
@@ -18,6 +18,7 @@ const safe = (s) => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!-
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'img'), { recursive: true });
+fs.cpSync(path.join(ROOT, 'public', 'ses'), path.join(OUT, 'ses'), { recursive: true }); // spiker sesleri
 
 // Kategoriler: fotoğrafları yerel dosyalara çevir.
 const catDir = path.join(ROOT, 'data', 'categories');
@@ -40,8 +41,11 @@ const cats = fs.readdirSync(catDir).filter((f) => f.endsWith('.json')).map((f) =
 });
 
 const css = read('public/style.css');
-const body = read('public/index.html').match(/<body>([\s\S]*?)<script/)[1].trim();
-const mod = (name, src) => `mods[${JSON.stringify(name)}]=(function(){const module={exports:{}};(function(require,module,exports,__dirname,process){\n${src}\n})(req,module,module.exports,'',{env:{TAKAS_SPEED:(()=>{try{return localStorage.getItem('takas.speed')}catch{}})()}});return module.exports})();`;
+const body = read('public/index.html').match(/<body[^>]*>([\s\S]*?)<script/)[1].trim();
+const bodyTag = read('public/index.html').match(/<body[^>]*>/)[0];
+// Yeni bir sunucu dosyası eklenince burada bir şey değiştirmek gerekmesin: klasördeki her modül ilk istendiğinde çalışır.
+const serverMods = fs.readdirSync(path.join(ROOT, 'server')).filter((f) => f.endsWith('.js') && f !== 'index.js').map((f) => f.slice(0, -3));
+const mod = (name, src) => `make[${JSON.stringify('./' + name)}]=(function(){const module={exports:{}};(function(require,module,exports,__dirname,process){\n${src}\n})(req,module,module.exports,'',{env:{TAKAS_SPEED:(()=>{try{return localStorage.getItem('takas.speed')}catch{}})()}});return module.exports});`;
 
 const html = `<!DOCTYPE html>
 <html lang="tr">
@@ -58,7 +62,7 @@ const html = `<!DOCTYPE html>
 ${css}
 </style>
 </head>
-<body>
+${bodyTag}
 ${body}
 ${cats.map((c) => `<script type="application/json" data-file="${c.file}">${c.json}</script>`).join('\n')}
 <script>
@@ -83,12 +87,15 @@ const cryptoShim = {
   randomBytes: (n) => { const a = crypto.getRandomValues(new Uint8Array(n)); return { toString: () => Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('') }; },
 };
 const pathShim = { join: (...a) => a.filter(Boolean).join('/') };
-const mods = {};
-const req = (n) => ({ crypto: cryptoShim, fs: fsShim, path: pathShim, './db': mods.db })[n] || (() => { throw new Error('modül yok: ' + n); })();
-${safe(mod('db', read('server/db.js')))}
-${safe(mod('game', read('server/game.js')))}
-window.TakasDB = mods.db;
-window.TakasGame = mods.game;
+const make = {};
+const mods = { crypto: cryptoShim, fs: fsShim, path: pathShim };
+const req = (n) => {
+  if (!(n in mods)) { if (!make[n]) throw new Error('modül yok: ' + n); mods[n] = make[n](); }
+  return mods[n];
+};
+${serverMods.map((m) => safe(mod(m, read(`server/${m}.js`)))).join('\n')}
+window.TakasDB = req('./db');
+window.TakasGame = req('./game');
 }
 </script>
 <script>
