@@ -12,9 +12,11 @@ const LEAVE = !!process.env.LEAVE;
 const CAT = process.env.CAT || 'futbol';
 const MODE = process.env.MODE || 'auction'; // auction, reverse ya da draft
 const FAST = !!process.env.FAST; // FAST=1: hızlı mod
+const STYLE = process.env.STYLE || 'kaos'; // kaos ya da klasik
 const FINISHERS = LEAVE ? N - 1 : N;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
-  env: { ...process.env, PORT, TAKAS_SPEED: '40', TAKAS_SAVE: require('os').tmpdir() + `/takas-test-rooms-${PORT}.json` },
+  env: { ...process.env, PORT, TAKAS_SPEED: '40', TAKAS_SEALED: MODE === 'auction' && !FAST ? '1' : '', // kapalı zarf şansa bırakılırsa ayrılmalı oyunların %8-10'unda hiç gelmiyordu
+    TAKAS_SAVE: require('os').tmpdir() + `/takas-test-rooms-${PORT}.json` },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -77,7 +79,7 @@ function checkCards(b, st, a) {
     mark(st.boom.item.id, -7);
   }
   if (a.state === 'sold' && a.result.paid > a.result.price * (a.flip ? 2 : 1) + 15) fail('Fazla ödendi');
-  if (st.myCards.length > 12) fail('Elde çok fazla kart var');
+  if (st.myCards.length > 14) fail('Elde çok fazla kart var');
   const free = st.myCards.filter((x) => !x.block);
   const c = free[rnd(free.length)];
   if (c) once(b, `card${a.n}`, () => {
@@ -110,7 +112,7 @@ function play(b, st) {
   }
   for (const x of st.masa.news) if (b.i === 0 && !stats.masa.has(x.id)) stats.masa.set(x.id, x.t);
   if (st.phase === 'prep') {
-    if (st.players.some((p) => p.id !== st.me && p.cards) || st.myCards.length !== 6) fail('Kart hazırlığında el yanlış');
+    if (st.players.some((p) => p.id !== st.me && p.cards) || st.myCards.length !== st.rules.deal.reduce((n, d) => n + d.n, 0)) fail('Kart hazırlığında el yanlış');
     const c = st.myCards.find((x) => x.swap);
     once(b, 'prep', () => { if (c && b.i !== 1) act(b, 'swapCard', { key: c.key }); act(b, 'ready'); });
     return;
@@ -282,7 +284,7 @@ srv.stdout.once('data', async () => {
   // Bir botun bağlantısını oyun ortasında koparıp geri bağla (mobil veri kopması).
   const dc = LEAVE ? 1 : 2 % N;
   setTimeout(() => { bots[dc].s.disconnect(); setTimeout(() => bots[dc].s.connect(), 300); }, 1500);
-  if (MODE !== 'auction') await act(host, 'settings', { mode: MODE });
+  await act(host, 'settings', { mode: MODE, style: STYLE });
   if (FAST) await act(host, 'settings', { fast: true });
   act(host, 'start');
 });

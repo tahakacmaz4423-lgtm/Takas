@@ -12,7 +12,7 @@ function game(hands = {}, n = 4, settings = {}) {
   const { room, p } = G.createRoom(NAMES[0], 'futbol');
   const ps = [p];
   for (let i = 1; i < n; i++) ps.push(G.joinRoom(room.code, NAMES[i]).p);
-  G.act(room, p, 'settings', { ...settings, extras: { crisis: false, form: false, ...settings.extras } });
+  G.act(room, p, 'settings', { style: 'klasik', ...settings, extras: { crisis: false, form: false, ...settings.extras } });
   G.act(room, p, 'start');
   for (const x of ps) if (room.phase === 'prep') G.act(room, x, 'ready');
   const g = { room, ps, act: (x, t, d) => G.act(room, x, t, d), view: (x) => G.view(room, x && x.id, none) };

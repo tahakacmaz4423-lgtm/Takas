@@ -136,10 +136,14 @@
   function send(topic, data) {
     return named ? named.emit(topic, data) : Promise.reject(new Error('kanal yok'));
   }
+  // Kanal mesajı saklamaz: oda sahibi o an sayfayı yeniliyorsa hamle boşa gider. Cevap gelene kadar aynı istek (aynı rid) yeniden yollanır;
+  // oda sahibi bir rid'i bir kez işler (hostAct).
+  const RESEND = 1800, GIVE_UP = 11000;
   function request(topic, data) {
     const r = rid();
     return new Promise((resolve) => {
-      const t = setTimeout(() => { pending.delete(r); resolve({ ok: false, error: 'Oda sahibinden cevap gelmedi. Kod doğru mu, oda sahibinin sayfası açık mı?' }); }, 9000);
+      const again = setInterval(() => { if (pending.has(r)) send(topic, { ...data, rid: r, pid: myId, code }).catch(() => {}); else clearInterval(again); }, RESEND);
+      const t = setTimeout(() => { pending.delete(r); resolve({ ok: false, error: 'Oda sahibinden cevap gelmedi. Kod doğru mu, oda sahibinin sayfası açık mı?' }); }, GIVE_UP);
       pending.set(r, (d) => { clearTimeout(t); resolve(d.ok ? ok : err(d.error || 'Olmadı.')); });
       send(topic, { ...data, rid: r, pid: myId, code }).catch((e) => {
         clearTimeout(t);
@@ -204,13 +208,19 @@
     if (!d || d.code !== code || !ID_RE.test(d.pid || '')) return;
     const room = G.rooms.get(code);
     const p = room?.players.find((x) => x.id === d.pid);
+    // Yeniden gelen istek ikinci kez işlenmez, ilk cevabı döner. Liste odayla saklanır: oda sahibi hamleyi işleyip cevap veremeden yenilemiş olabilir.
+    const old = room?.acks?.find((x) => x.rid === d.rid && x.pid === d.pid);
+    if (old) return void send('res', { to: d.pid, rid: d.rid, ok: !old.error, error: old.error }).catch(() => {});
     let res = { to: d.pid, rid: d.rid, ok: true };
+    const ack = { rid: d.rid, pid: d.pid };
+    if (room) room.acks = [...(room.acks || []), ack].slice(-20);
     try {
       if (!p) throw new G.GameError('Odada değilsin.');
       if (d.type === 'dev') G.setDev(room, p, !d.payload?.off);
       else G.act(room, p, String(d.type || ''), d.payload && typeof d.payload === 'object' ? d.payload : {});
     } catch (e) {
       res = { ...res, ok: false, error: e instanceof G.GameError ? e.message : 'Bir hata oldu.' };
+      ack.error = res.error;
     }
     send('res', res).catch(() => {});
   }

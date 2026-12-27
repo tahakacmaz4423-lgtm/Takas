@@ -78,11 +78,18 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
     - Bağlı olup cevap vermeyen: Ortaklık, İddia ve Truva atı'nda hayır, Haraç'ta öder (parası yetmiyorsa posta koyar), gizli seçimde Böl sayılır. Bağlantısı kopan cezalandırılmaz: istek düşer, kart ve para geri döner.
   - 25 joker: Kazık (Sustur, Sen al, Zehir, Bomba, Körebe, Kırmızı kart, Kart çal), Masa (yukarıdaki 7 kart), Koz (İndirim, Kabart, Doping, Yazı tura, Kalkan, Ayna, Panzehir, Çekiç, Dürbün, Değiştir, Çarka at)
   - 10 blöf: Sahte casus, Sahte teklif, Sahte pas, Sahte bütçe, Şişirme, Kaçış, Kılık değiştir, Sahte iğne, Sahte indirim, İftira
+- 🔥 **Oyun tarzı: Kaos ya da Klasik** (lobide seçilir, varsayılan Kaos; draft modunda etkisi yok). Yukarıda anlatılan kurallar Klasik'tir. Kaos'un kuralları `server/kaos.js`, testi `test/kaos.js`. Kaos'ta değişenler:
+  - Yıldız ihtimali 3-4 kişide %40, 2 kişide %30, tek kişide %10 (`server/cekilis.js` içindeki `KAOS`). Art arda altı futbolcu 86 altında gelirse, havuzda varsa sıradaki en az 86'dır.
+  - Başta 2 Kazık, 2 Masa, 1 Koz, 2 Blöf (`DEAL_KAOS`). 2. ve 6. mevki sonunda birer Masa, 4. mevki sonunda bir Kazık; hızlı modda sadece 3. mevki sonunda bir Masa.
+  - 🗣️ **İftira** kart değildir: herkesin maçta bir ücretsiz hakkı vardır, imzasız bir kartla birlikte kullanılır. İz hiç çıkmazsa (Kalkan gibi) hak yanmaz.
+  - Dört yeni Masa kartı: 💼 **Rüşvet** ($8, ihaleden çekilsin), 🥷 **Kiralık katil** ($7, arkadaşına Sustur attır; teklifi sadece ikisi görür, para rakiplere mevki sonunda yansır), 📸 **Şantaj** ($6 öde ya da iki kartın açılsın), 🌀 **Ya sen ya ben** (yarı yarıya mini çark, kaybeden $10 öder).
+  - Uzun maçta 3-4, hızlıda 2 kriz; uzun maçta en az ikisi sosyal. Yeni krizler: Bomba paniği, Masa kuruldu, Zoraki ortaklık, Dosya sızdı, Kartlar karıştı, Yıldız yağmuru, Mevki fonu (sadece o mevkide geçen $20).
+  - Art arda dört futbolcu ihalesi sessiz geçerse küçük bir sosyal olay olur, maçta en çok iki kez.
 - ⚡ **Hızlı mod**: 6 tur, kısa süreler. Hangi turların oynanacağını kategorideki `fast` listesi belirler.
 - 😈 **Ceza çarkı** (şimdilik kapalı, `TAKAS_PENALTY=1` ile açılır): Lobide herkes gizlice bir ceza yazar, finalde sonuncu çevirir.
 - 📸 **Kadro resmi**: Finalde paylaşmalık resim telefonda çizilir.
 - 📺 **TV modu**: TV tarayıcısında `site-adresi/#tv` açılıp oda kodu yazılır. Sadece izler, gizli bilgi almaz.
-  Kadro gücü, düello, form, casus, tefeci, kriz ve ihale kartlarını oda sahibi lobide açıp kapatır. Kural testleri: `test/rules.js`; kart hazırlığı ve YALAN: `test/yalan.js`; imzasız kazık, parmak izi, İftira ve Gecenin Gerçekleri: `test/imza.js`; Kalkan, Ayna, İftira, bomba ve diğer kart etkileşimleri: `test/etkilesim.js`; Masa kartları: `test/masa.js`, 3 ve 4 kişilik gerçek bağlantıyla `test/masa-ag.js`; ağ, yeniden bağlanma ve gizlilik: `test/gizli.js`; 400 botlu maçla denetim ve istatistik: `test/kitle.js` (`MATCHES=1000 node test/kitle.js`).
+  Kadro gücü, düello, form, casus, tefeci, kriz ve ihale kartlarını oda sahibi lobide açıp kapatır. Sayfa sürümünün bağlantı katmanı: `test/sayfa.js`. Kural testleri: `test/rules.js`; kart hazırlığı ve YALAN: `test/yalan.js`; imzasız kazık, parmak izi, İftira ve Gecenin Gerçekleri: `test/imza.js`; Kalkan, Ayna, İftira, bomba ve diğer kart etkileşimleri: `test/etkilesim.js`; Masa kartları: `test/masa.js`, 3 ve 4 kişilik gerçek bağlantıyla `test/masa-ag.js`; ağ, yeniden bağlanma ve gizlilik: `test/gizli.js`; 400 botlu maçla denetim ve istatistik: `test/kitle.js` (`MATCHES=1000 node test/kitle.js`).
 - 🔨 **Satış anı**: Teklif bitince çekiç iner, kart alanın rengiyle ekranı kaplar; kapalı zarfta herkesin teklifi de burada yazar.
 - 😂 **Tepkiler**: Sağ alttaki 😀 düğmesiyle emoji ya da hazır laf ("Çok pahalı kardeşim 💸") gönderilir, herkesin ekranında uçar.
 - 🏆 **Ödül töreni**: Oyun sonunda Fiyasko, Kelepir, Çark şanslısı, Çark kurbanı, Takas kurbanı, Cimri dahi, Müsrif;

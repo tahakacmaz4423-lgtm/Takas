@@ -6,7 +6,9 @@
 //  - Para önce masaya konur (stakes), sonuçta dağıtılır: aynı dolar iki kez harcanmaz. Süren teklife ayrılmış paraya dokunulmaz (spare).
 //  - Bağlı olup cevap vermeyen: Ortaklık ve İddia'da hayır, Truva atı'nda ret, Haraç'ta öder (parası yetmiyorsa posta koyar),
 //    ortaklık seçiminde Böl sayılır. Bağlantısı kopan ya da cevap verme imkânı olmayan: istek düşer, para ve kart geri döner.
-//  - Reddedilen Ortaklık ve İddia elde kalır; aynı kişiye o turda bir daha, oyunda ikiden fazla sorulmaz.
+//  - Rüşvet ihaleye bağlıdır: ihale biter ya da düelloya dönerse düşer. Kiralık katil'i sadece iki tarafı görür. Şantaj'da susan, parası varsa öder.
+//  - Ya sen ya ben kabul edilince kazanan o anda çekilir (step 'cark'), para çark durunca geçer.
+//  - Reddedilen Ortaklık, İddia, Rüşvet, Kiralık katil ve Ya sen ya ben elde kalır; aynı kişiye o turda bir daha, oyunda ikiden fazla sorulmaz.
 const { suffix, victim } = require('./facts');
 
 const RULES = {
@@ -16,6 +18,11 @@ const RULES = {
   tribute: { pay: 8, points: -4 },
   bet: { stake: 6, line: 85 },
   revenge: { points: -6, fine: 5 },
+  // Kaos
+  bribe: { pay: 8, think: 6000 }, // think: cevap verebilsin diye ihalede en az bu kadar süre kalır
+  hitman: { pay: 7 },
+  blackmail: { pay: 6, cards: 2, show: 3 }, // show: açılan kartlar bu kadar ihale boyunca ekranda durur
+  versus: { stake: 10, spin: 3600 },
 };
 const NEWS = 8; // ekrana giden son duyuru sayısı
 // İmzasız saldırıların kurbana ve masaya anlatılışı.
@@ -36,7 +43,7 @@ module.exports = (g) => {
   const slotName = (room, key) => g.cat(room).slots.find((s) => s.key === key)?.label || '';
   const reqs = (room) => room.reqs || [];
   const reqOf = (room, id) => reqs(room).find((r) => r.by === id || r.to === id) || null;
-  const waiting = (r) => (r.step === 'sec' ? [r.by, r.to].filter((id) => !r.picks[id]) : [r.to]);
+  const waiting = (r) => (r.step === 'cark' ? [] : r.step === 'sec' ? [r.by, r.to].filter((id) => !r.picks[id]) : [r.to]);
   const others = (room, p) => g.active(room).filter((x) => x.id !== p.id);
 
   // Herkese giden duyuru. mine: { kişi: sadece ona giden kısım }.
@@ -49,13 +56,14 @@ module.exports = (g) => {
   // Süren ihaledeki teklifine ayrılmayan para. Geçilmiş teklif de sayılır: üstündeki blöfse kart ona dönebilir ve bu sebep yazılmadan belli olmamalı.
   function spare(room, p) {
     const a = room.phase === 'auction' && room.auction;
-    if (!g.live(a)) return p.budget;
+    const fund = p.fund || 0; // mevkiye özel para: önce teklife gider, masada kullanılamaz
+    if (!g.live(a)) return p.budget - fund;
     const bids = a.bids.filter((b) => b.pid === p.id).map((b) => b.amount);
     const held = Math.max(0, a.bidder === p.id ? g.shownHigh(a, null) : 0, a.sealed?.[p.id] || 0, ...bids) * (a.coin?.includes(p.id) ? 2 : 1);
-    return Math.max(0, p.budget - held);
+    return Math.max(0, p.budget - Math.max(held, fund));
   }
   // En fazla n: parası n'den azsa hepsi. Teklifi yüzünden bu kadarı boşta değilse null.
-  const due = (room, p, n) => { const d = Math.min(n, p.budget); return spare(room, p) >= d ? d : null; };
+  const due = (room, p, n) => { const d = Math.min(n, p.budget - (p.fund || 0)); return spare(room, p) >= d ? d : null; };
   const TIED = 'Paran bu ihaledeki teklifinde.';
   function put(room, r, p, n) { p.budget -= n; r.stakes = { ...r.stakes, [p.id]: n }; }
   function refund(room, r) {
@@ -98,12 +106,20 @@ module.exports = (g) => {
   }
   // İstek hiç olmamış gibi biter: para ve kart geri döner.
   function cancel(room, r, why) {
+    if (r.step === 'cark') return settleSpin(room, r); // kazanan belliydi
     close(room, r);
     refund(room, r);
-    g.giveBack(room, r.by, r.key);
+    if (!r.event) g.giveBack(room, r.by, r.key);
+    if (r.key === 'blackmail' && r.stage === room.stageIndex && room.stage?.blackmail) room.stage.blackmail = room.stage.blackmail.filter((id) => id !== r.to);
     if (r.key === 'tribute' && r.stage === room.stageIndex && room.stage?.tribute) { g.count(room, r.to, -1); room.stage.tribute = room.stage.tribute.filter((id) => id !== r.to); }
-    tell(room, 'iptal', { key: r.key, by: r.by, to: r.to, text: `${why} Kart ve para geri döndü.` });
+    tell(room, 'iptal', { key: r.key, by: r.by, to: r.to, text: `${why} ${r.event ? 'Para' : 'Kart ve para'} geri döndü.`, ...priv(r) });
   }
+  const priv = (r) => (r.key === 'hitman' ? { only: [r.by, r.to] } : {});
+  const NO = {
+    bribe: ['{to:den} ses çıkmadı. Rüşvet masada kaldı.', ['{to} satılık değilmiş. {by} parasını geri aldı.', '{to} rüşveti geri itti. {by} şimdi ne yapacak?', '{to} “beni kimse satın alamaz” dedi. Şimdilik.']],
+    hitman: ['{to:den} ses çıkmadı. İş yapılmadı.', ['{to} bu işe girmedi. Sırrını biliyor ama.', '{to} “ben temizim” dedi. İş yapılmadı.']],
+    versus: ['{to:den} ses çıkmadı. Çark dönmedi.', ['{to} çarka girmedi. {by} meydanda tek kaldı.', '{to} kaçtı. {by} hâlâ bekliyor.', '{to} “şansım yok” dedi. Çark dönmedi.']],
+  };
   const askKey = (r) => `${r.by}|${r.key}|${r.to}`;
   function refuse(room, r, auto) {
     close(room, r);
@@ -111,10 +127,10 @@ module.exports = (g) => {
     g.giveBack(room, r.by, r.key);
     const k = askKey(r);
     room.asked = { ...room.asked, [k]: { n: (room.asked?.[k]?.n || 0) + 1, stage: room.stageIndex } };
-    const line = r.key === 'pact'
+    const line = NO[r.key] ? (auto ? NO[r.key][0] : pick(NO[r.key][1])) : r.key === 'pact'
       ? (auto ? '{to:den} ses çıkmadı. {by} ortaksız kaldı.' : pick(['{to} ortaklığı reddetti. {by} kapıda kaldı.', '{to} “ben almayayım” dedi. {by:in} teklifi masada kaldı.', '{to:in} cevabı hayır. {by} başka ortak arıyor.']))
       : (auto ? '{to:den} ses çıkmadı. İddia düştü.' : pick(['{to} iddiaya girmedi. {by} şimdiden havaya girdi.', '{to} tırstı, iddia yok.', '{to} parasını cebinde tuttu. İddia düştü.']));
-    tell(room, 'red', { key: r.key, by: r.by, to: r.to, text: say(room, line, r) });
+    tell(room, 'red', { key: r.key, by: r.by, to: r.to, text: say(room, line, r), ...priv(r) });
   }
 
   // Bu kişiye şu an istek gönderilemiyorsa sebebi. Bakan oyuncunun ekranında görünen paraya göre konuşur.
@@ -124,7 +140,10 @@ module.exports = (g) => {
     const asked = room.asked?.[`${p.id}|${key}|${x.id}`];
     if (asked?.n >= RULES.tries) return `${RULES.tries} kez hayır dedi`;
     if (asked && asked.stage === room.stageIndex) return 'Bu turda hayır dedi';
-    if (key === 'bet' && g.shownBudget(room, x, p.id) < RULES.bet.stake) return 'Parası yetmiyor';
+    const stake = { bet: RULES.bet.stake, versus: RULES.versus.stake }[key];
+    if (stake && g.shownBudget(room, x, p.id) < stake) return 'Parası yetmiyor';
+    if (key === 'bribe') { const a = room.auction; return a.bidder === x.id ? 'Önde olan çekilemez' : !a.status[x.id] || g.shownStatus(a, x.id, p.id) !== 'in' ? 'Bu ihalede yok' : null; }
+    if (key === 'blackmail') return !g.cardsOf(room, x.id).length ? 'Elinde kart yok' : room.stage?.blackmail?.includes(x.id) ? 'Bu turda şantaj yedi' : null;
     if (key === 'tribute') return !x.roster.length ? 'Kadrosu boş' : room.stage?.tribute?.includes(x.id) ? 'Bu turda haraç istendi' : g.worn(room, key, x.id, p.id);
     return null;
   }
@@ -142,11 +161,23 @@ module.exports = (g) => {
       if (g.active(room).length < 3) return 'İki kişi kaldınız, suçlu belli.';
       if (!grievances(room, p).length) return 'Hesabını soracağın imzasız bir saldırı yok.';
     }
-    const need = { trojan: RULES.trojan.fine, bet: RULES.bet.stake, revenge: RULES.revenge.fine }[key] || 0;
-    if (p.budget < need) return `En az $${need} lazım.`;
+    if (key === 'bribe' && g.isBlind(room.auction, p.id)) return '🙈 Kimin önde olduğunu göremiyorsun.';
+    if (key === 'hitman') {
+      if (g.active(room).length < 3) return 'İki kişi kaldınız, tetikçi yok.';
+      if (!victims(room, p).length) return 'Şu an susturulabilecek kimse yok.';
+    }
+    const need = { trojan: RULES.trojan.fine, bet: RULES.bet.stake, revenge: RULES.revenge.fine, bribe: RULES.bribe.pay, hitman: RULES.hitman.pay, versus: RULES.versus.stake }[key] || 0;
+    if (p.budget - (p.fund || 0) < need) return `En az $${need} lazım.${p.fund ? ' Mevki fonu sayılmaz.' : ''}`;
     if (key === 'pact' ? due(room, p, RULES.pact.lose) == null : spare(room, p) < need) return TIED;
     return targets(room, p, key).length ? null : 'Şu an seçebileceğin kimse yok.';
   }
+
+  // Kiralık katil: Sustur, tetikçinin kendi kartıymış gibi aynı kurallardan geçer.
+  function killWhy(room, by, id) {
+    const a = room.phase === 'auction' && room.auction;
+    return !g.live(a) || a.lot || !g.CARDS().mute.rounds.includes(a.mode) ? 'Şu an olmaz' : g.attackWhy(room, 'mute', id, by);
+  }
+  const victims = (room, p) => others(room, p).filter((x) => !killWhy(room, p.id, x.id));
 
   // İstek açar. more: karta özel alanlar; stake: isteyenin masaya koyduğu para.
   function open(room, p, key, to, more, stake) {
@@ -231,9 +262,13 @@ module.exports = (g) => {
   const incident = (room, e) => about(room, e, 1, '{to:e} saldırıldı, savunması tuttu');
 
   // ---------- ortalığı karıştır ----------
-  const handsFor = (room, p) => g.active(room).map((x) => [x.id, g.cardsOf(room, x.id).filter((k, i, l) => !(x.id === p.id && k === 'mix' && i === l.indexOf('mix')))]).filter(([, h]) => h.length);
+  const handsFor = (room, p) => g.active(room).map((x) => [x.id, g.cardsOf(room, x.id).filter((k, i, l) => !(x.id === p?.id && k === 'mix' && i === l.indexOf('mix')))]).filter(([, h]) => h.length);
   const canMix = (room, p) => handsFor(room, p).length >= 2;
   function mix(room, p) {
+    const mine = shake(room, p);
+    tell(room, 'mix', { text: `Eller karıştı. ${Object.keys(mine).length} kart sahip değiştirdi.`, mine });
+  }
+  function shake(room, p) {
     const hands = handsFor(room, p);
     if (hands.length < 2) fail('En az iki kişinin elinde kart olmalı.');
     // Halka: herkes bir kart verir, bir sonrakinden alır; kimse kendi kartını geri almaz.
@@ -250,7 +285,7 @@ module.exports = (g) => {
     for (const m of best.moves) { next[m.to] = [...next[m.to], m.card]; room.origin = { ...room.origin, [m.to]: { ...room.origin?.[m.to], [m.card]: m.from } }; }
     room.cards = next;
     g.reopenSteal(room);
-    tell(room, 'mix', { text: `Eller karıştı. ${best.moves.length} kart sahip değiştirdi.`, mine: Object.fromEntries(best.moves.map((m) => [m.from, { gave: m.card, got: best.moves.find((y) => y.to === m.from).card }])) });
+    return Object.fromEntries(best.moves.map((m) => [m.from, { gave: m.card, got: best.moves.find((y) => y.to === m.from).card }]));
   }
 
   // ---------- kart oynama ----------
@@ -282,7 +317,7 @@ module.exports = (g) => {
       const no = revengeWhy(x);
       if (no) fail(`${x.name}: ${no}.`);
       ev.avenged = true; // doğru da çıksa yanlış da, aynı saldırının hesabı bir kez sorulur
-      const right = ev.by === to;
+      const right = ev.by === to || ev.hired === to;
       const o = { by: p.id, to };
       if (right) {
         ev.told = ev.told || p.id;
@@ -305,11 +340,29 @@ module.exports = (g) => {
       return null;
     },
     mix: (room, p) => { mix(room, p); return null; },
+    bribe(room, p, a, to) {
+      open(room, p, 'bribe', to, {}, RULES.bribe.pay);
+      g.extend(room, RULES.bribe.think);
+      return to;
+    },
+    hitman(room, p, a, v) {
+      const [victim, to] = split(v);
+      if (!victims(room, p).some((x) => x.id === victim)) fail('Kim susturulsun, seç.');
+      if (victim === to) fail('Tetikçi kendini susturamaz.');
+      return open(room, p, 'hitman', to, { victim }, RULES.hitman.pay);
+    },
+    blackmail(room, p, a, to) {
+      open(room, p, 'blackmail', to, { stage: room.stageIndex });
+      room.stage.blackmail = [...(room.stage.blackmail || []), to];
+      return to;
+    },
+    versus: (room, p, a, to) => open(room, p, 'versus', to, {}, RULES.versus.stake),
   };
   const OPTIONS = {
     trojan: () => [{ id: 'hediye', label: '🎁 Gerçek hediye' }, { id: 'tuzak', label: '🪤 Tuzak' }],
     bet: (room) => { const n = line(room); return ['ust', 'alt'].map((s) => ({ id: s, label: `${s === 'ust' ? '⬆️' : '⬇️'} ${sideText(n, s)}` })); },
     revenge: (room, p) => grievances(room, p).slice(-6).reverse().map((e) => ({ id: String(e.id), label: complaint(room, e) })),
+    hitman: (room, p) => victims(room, p).map((x) => ({ id: x.id, label: x.name })),
     mole: (room, p) => { const e = lead(room, p); return e ? [{ id: String(e.id), label: incident(room, e) }] : []; },
   };
 
@@ -319,7 +372,14 @@ module.exports = (g) => {
     const tied = (n) => (due(room, p, n) == null ? TIED : null);
     if (r.key === 'pact') return r.step === 'sec' ? [{ v: 'bol', label: '🤝 Böl' }, { v: 'cal', label: '🔪 Çal' }] : [{ v: 'evet', label: '🤝 Ortağım', block: tied(RULES.pact.lose) }, { v: 'hayir', label: 'Yok' }];
     if (r.key === 'trojan') return [{ v: 'evet', label: '🎁 Aç', block: tied(RULES.trojan.trap) }, { v: 'hayir', label: 'İstemem' }];
-    if (r.key === 'bet') return [{ v: 'evet', label: `Varım $${RULES.bet.stake}`, block: p.budget < RULES.bet.stake ? 'Paran yetmiyor.' : tied(RULES.bet.stake) }, { v: 'hayir', label: 'Yokum' }];
+    if (r.key === 'bet') return [{ v: 'evet', label: `Varım $${RULES.bet.stake}`, block: p.budget - (p.fund || 0) < RULES.bet.stake ? 'Paran yetmiyor.' : tied(RULES.bet.stake) }, { v: 'hayir', label: 'Yokum' }];
+    if (r.key === 'bribe') {
+      const a = room.auction;
+      return [{ v: 'evet', label: `💼 Al $${RULES.bribe.pay}, çekil`, block: !g.live(a) || a.n !== r.n || !['open', 'mystery'].includes(a.mode) ? 'Artık olmaz' : a.bidder === p.id ? 'Öndesin' : a.status[p.id] !== 'in' ? 'İhalede değilsin' : null }, { v: 'hayir', label: 'Olmaz' }];
+    }
+    if (r.key === 'hitman') return [{ v: 'evet', label: `🥷 Yap, $${RULES.hitman.pay}`, block: killWhy(room, p.id, r.victim) }, { v: 'hayir', label: 'Yapmam' }];
+    if (r.key === 'versus') return [{ v: 'evet', label: `🌀 Dönsün $${RULES.versus.stake}`, block: p.budget - (p.fund || 0) < RULES.versus.stake ? 'Paran yetmiyor' : tied(RULES.versus.stake) }, { v: 'hayir', label: 'Yokum' }];
+    if (r.key === 'blackmail') return [...(spare(room, p) >= RULES.blackmail.pay ? [{ v: 'ode', label: `💵 $${RULES.blackmail.pay} öde` }] : []), { v: 'ac', label: '🃏 Açılsın' }];
     return [...(spare(room, p) >= RULES.tribute.pay ? [{ v: 'ode', label: `💵 $${RULES.tribute.pay} öde` }] : []), { v: 'posta', label: `😤 Posta koy ${RULES.tribute.points}` }];
   }
   const SOLVE = {
@@ -395,6 +455,62 @@ module.exports = (g) => {
       tell(room, 'iddia', { by, to, text: say(room, `İddia kuruldu. {by}: ${sideText(ln, side)}. {to}: ${sideText(ln, side === 'ust' ? 'alt' : 'ust')}. Mevki sonunda belli olur.`, r) });
     },
   };
+  Object.assign(SOLVE, {
+    bribe(room, r, id, v, auto) {
+      if (v === 'hayir') return refuse(room, r, auto);
+      close(room, r);
+      r.stakes = {};
+      const p = who(room, r.to);
+      p.budget += RULES.bribe.pay;
+      g.note(room, { t: 'bribe', by: r.by, to: r.to, n: r.n, item: room.auction.item, paid: RULES.bribe.pay });
+      tell(room, 'bribe', { by: r.by, to: r.to, text: say(room, pick([`{to} $${RULES.bribe.pay} aldı ve ihaleden çekildi. Parayı veren {by}.`, `{to:in} fiyatı belli oldu: $${RULES.bribe.pay}. İhalede artık yok.`, `{by} masaya $${RULES.bribe.pay} koydu, {to} kalktı.`]), r) });
+      g.withdraw(room, p);
+    },
+    hitman(room, r, id, v, auto) {
+      if (v === 'hayir') return refuse(room, r, auto);
+      close(room, r);
+      r.stakes = {};
+      const p = who(room, r.to);
+      p.budget += RULES.hitman.pay;
+      room.hush = [...(room.hush || []), { pid: r.by, n: RULES.hitman.pay }, { pid: r.to, n: -RULES.hitman.pay }];
+      g.note(room, { t: 'hitman', by: r.by, to: r.to, victim: r.victim, paid: RULES.hitman.pay });
+      tell(room, 'hitman', { by: r.by, to: r.to, only: [r.by, r.to], text: say(room, `Anlaştınız. {to} $${RULES.hitman.pay} aldı, ${name(room, r.victim)} için Sustur yola çıktı.`, r) });
+      g.launch(room, p, 'mute', r.victim, { hired: r.by });
+    },
+    blackmail(room, r, id, v, auto) {
+      const [by, to] = [who(room, r.by), who(room, r.to)];
+      close(room, r);
+      const pay = v === 'ode';
+      const keys = pay ? [] : shuffle(g.cardsOf(room, r.to)).slice(0, RULES.blackmail.cards);
+      if (pay) move(to, by, RULES.blackmail.pay);
+      else if (keys.length) room.known = [...(room.known || []).filter((x) => x.pid !== r.to), { pid: r.to, keys, n: room.seq }]; // o anki hal: sonradan kullanılan buradan anlaşılmaz
+      const list = keys.map((k) => `${g.CARDS()[k].icon} ${g.CARDS()[k].name}`).join(' ve ');
+      g.note(room, { t: 'blackmail', by: r.by, to: r.to, paid: pay ? RULES.blackmail.pay : 0, keys, auto: !!auto });
+      tell(room, 'blackmail', { by: r.by, to: r.to, paid: pay, keys, text: pay ? say(room, pick([`{to} sustursun diye $${RULES.blackmail.pay} ödedi. {by} cebine attı.`, `{to:in} sırrı $${RULES.blackmail.pay} etti. Alan {by}.`]), r) : keys.length ? say(room, `{to} ödemedi, kartları açıldı: ${list}.`, r) : say(room, '{to:in} elinde açılacak kart kalmamış. {by} boşa uğraştı.', r) });
+    },
+    versus(room, r, id, v, auto) {
+      if (v === 'hayir') return refuse(room, r, auto);
+      put(room, r, who(room, id), RULES.versus.stake);
+      answered(room, r, id);
+      // Yarı yarıya, bağımsız çekiliş: kazanan kabul anında belli olur, para çark durunca geçer.
+      Object.assign(r, { step: 'cark', win: pick([r.by, r.to]), at: Date.now(), until: Date.now() + RULES.versus.spin / g.SPEED });
+      arm(room, r);
+      const o = { by: r.win, to: r.win === r.by ? r.to : r.by };
+      tell(room, 'versus', { by: r.by, to: r.to, win: r.win, text: say(room, pick([`Çark {by} dedi. {to} $${RULES.versus.stake} ödüyor.`, `{by} kaldı, {to:den} $${RULES.versus.stake} gitti.`, `{to} kaybetti, {by} $${RULES.versus.stake} kaptı.`]), o) });
+    },
+  });
+  function settleSpin(room, r) {
+    close(room, r);
+    const lose = r.win === r.by ? r.to : r.by;
+    who(room, r.win).budget += r.stakes[r.by] + r.stakes[r.to];
+    r.stakes = {};
+    g.note(room, { t: 'versus', by: r.win, to: lose, asked: r.by, n: RULES.versus.stake });
+  }
+  // İhale bitti ya da iptal oldu: o ihalenin rüşveti düşer.
+  function over(room) {
+    const a = room.auction;
+    for (const r of reqs(room).filter((x) => x.key === 'bribe' && x.n === a?.n)) cancel(room, r, 'İhale bitti, rüşvet havada kaldı.');
+  }
   function reply(room, p, { id, v }) {
     const r = reqs(room).find((x) => x.id === id);
     if (!r || !waiting(r).includes(p.id)) fail('Bu isteğin süresi doldu.');
@@ -405,12 +521,14 @@ module.exports = (g) => {
   }
   // Süre doldu. Kopan ya da bu sırada kopup dönen cezalandırılmaz: istek hiç olmamış sayılır.
   function expire(room, r) {
+    if (r.step === 'cark') return settleSpin(room, r);
     const left = waiting(r);
     if (left.some((id) => r.off?.includes(id) || !g.isOn(room, who(room, id)))) return cancel(room, r, say(room, `{to:in} bağlantısı koptu.`, { to: left.find((id) => r.off?.includes(id) || !g.isOn(room, who(room, id))) }));
     for (const id of left) {
       const can = choices(room, r, who(room, id)).filter((o) => !o.block).map((o) => o.v);
       if (r.key === 'trojan' && !can.includes('evet')) return cancel(room, r, 'Paket açılamadı.'); // kabul edemeyecek durumdaydı
-      SOLVE[r.key](room, r, id, r.step === 'sec' ? 'bol' : r.key === 'tribute' ? can[0] : 'hayir', true);
+      if (['bribe', 'hitman'].includes(r.key) && !can.includes('evet')) return cancel(room, r, 'Fırsat kaçtı.');
+      SOLVE[r.key](room, r, id, r.step === 'sec' ? 'bol' : ['tribute', 'blackmail'].includes(r.key) ? can[0] : 'hayir', true);
     }
   }
   function presence(room) {
@@ -438,26 +556,57 @@ module.exports = (g) => {
     tell(room, 'ifsa', { by: p.id, to: e.by, text: `Resmen açıklandı. ${about(room, e, 2, '{to:e} saldıran')}: ${name(room, e.by)}.` });
   }
 
-  // Maçın ortasında herkese bir Masa kartı daha: sadece uzun açık artırmada, bir kez.
-  function bonus(room) {
-    if (room.bonus || room.settings.fast || (room.settings.mode || 'auction') !== 'auction') return;
-    const ps = g.active(room);
-    if (!Object.keys(room.cards || {}).length || ps.reduce((n, p) => n + p.roster.length, 0) * 2 < g.rosterSize(room) * ps.length) return;
-    room.bonus = true;
-    const pool = g.cardPool(room).filter((k) => g.CARDS()[k].cls === 'masa');
+  // Herkese bu sınıftan bir kart: { kişi: { got } }. Eldekinin aynısı ve bu maçta gelen Masa kartı olabildiğince gelmez.
+  function hand(room, cls) {
+    const pool = g.cardPool(room).filter((k) => g.CARDS()[k].cls === cls);
     const given = {};
     const mine = {};
-    for (const p of shuffle(ps)) {
+    for (const p of shuffle(g.active(room))) {
       const had = room.hadMasa?.[p.id] || [];
       const rank = (k) => g.cardsOf(room, p.id).includes(k) * 100 + had.includes(k) * 10 + (given[k] || 0);
       const k = shuffle(pool).sort((x, y) => rank(x) - rank(y))[0];
       if (!k) continue;
       given[k] = (given[k] || 0) + 1;
       room.cards = { ...room.cards, [p.id]: [...g.cardsOf(room, p.id), k] };
-      had.push(k);
-      room.hadMasa = { ...room.hadMasa, [p.id]: had };
+      if (cls === 'masa') room.hadMasa = { ...room.hadMasa, [p.id]: [...had, k] };
       mine[p.id] = { got: k };
     }
+    return mine;
+  }
+  // Kaos: belli mevkilerin sonunda herkese kart. cls: gelen sınıf.
+  function drop(room, cls, done) {
+    const mine = hand(room, cls);
+    if (Object.keys(mine).length) tell(room, 'bonus', { cls, text: `${done}. ${g.cat(room).slotWord || 'mevki'} bitti. Herkese bir ${cls === 'masa' ? 'Masa' : 'Kazık'} kartı daha!`, mine });
+  }
+
+  // ---------- kriz ve sessizlik olayları (kaos.js) ----------
+  // İki kişilik Ortaklık: kart harcanmadan, doğrudan gizli seçimle başlar. Kurallar karttakiyle aynıdır.
+  const free = (room) => g.active(room).filter((p) => g.isOn(room, p) && !reqOf(room, p.id));
+  function duo(room) {
+    const [a, b] = shuffle(free(room));
+    room.reqId = (room.reqId || 0) + 1;
+    const r = { id: room.reqId, key: 'pact', by: a.id, to: b.id, step: 'sec', n: room.auction?.n || room.seq, stakes: {}, picks: {}, event: true };
+    for (const p of [a, b]) put(room, r, p, due(room, p, RULES.pact.lose) || 0);
+    room.reqs = [...reqs(room), r];
+    clock(room, r);
+    return say(room, '{by} ve {to} zorla ortak oldu. Gizlice seçin: Böl mü, Çal mı?', r);
+  }
+  // Biten ihalelerdeki imzasız bir saldırının faili resmen açıklanır.
+  const secrets = (room) => acts(room).filter((e) => !e.told && !(g.live(room.auction) && e.n === room.auction.n) && here(room, e.by) && (e.key !== 'poison' || e.out) && (e.key !== 'grabcard' || e.stole || e.end) && (e.key !== 'force' || e.end));
+  function leak(room) {
+    const l = secrets(room);
+    const e = pick(l.some((x) => x.end !== 'mirror') ? l.filter((x) => x.end !== 'mirror') : l);
+    e.told = 'masa';
+    return `${about(room, e, 2, '{to:e} saldıran')}: ${name(room, e.by)}.`;
+  }
+
+  // Maçın ortasında herkese bir Masa kartı daha: sadece uzun açık artırmada, bir kez.
+  function bonus(room) {
+    if (g.kaos(room) || room.bonus || room.settings.fast || (room.settings.mode || 'auction') !== 'auction') return;
+    const ps = g.active(room);
+    if (!Object.keys(room.cards || {}).length || ps.reduce((n, p) => n + p.roster.length, 0) * 2 < g.rosterSize(room) * ps.length) return;
+    room.bonus = true;
+    const mine = hand(room, 'masa');
     tell(room, 'bonus', { text: 'Maçın yarısı bitti. Herkese bir Masa kartı daha!', mine });
   }
 
@@ -471,13 +620,16 @@ module.exports = (g) => {
       ask: r ? {
         id: r.id, key: r.key, step: r.step, from: r.by === pid ? r.to : r.by, until: r.until, options: choices(room, r, p),
         ...(r.key === 'bet' && { ...brief(r), text: `${betItem(room, r, pid) ? itemName(room, betItem(room, r, pid)) : 'Gizli kutu'}: ${sideText(r.line, r.side)}` }),
+        ...(r.key === 'hitman' && { victim: r.victim }),
+        ...(r.event && { event: true }),
         ...(r.key === 'tribute' && { last: itemName(room, p.roster.at(-1).itemId) }),
       } : null,
-      open: reqs(room).map((x) => ({ id: x.id, key: x.key, by: x.by, to: x.to, step: x.step })),
+      open: reqs(room).filter((x) => x.key !== 'hitman' || [x.by, x.to].includes(pid)).map((x) => ({ id: x.id, key: x.key, by: x.by, to: x.to, step: x.step })),
       bets: (room.bets || []).map(brief),
       picked: (p && reqs(room).find((x) => x.step === 'sec' && x.picks[pid])?.picks[pid]) || null,
       moles: p ? (room.moles || []).filter((m) => m.pid === pid).map((m) => { const e = room.log.find((x) => x.id === m.ev); return e && { id: e.id, text: incident(room, e), by: e.by, told: !!e.told }; }).filter(Boolean) : [],
-      news: (room.news || []).map(({ mine, ...x }) => ({ ...x, item: x.item ? itemName(room, x.item) : undefined, mine: mine?.[pid] || null })),
+      known: (room.known || []).filter((x) => room.seq - x.n < RULES.blackmail.show).map(({ pid: id, keys }) => ({ pid: id, keys })),
+      news: (room.news || []).filter((x) => !x.only || x.only.includes(pid)).map(({ mine, only, ...x }) => ({ ...x, item: x.item ? itemName(room, x.item) : undefined, mine: mine?.[pid] || null })),
     };
   }
   // Sunucu yeniden başladı: süren isteklerin sayacı kaldığı yerden döner.
@@ -485,6 +637,6 @@ module.exports = (g) => {
     for (const r of reqs(room)) { r.until = Math.max(r.until, Date.now() + 1000); arm(room, r); }
   }
 
-  return { spare, targets, barred, block, use: USE, options: OPTIONS, reply, expose, presence, gone, flush, stageEnd, swapped, bonus, view, resume, reqOf, waiting, line, choices, busyFor: (room, id) => { const r = reqs(room).find((x) => waiting(x).includes(id)); return r ? r.at : null; } };
+  return { spare, targets, barred, block, use: USE, options: OPTIONS, reply, expose, presence, gone, flush, stageEnd, swapped, bonus, hand, drop, over, duo, leak, shake, tell, canMix: (room) => canMix(room, null), canDuo: (room) => free(room).length >= 2, canLeak: (room) => g.active(room).length >= 3 && secrets(room).length > 0, view, resume, reqOf, waiting, line, choices, busyFor: (room, id) => { const r = reqs(room).find((x) => waiting(x).includes(id)); return r ? r.at : null; } };
 };
 Object.assign(module.exports, { RULES });

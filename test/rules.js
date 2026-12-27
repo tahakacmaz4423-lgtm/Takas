@@ -12,7 +12,7 @@ function setup(n = 3, settings = {}, cat = 'futbol') {
   const { room, p } = G.createRoom('A', cat);
   const ps = [p];
   for (let i = 1; i < n; i++) ps.push(G.joinRoom(room.code, 'BCD'[i - 1]).p);
-  G.act(room, p, 'settings', { extras: { crisis: false, stars: false }, ...settings });
+  G.act(room, p, 'settings', { style: 'klasik', extras: { crisis: false, stars: false }, ...settings });
   // Kart hazırlığı ayrıca test ediliyor (test/yalan.js): burada herkes hemen hazır olur.
   const act = (x, t, d) => { G.act(room, x, t, d); if (t === 'start' && room.phase === 'prep') for (const y of ps) G.act(room, y, 'ready'); };
   return { room, ps, view: (x) => G.view(room, x && x.id, none), act };
@@ -97,7 +97,8 @@ const tests = {
     assert.equal(s.avg, s.base + s.chem - 0.5);
   },
   'krizler: bütçe eksiye düşmez, kurallar uygulanır'() {
-    for (const id of Object.keys(G.CRISES)) for (const budgets of [[100, 50, 0], [0, 0, 0], [8, 8, 3]]) {
+    // Kaos'un krizleri test/kaos.js içinde
+    for (const id of Object.keys(G.CRISES).filter((k) => !G.CRISES[k].kaos)) for (const budgets of [[100, 50, 0], [0, 0, 0], [8, 8, 3]]) {
       const { room, ps } = setup();
       ps.forEach((p, i) => (p.budget = budgets[i]));
       const c = G.triggerCrisis(room, id);
@@ -436,7 +437,7 @@ const tests = {
   'gizli kartlar: kullanınca rakipte ve TVde hiçbir şey değişmez, ağdan da belli olmaz'() {
     const sent = [];
     G.setOnChange((room, only) => sent.push(only));
-    for (const key of Object.keys(G.CARDS).filter((k) => G.CARDS[k].secret && !G.CARDS[k].touch)) {
+    for (const key of Object.keys(G.CARDS).filter((k) => G.CARDS[k].secret && !G.CARDS[k].touch && !G.CARDS[k].kaos)) {
       const { room, ps, act, view } = cards({ 0: [key] });
       room.seq = 5; // gizli kutu ilk iki ihalede çıkmaz
       act(ps[1], 'bid', { amount: 5 });

@@ -14,7 +14,7 @@ function lobby(n = 3, settings = {}, cat = 'futbol') {
   const { room, p } = G.createRoom('A', cat);
   const ps = [p];
   for (let i = 1; i < n; i++) ps.push(G.joinRoom(room.code, 'BCD'[i - 1]).p);
-  G.act(room, p, 'settings', { ...settings, extras: { crisis: false, form: false, ...settings.extras } });
+  G.act(room, p, 'settings', { style: 'klasik', ...settings, extras: { crisis: false, form: false, ...settings.extras } });
   return { room, ps, view: (x) => G.view(room, x && x.id, none), act: (x, t, d) => G.act(room, x, t, d) };
 }
 // Elleri belli, açık teklifte başlayan oyun.
@@ -35,9 +35,9 @@ const flat = (v) => JSON.stringify({ ...v, now: 0 });
 const cls = (k) => G.CARDS[k].cls;
 
 const tests = {
-  'sınıflar: 35 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
-    assert.equal(KEYS.length, 35);
-    assert.deepEqual(['saldiri', 'masa', 'blof'].map((c) => KEYS.filter((k) => cls(k) === c).length), [7, 7, 10]);
+  'sınıflar: 39 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
+    assert.equal(KEYS.length, 39); // 4'ü sadece Kaos'ta
+    assert.deepEqual(['saldiri', 'masa', 'blof'].map((c) => KEYS.filter((k) => cls(k) === c).length), [7, 11, 10]);
     for (const k of ['pass', 'back', 'lens', 'dice', 'big', 'hide', 'fog', 'golden']) assert(!KEYS.includes(k), `kaldırılan kart: ${k}`);
     for (const k of KEYS) {
       const c = G.CARDS[k];

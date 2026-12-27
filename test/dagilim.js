@@ -1,5 +1,5 @@
 // Yıldız dağılımı ölçümü: aynı odada art arda botlu maçlar oynatır (sahte saatle), çıkan futbolcuları sayar. Test değil, rapordur.
-// node test/dagilim.js [motor klasörü]     ODA=40 MAC=5 ile örnek büyüklüğü. Eski sürümle karşılaştırmak için onun klasörü verilir.
+// STYLE=klasik node test/dagilim.js [motor klasörü]     ODA=40 MAC=5 ile örnek büyüklüğü. Eski sürümle karşılaştırmak için onun klasörü verilir.
 const { fork } = require('child_process');
 const path = require('path');
 const ROOT = path.resolve(process.argv[2] || path.join(__dirname, '..'));
@@ -19,7 +19,7 @@ function worker(k, parts) {
     clock.clear(); G.rooms.clear();
     const { room, p } = G.createRoom('İnsan', m.cat);
     for (let i = 1; i < m.n; i++) G.act(room, p, 'addBot');
-    G.act(room, p, 'settings', { mode: 'auction', fast: m.fast });
+    G.act(room, p, 'settings', { mode: 'auction', fast: m.fast, style: process.env.STYLE || 'kaos' });
     const base = getCategory(m.cat);
     const r = (id) => Math.max(40, Math.min(99, base.byId[id].rating + (room.form?.[id] || 0)));
     let before = [];

@@ -41,7 +41,7 @@ for (const cat of ['futbol', 'superlig', 'rap', 'garaj', 'yasam'])
     for (let k = 0; k < (mode === 'auction' ? 3 : 1); k++) {
       const { room, p } = G.createRoom('İnsan', cat);
       for (let i = 0; i < n; i++) G.act(room, p, 'addBot');
-      G.act(room, p, 'settings', { mode, fast });
+      G.act(room, p, 'settings', { mode, fast, style: games.length % 2 ? 'klasik' : 'kaos' });
       G.act(room, p, 'start');
       games.push({ room, p, tag: `${cat} ${mode}${fast ? ' hızlı' : ''} ${n} bot`, mode });
     }

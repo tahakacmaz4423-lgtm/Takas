@@ -6,7 +6,8 @@ const path = require('path');
 const MATCHES = Number(process.env.MATCHES) || 400;
 const CATS = ['futbol', 'superlig', 'rap', 'garaj', 'yasam'];
 // Her 10 maçın 8'i normal açık artırma (yarısı 3, yarısı 4 kişi), biri hızlı mod, biri ters artırma.
-const plan = (i) => ({ n: 3 + (i % 2), cat: CATS[(Math.floor(i / 2) + Math.floor(i / 20)) % 5], fast: i % 20 === 16 || i % 20 === 17, mode: i % 20 >= 18 ? 'reverse' : 'auction' });
+// STYLE=kaos ya da klasik verilmezse maçların yarısı biri, yarısı öteki.
+const plan = (i) => ({ style: process.env.STYLE || (Math.floor(i / 20) % 2 ? 'klasik' : 'kaos'), n: 3 + (i % 2), cat: CATS[(Math.floor(i / 2) + Math.floor(i / 20)) % 5], fast: i % 20 === 16 || i % 20 === 17, mode: i % 20 >= 18 ? 'reverse' : 'auction' });
 
 if (process.send && process.env.KITLE_PART) worker(); else main();
 
@@ -29,6 +30,10 @@ function report(all, sec) {
   const mean = (l, f) => (l.length ? sum(l, f) / l.length : 0);
   console.log(`${all.length} maç, ${sec.toFixed(0)} sn'de oynandı.`);
   const groups = { '3 kişi': (g) => g.n === 3 && !g.fast && g.mode === 'auction', '4 kişi': (g) => g.n === 4 && !g.fast && g.mode === 'auction', 'hızlı mod': (g) => g.fast, 'ters artırma': (g) => g.mode === 'reverse' };
+  for (const style of ['klasik', 'kaos']) {
+    const l = all.filter((g) => g.style === style && !g.fast && g.mode === 'auction');
+    if (l.length) console.log(`${style}: ${l.length} uzun maç, ${mean(l, (g) => g.ms / 60000).toFixed(1)} dk, kriz ${mean(l, (g) => g.crises).toFixed(1)}, sessizlik olayı ${mean(l, (g) => g.sparks).toFixed(2)}, masa sonucu ${mean(l, (g) => g.social).toFixed(1)}, saldırı ${mean(l, (g) => g.attacks).toFixed(1)}, iftira ${mean(l, (g) => g.frames).toFixed(2)}`);
+  }
   console.table(Object.fromEntries(Object.entries(groups).map(([k, f]) => {
     const l = all.filter(f);
     const ac = l.flatMap((g) => g.accuse), ok = ac.filter((x) => !x.void);
@@ -123,13 +128,13 @@ function worker() {
   });
 
   for (let i = part; i < MATCHES; i += parts) {
-    const { n, cat, fast, mode } = plan(i);
-    cur = { n, fast, mode, tag: `#${i} ${cat} ${mode}${fast ? ' hızlı' : ''} ${n} kişi`, errors: [], views: 0, auctions: 0, had: {}, used: {}, accuse: [], bluffs: [], paid: 0, lotPaid: 0, crisis: 0, phase: null };
+    const { n, cat, fast, mode, style } = plan(i);
+    cur = { style, n, fast, mode, tag: `#${i} ${style} ${cat} ${mode}${fast ? ' hızlı' : ''} ${n} kişi`, errors: [], views: 0, auctions: 0, had: {}, used: {}, accuse: [], bluffs: [], paid: 0, lotPaid: 0, crisis: 0, phase: null };
     clock.clear();
     G.rooms.clear();
     const { room, p } = G.createRoom('İnsan', cat);
     for (let k = 1; k < n; k++) G.act(room, p, 'addBot');
-    G.act(room, p, 'settings', { mode, fast });
+    G.act(room, p, 'settings', { mode, fast, style });
     const t0 = Date.now();
     G.act(room, p, 'start');
     // İnsanın yerine oynayan: bot aklıyla karar verir, sonuç ekranlarını 5 saniyede geçer.
@@ -165,7 +170,7 @@ function worker() {
     if (room.phase !== 'final') err(`finale varmadı (${room.phase})`);
     // Kasa hesabı: giren ve çıkan her dolar tutmalı; cezalar toplamı değiştirmez.
     // Masa kartlarında kasaya giren ve çıkan: Ortaklık ve gerçek hediye para basar, Çal–Çal yakar; kalanı el değiştirir.
-    const masa = room.log.reduce((s, e) => s + (e.t === 'pact' ? (e.a === 'cal' && e.b === 'cal' ? -Object.values(e.lost).reduce((x, y) => x + y, 0) : e.thief ? 14 : 16) : e.t === 'trojan' && e.gift && e.ok ? 15 : 0), 0);
+    const masa = room.log.reduce((s, e) => s + (e.t === 'pact' ? (e.a === 'cal' && e.b === 'cal' ? -Object.values(e.lost).reduce((x, y) => x + y, 0) : e.thief ? 14 : 16) : e.t === 'trojan' && e.gift && e.ok ? 15 : 0), 0) - room.history.reduce((s, x) => s + (x.fund || 0), 0); // mevki fonunun geri gideni
     if (room.reqs?.length || room.bets?.length) err('finalde açık istek ya da iddia kaldı');
     const want = n * 100 + room.players.reduce((s, x) => s + (x.loan ? 20 : 0) - (3 - x.spyLeft) * 10 + x.guessed, 0) + cur.crisis - cur.paid - cur.lotPaid + masa;
     const have = room.players.reduce((s, x) => s + x.budget, 0);
@@ -173,6 +178,9 @@ function worker() {
     const lies = cur.accuse.filter((x) => !x.void).length;
     if (room.players.reduce((s, x) => s + 2 - x.lieLeft, 0) !== lies) err('YALAN hakkı sayısı tutmuyor');
     if (mode === 'reverse' && lies) err('ters artırmada suçlama');
+    if (style === 'klasik' && (room.plan || room.sparks.length || room.players.some((x) => !x.frameLeft))) err('Klasikte Kaos kuralı çalıştı');
+    if (room.sparks.length > 2) err('ikiden çok sessizlik olayı');
+    Object.assign(cur, { crises: room.crisisCount, sparks: room.sparks.length, social: room.log.filter((e) => ['pact', 'trojan', 'tribute', 'bet', 'revenge', 'bribe', 'hitman', 'blackmail', 'versus'].includes(e.t)).length, attacks: room.log.filter((e) => e.t === 'act' && !e.dud && G.CARDS[e.key].cls === 'saldiri').length, frames: room.log.filter((e) => e.t === 'frame').length });
     cur.ms = Date.now() - t0;
     cur.left = room.players.map((x) => x.budget);
     out.push(cur);

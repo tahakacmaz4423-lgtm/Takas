@@ -237,7 +237,7 @@ const tests = {
     for (const c of ['futbol', 'superlig', 'garaj', 'rap', 'yasam']) {
       const { room, p } = G.createRoom('A', c);
       G.joinRoom(room.code, 'B');
-      G.act(room, p, 'settings', { extras: { crisis: false, form: false, cards: false } });
+      G.act(room, p, 'settings', { style: 'klasik', extras: { crisis: false, form: false, cards: false } });
       G.act(room, p, 'start');
       room.settings.extras.cards = true;
       const k = getCategory(c);

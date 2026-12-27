@@ -34,7 +34,7 @@ async function table(n) {
   for (const [i, x] of all.entries()) if (i) await x.emit('join', { code, name: ['', 'Ece', 'Can', 'Mert'][i] });
   await tv.emit('tv', { code });
   const room = G.rooms.get(code);
-  await a.act('settings', { extras: { crisis: false }, bidTime: 30 });
+  await a.act('settings', { style: n === 4 ? 'kaos' : 'klasik', extras: { crisis: false }, bidTime: 30 });
   room.settings.bidTime = 60;
   await a.act('start');
   for (const x of all) await x.act('ready');

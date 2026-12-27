@@ -29,6 +29,13 @@ const DEAL = [
   { name: 'Koz', from: ['ekonomi', 'savunma', 'bilgi', 'risk'], n: 1 },
   { name: 'Blöf', from: ['blof'], n: 3 },
 ];
+// Kaos eli: 2 Kazık, 2 Masa, 1 Koz, 2 Blöf. İftira dağıtılmaz, herkesin maç başına bir ücretsiz hakkı vardır.
+const DEAL_KAOS = [
+  { name: 'Kazık', from: ['saldiri'], n: 2 },
+  { name: 'Masa', from: ['masa'], n: 2 },
+  { name: 'Koz', from: ['ekonomi', 'savunma', 'bilgi', 'risk'], n: 1 },
+  { name: 'Blöf', from: ['blof'], n: 2 },
+];
 // cls: sınıfı; short: kartın üstündeki kısa yazı; when: ne zaman kullanılır (kesin kontrol rounds, seated, min ve block alanlarındadır);
 // mix: başka kart ya da kuralla karşılaşınca ne olur. Mevcut etkileri anlatır, değiştirmez.
 const META = {
@@ -82,6 +89,14 @@ const META = {
     mix: { ifra: 'Köstebek kanmaz, gerçeği görür.', revenge: 'Öğrendiğinle intikam alabilirsin; resmen açıklarsan alamazsın.' } },
   mix: { cls: 'masa', short: 'Herkesten bir kart kayar', when: 'İki kişide kart varken',
     mix: { grabcard: 'Seçim sürüyorsa kalan kartlardan yapılır.', shield: 'Kurulu Kalkan kalır.', mirror: 'Kurulu Ayna kalır.', ifra: 'İmzasızdır, sahte iz bırakabilir.' } },
+  bribe: { cls: 'masa', short: 'Para ver, ihaleden çekilsin', when: 'Açık teklifte',
+    mix: { duel: 'Düello başlarsa ya da ihale biterse teklif düşer, kart ve para geri döner.', fpass: 'Çekilmiş görünene teklif edilemez.', fbid: 'Çekilen, üstündeki teklif sahteyse kartı yine alabilir.' } },
+  hitman: { cls: 'masa', short: 'Birine Sustur attır', when: 'Susturulabilecek biri varken',
+    mix: { shield: 'Sustur’u Kalkan tutar.', mirror: 'Sustur tetikçiye döner.', revenge: 'Tetikçi de parayı veren de suçludur.', mole: 'Köstebek tetikçiyi görür, parayı vereni değil.' } },
+  blackmail: { cls: 'masa', short: 'Öde ya da kartların görünsün', when: 'Rakibin elinde kart varken',
+    mix: { shield: 'Şantaj bir karardır, Kalkan tutmaz.', mirror: 'Şantaj bir karardır, Ayna çevirmez.', grabcard: 'Açılan kart sonradan el değiştirebilir.' } },
+  versus: { cls: 'masa', short: 'Mini çark, kaybeden öder', when: 'Her ihalede',
+    mix: { fcash: 'Gerçek para konur; yetmiyorsa kabul edemez.' } },
   fspy: { cls: 'blof', short: 'Biri puana bakmış görünsün', when: 'Casus hakkı varken',
     mix: { fcash: 'Görünen paradan casus ücreti de düşer.', swap: 'Yeni karta bakılmamış sayılır.' } },
   fbid: { cls: 'blof', short: 'Almadan fiyatı yükselt', when: 'Bir rakip öndeyken',
@@ -238,9 +253,22 @@ module.exports = (g) => {
     mix: {
       icon: '🌪️', name: 'Ortalığı karıştır', anon: true, desc: 'Herkesin elinden rastgele bir kart bir başkasına geçer. Herkes neyi verdiğini ve neyi aldığını görür. Kurulu Kalkan ve Ayna durur.',
     },
+    // Buradan aşağısı sadece Kaos'ta dağıtılır.
+    bribe: {
+      icon: '💼', name: 'Rüşvet', kaos: true, targeted: true, rounds: OPEN, desc: `Bir rakibe bu ihaleden çekilmesi için $${T.bribe.pay} teklif edersin. Kabul ederse para onun, ihalede yok. Önde olana teklif edilmez. Reddederse kart elinde kalır.`,
+    },
+    hitman: {
+      icon: '🥷', name: 'Kiralık katil', kaos: true, targeted: true, secret: true, min: 3, step: 'Kim susturulsun?', ask: 'Kime yaptırıyorsun?', desc: `Bir arkadaşına $${T.hitman.pay} verip bir başkasına Sustur attırırsın. Teklifi sadece o görür. Kabul ederse Sustur onun elinden çıkar. Reddederse kart elinde kalır.`,
+    },
+    blackmail: {
+      icon: '📸', name: 'Şantaj', kaos: true, targeted: true, desc: `Rakibin karar verir: ya sana $${T.blackmail.pay} öder ya da elindeki rastgele ${T.blackmail.cards} kart herkese açıklanır.`,
+    },
+    versus: {
+      icon: '🌀', name: 'Ya sen ya ben', kaos: true, targeted: true, desc: `Rakibin kabul ederse ikiniz için bir mini çark döner, şans yarı yarıya. Kaybeden kazanana $${T.versus.stake} öder. Reddederse kart elinde kalır.`,
+    },
   };
   for (const [k, c] of Object.entries(table)) {
-    Object.assign(c, { rounds: ALL, seated: false, table: true, block: (room, p) => g.masa().block(room, p, k), use: (room, p, a, v) => g.masa().use[k](room, p, a, v) });
+    Object.assign(c, { rounds: c.rounds || ALL, seated: false, table: true, block: (room, p) => g.masa().block(room, p, k), use: (room, p, a, v) => g.masa().use[k](room, p, a, v) });
     if (c.targeted) Object.assign(c, { targets: (room, p) => g.masa().targets(room, p, k), barred: (room, p) => g.masa().barred(room, p, k) });
     if (c.step || k === 'mole') c.options = (room, p) => g.masa().options[k](room, p);
   }
@@ -340,4 +368,4 @@ module.exports = (g) => {
   for (const k of ATTACKS) all[k].attack = true;
   return all;
 };
-Object.assign(module.exports, { RULES, CLASSES, DEAL });
+Object.assign(module.exports, { RULES, CLASSES, DEAL, DEAL_KAOS });

@@ -184,6 +184,13 @@ module.exports = (g) => {
     room.bomb = { by, holder: held ? by : to, from: held ? null : by, left: BOMB.min + rnd(BOMB.max - BOMB.min + 1), at: Date.now(), sent: { [by]: n }, path: held ? [by] : [by, to] };
     tell(room, { type: held ? 'guard' : 'throw', from: by, to });
   }
+  // Bomba paniği: bombayı kimse atmadı, masaya düştü. Fitili kısadır.
+  function dropBomb(room) {
+    const to = shuffle(g.active(room).filter((p) => g.isOn(room, p)))[0];
+    room.bomb = { by: null, holder: to.id, from: null, left: BOMB.min + rnd(2), at: Date.now(), sent: {}, path: [to.id] };
+    tell(room, { type: 'drop', to: to.id });
+    return to;
+  }
   // Tutan kime atabilir. Son gönderene geri atılmaz; iki kişi kaldıysa atılır (yoksa hiç gitmezdi).
   function passWhy(room, p, x) {
     if (room.bomb.from === x.id && g.active(room).length > 2) return 'Bombayı sana o attı';
@@ -233,7 +240,7 @@ module.exports = (g) => {
     if (!g.isOn(room, p)) { if (last) fizz(room, p.id); else b.left = 1; return; }
     const r = p.roster.at(-1);
     if (r) hurt(room, r); else room.burn = { ...room.burn, [p.id]: true }; // kadrosu boş: ilk alacağı kart yanar
-    const ev = room.log?.findLast((x) => x.key === 'bomb' && x.t === 'act' && !x.out);
+    const ev = b.by && room.log?.findLast((x) => x.key === 'bomb' && x.t === 'act' && !x.out);
     if (ev) Object.assign(ev, { hit: p.id, out: { pid: p.id, item: r?.itemId || null }, last: fresh ? b.path.at(-3) || null : b.from, path: b.path });
     a.boom = { pid: p.id, item: r?.itemId || null };
     room.bomb = null;
@@ -260,6 +267,6 @@ module.exports = (g) => {
   }
   const bombBlock = (room) => (room.bomb ? 'Zaten dolaşan bir bomba var.' : spots(room) < BOMB.min ? 'Bombanın patlayacağı kadar ihale kalmadı.' : null);
 
-  return { isAttack, why, worn, count, hurt, targets, barred, strike, finishSteal, reopenSteal, seats, passes, passBomb, tick, burn, fizz, gone, bombBlock };
+  return { isAttack, why, worn, count, hurt, targets, barred, strike, finishSteal, reopenSteal, seats, passes, passBomb, dropBomb, tick, burn, fizz, gone, bombBlock };
 };
 Object.assign(module.exports, { LIMIT, GUARDS, BOMB });

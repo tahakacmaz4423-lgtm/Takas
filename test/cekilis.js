@@ -44,7 +44,7 @@ function match(cat, n = 3, set = {}, dev) {
   clock.clear(); G.rooms.clear();
   const { room, p } = G.createRoom('Ali', cat, 'oyuncu00');
   for (let i = 1; i < n; i++) G.joinRoom(room.code, ['', 'Ece', 'Can', 'Mert'][i], `oyuncu0${i}`);
-  G.act(room, p, 'settings', { extras: { crisis: false }, ...set });
+  G.act(room, p, 'settings', { style: 'klasik', extras: { crisis: false }, ...set });
   if (dev != null) G.setDev(room, room.players[dev], true);
   G.act(room, p, 'start');
   room.lots = { count: 99, at: 0 }; // araya kart satışı girmesin

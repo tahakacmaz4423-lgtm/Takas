@@ -96,6 +96,10 @@ function playCard(room, p, h, bluff) {
     revenge: () => roll('revenge') < 0.4 && `${anyOf('revenge')}:${anyTarget('revenge')}`,
     mole: () => roll('mole') < 0.4 && anyOf('mole'),
     mix: () => roll('mix') < 0.15,
+    bribe: () => est >= 84 && high < max && roll('bribe') < 0.5 && anyTarget('bribe'),
+    hitman: () => { const v = est >= 82 && roll('hitman') < 0.4 && anyOf('hitman'); const l = v ? h.targets(p, 'hitman').filter((x) => x !== v) : []; return l.length > 0 && `${v}:${l[Math.floor(roll('tetik') * l.length)]}`; },
+    blackmail: () => roll('blackmail') < 0.2 && anyTarget('blackmail'),
+    versus: () => roll('versus') < 0.2 && anyTarget('versus'),
     ifra: () => roll('ifra') < 0.2 && anyTarget('ifra'),
   };
   for (const k of hand) {
@@ -126,6 +130,12 @@ function answer(room, p, h) {
   const q = h.ask(p);
   if (!q) return null;
   const x = hash(p.id, room.gameNo, 'cevap', q.id, q.step);
+  if (q.key === 'bribe') { // almayacağı kartta para kazanır, istediği kartta nadiren satılır
+    const a = room.auction;
+    const out = h.high(p) >= limit(room, p, guessOf(room, p, h), Math.max(1, h.size - p.roster.length));
+    return ['reply', { id: q.id, v: a && q.options.includes('evet') && x < (out ? 0.85 : 0.3) ? 'evet' : 'hayir' }];
+  }
+  if (q.key === 'blackmail') return ['reply', { id: q.id, v: q.options.includes('ode') && x < 0.5 ? 'ode' : 'ac' }];
   const want = q.step === 'sec' ? (x < 0.55 ? 'bol' : 'cal') : q.key === 'tribute' ? (x < 0.6 ? 'ode' : 'posta') : x < 0.6 ? 'evet' : 'hayir';
   return ['reply', { id: q.id, v: q.options.includes(want) ? want : q.options.at(-1) }];
 }
@@ -160,7 +170,11 @@ function decide(room, p, h) {
       const toss = h.bomb(p);
       if (toss.length && hash(p.id, a.n, 'bomba') < 0.6) return ['passBomb', { to: toss[Math.floor(hash(p.id, a.n, 'kime') * toss.length)] }];
       const c = playCard(room, p, h, false) || playCard(room, p, h, true);
-      if (c) return ['card', { key: c[0], target: c[1] }];
+      if (c) {
+        const list = h.frames(p, c[0]).filter((id) => id !== c[1]);
+        const frame = list.length && hash(p.id, a.n, 'iftira') < 0.5 ? list[Math.floor(hash(p.id, a.n, 'iftira kime') * list.length)] : undefined;
+        return ['card', { key: c[0], target: c[1], ...(frame && { frame }) }];
+      }
       const lie = suspects(room, p, h);
       if (lie) return lie;
     }
