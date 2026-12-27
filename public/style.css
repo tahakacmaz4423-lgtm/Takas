@@ -645,7 +645,7 @@ body.tv .shin { width: 74vw; } body.tv .shhead h2 { font-size: 5vw; margin-botto
 body.tv .dside { top: 0; bottom: 0; height: auto; font-size: 5vw; } body.tv .dside .dem { font-size: 11vw; } body.tv .dside.l { right: 48%; padding: 0; clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); } body.tv .dside.r { left: 48%; padding: 0; clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%); } body.tv .dvs { font-size: 9vw; } body.tv .dvs i { font-size: 7vw; } body.tv .dvs small { font-size: 1.8vw; }
 .tvf { display: flex; justify-content: space-around; margin-top: .6vh; padding: .5vh .4vw; border-radius: .6vw; background: linear-gradient(90deg, #14603a, #1d7a4a); border: 1px solid rgba(255,255,255,.3); } .tvf > div { display: flex; flex-direction: column; justify-content: space-evenly; gap: .25vh; min-height: 13vh; } .tvd { display: block; width: 2.9vh; height: 2.9vh; } .tvd.none { border-radius: 50%; border: 1px dashed rgba(255,255,255,.45); } .tvd .face.sm { width: 2.9vh; height: 2.9vh; margin: 0; font-size: 1.2vh; border-width: 1px; } .tvd.t-gold .face.sm { border: 2px solid #ffc21a; box-shadow: 0 0 .6vw rgba(255,194,26,.9); }
 @media (prefers-reduced-motion: reduce) { .li.t-gold::after, .card.heat2::after, .card.heat3::after, .field .pc.now .face.sm, #duel *, .pcard.fresh, .lrow, .fly { animation: none; } }
-.tvp.fld { display: grid; grid-template-columns: minmax(0, 1fr) 14vw; column-gap: .8vw; align-content: center; } .fld .tvn { flex-wrap: wrap; align-self: end; } .fld .tvn em { margin: 0; flex-basis: 100%; min-height: 1.3em; font-size: 1.3vw; } .fld .tvm { align-self: start; } .fld .tvf { grid-column: 2; grid-row: 1 / 3; margin: 0; align-self: center; } .fld .tvf > div { min-height: 15vh; } .fld .tvd, .fld .tvd .face.sm { width: 3.4vh; height: 3.4vh; }
+.tvp.fld { display: grid; grid-template-columns: minmax(0, 1fr) 14vw; column-gap: .8vw; align-content: center; } .fld .tvn { flex-wrap: wrap; align-self: end; } .tvn b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fld .tvn b { flex: 0 1 auto; max-width: calc(100% - 6vw); } .fld .tvn em { margin: 0; flex-basis: 100%; min-height: 1.3em; font-size: 1.3vw; } .fld .tvm { align-self: start; } .fld .tvf { grid-column: 2; grid-row: 1 / 3; margin: 0; align-self: center; } .fld .tvf > div { min-height: 15vh; } .fld .tvd, .fld .tvd .face.sm { width: 3.4vh; height: 3.4vh; }
 body.tv .shrows { --rh: 15.5vh; } body.tv .shrow { display: flex; flex-direction: column; justify-content: center; } body.tv .shitem { position: absolute; left: 34%; top: 1.6vh; min-height: 0; }
 
 /* Ters artırma */
@@ -682,6 +682,18 @@ body.tv .shrows { --rh: 15.5vh; } body.tv .shrow { display: flex; flex-direction
 #cardnote i { font-style: normal; font-size: 28px; } #cardnote small { display: block; font-size: 13px; opacity: .85; } #cardnote .me { background: linear-gradient(180deg, #c33a1c, #7d1f0c); } #cardnote .bad { background: #3f7d1c; font-weight: 800; }
 @keyframes notein { from { transform: translateY(-120%); } }
 body.tv #cardnote > div { font-size: 2.2vw; } body.tv #cardnote i { font-size: 3.4vw; } body.tv #cardnote small { font-size: 1.4vw; } body.tv .usedcards span { font-size: 1.5vw; } body.tv .spoison { font-size: 2.6vw; } body.tv .spoison small, body.tv .spay { font-size: 1.3vw; }
+/* Hızlı karar şeridi: en üstte tek satır; teklif düğmelerine değmez */
+#strip { position: fixed; z-index: 57; top: 0; left: 0; right: 0; padding: calc(6px + env(safe-area-inset-top)) 8px 6px; display: flex; align-items: center; gap: 8px; background: linear-gradient(180deg, #4d2f8a, #2c1a56); border-bottom: 2px solid #c8a5ff; box-shadow: 0 8px 24px rgba(0,0,0,.5); animation: notein .25s ease-out; }
+#strip[hidden] { display: none; } #strip.bomb { background: linear-gradient(180deg, #a3300f, #5e1604); border-color: #ffb38a; }
+#strip > b { flex: none; max-width: 34%; font: 800 17px/1.05 "Barlow Condensed", sans-serif; } #strip > b small { display: block; margin-top: 2px; font: 500 11px/1.15 Inter, sans-serif; opacity: .85; }
+#strip > div { flex: 1; min-width: 0; display: flex; gap: 6px; } #strip button { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 2px 6px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; line-height: 1.1; border-radius: 12px; background: rgba(255,255,255,.95); color: #1c1036; }
+#strip button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } #strip button[data-toss] span { white-space: nowrap; } .ctargets.two { grid-template-columns: 1fr 1fr; } #strip button small { display: block; font-size: 11px; font-weight: 500; line-height: 1.05; } #strip button:disabled { opacity: .5; }
+#strip > i { position: absolute; left: 0; right: 0; bottom: -2px; height: 4px; background: var(--gold); transform-origin: left; animation: stripout linear both; } @keyframes stripout { to { transform: scaleX(0); } }
+.hasstrip #cardnote { top: calc(68px + env(safe-area-inset-top)); }
+.hasbomb { display: inline-block; margin-left: 3px; animation: tick .9s ease-in-out infinite; } @keyframes tick { 50% { transform: scale(1.25); } }
+.usedcards .touch { background: rgba(70,200,120,.22); border-color: rgba(140,255,180,.5); } .spoison.boom, .banner.poisoned.boom { background: #a3300f; color: #fff0e6; }
+.barred { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--muted); } .barred li { opacity: .85; }
+@media (prefers-reduced-motion: reduce) { #strip, .hasbomb { animation: none; } }
 /* Kart sınıfları: --k ana renk, --kd koyusu, --kl açığı. Jokerler düz, blöfler kesik çizgili ve hafif yatık çerçeveyle ayrılır. */
 .k-ekonomi { --k: #1f8a55; --kd: #0c4027; --kl: #8ff0bd; } .k-saldiri { --k: #c24a16; --kd: #5a1c05; --kl: #ffc09a; } .k-savunma { --k: #2b67c4; --kd: #112d5e; --kl: #b0d0ff; }
 .k-bilgi { --k: #0f8794; --kd: #064048; --kl: #95eff7; } .k-risk { --k: #a87908; --kd: #4c3500; --kl: #ffe28a; } .k-blof { --k: #9a2a63; --kd: #47102f; --kl: #ffb3d9; }
@@ -706,7 +718,7 @@ body.tv #cardnote > div { font-size: 2.2vw; } body.tv #cardnote i { font-size: 3
 .liebtn b { font: 800 22px/1 "Barlow Condensed", sans-serif; letter-spacing: .03em; } .liebtn small { font-size: 12px; } .liebtn:active { transform: translateY(4px); box-shadow: 0 1px 0 #560420; } .liebtn:disabled { filter: grayscale(.8); opacity: .6; }
 .liebtn.arm { background: linear-gradient(180deg, #ffd95e, #f5ac00); border-color: #fff; color: var(--ink); box-shadow: 0 4px 0 #9a6900; } .liebtn.arm small { font-size: 13px; font-weight: 600; }
 /* YALAN sonucu */
-.scard.many { padding-top: 14px; } .scard.many .photo.mid { width: 84px; margin-bottom: 6px; } body.tv .scard.many .photo.mid { width: 9vw; } body.tv .scard.many .sword { font-size: 4.6vw; } body.tv .scard.many .sprice { font-size: 3.6vw; }
+.scard.many { padding-top: 14px; } .scard.many .photo.mid { width: 84px; margin-bottom: 6px; } body.tv .scard.many .photo.mid { width: 9vw; } body.tv .scard.many .sword { font-size: 4.6vw; } body.tv .scard.many .sprice { font-size: 3.6vw; } body.tv .scard.many .sname { font-size: 2.4vw; } body.tv .scard.many .spoison { margin-top: .5vw; font-size: 2vw; }
 .lrow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; margin-top: 8px; padding: 6px 8px; border-radius: 12px; background: #7a1530; animation: stampin .3s calc(1.1s + var(--i) * .35s) cubic-bezier(.3,1.6,.5,1) both; } .lrow.ok { background: #16663f; } .lrow.void { background: #444; }
 .lp { min-width: 0; display: grid; justify-items: center; font-size: 13px; } .lp b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lmid { display: grid; justify-items: center; } .lmid b { font: 800 20px/1 "Barlow Condensed", sans-serif; } .lmid small { font-size: 12px; } .fly { font-style: normal; font-weight: 800; font-size: 15px; color: var(--gold); --f: 44px; animation: fly 1s calc(1.6s + var(--i) * .35s) ease-in-out both; } .fly.right { --f: -44px; }
@@ -726,7 +738,7 @@ body.tv #cardnote > div { font-size: 2.2vw; } body.tv #cardnote i { font-size: 3
 @media (prefers-reduced-motion: reduce) { .fact.new { animation: none; } }
 /* Dar telefon (320-360 px): üst bardaki düğmeler bütçe kutusuna binmesin. */
 @media (max-width: 374px) {
-  .hdr .top { gap: 6px; }
+  .hdr .top { gap: 6px; } #strip .many .dot { display: none; }
   .hdr .tools .roomcode { display: none; }
   .hdr .tools { gap: 4px; }
   .hdr .tools .leavebtn { min-width: 27px; padding: 0 4px; }

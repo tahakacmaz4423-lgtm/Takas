@@ -1499,7 +1499,7 @@ function sell(room) {
   a.hits = Object.keys(a.guesses).filter((id) => a.guesses[id] === a.high && player(room, id) && !player(room, id).left);
   for (const id of a.hits) { player(room, id).budget += GUESS_PRIZE; player(room, id).guessed++; }
   settleLies(room);
-  setTimer(room, (room.settings.fast ? 2300 : 2800) + (a.fx.length || a.flip || a.boom || a.tolls ? 900 : 0) + showLies(a), () => nextAuction(room));
+  setTimer(room, (room.settings.fast ? 2300 : 2800) + (a.fx.length || a.flip || a.boom || a.tolls || a.cures ? 900 : 0) + showLies(a), () => nextAuction(room));
 }
 
 // Değiştir: satıştaki gider, sıradaki aynı fiyatla yerine geçer. Eski karta bakanların bilgisi yenisi için geçmez.
@@ -2139,6 +2139,7 @@ function view(room, pid, connected) {
       half: live(a) ? (a.cards || []).filter((x) => x.key === 'half' && (!x.fake || x.pid !== pid)).map((x) => x.pid) : a.half || [],
       touches: a.touches || 0, // karta kaç kez dokunuldu: zehir mi, doping mi, numara mı, burada yazmaz
       cures: ended ? a.cures || [] : [],
+      boom: ended && !!a.boom, // bomba bu ihalenin sonunda patladı
       raise: a.raise || [], // [{ by, of }]
       tolls: a.tolls || [],
       coin: a.coin || [],

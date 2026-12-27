@@ -200,8 +200,8 @@ module.exports = (g) => {
   const NAMED = (k) => !jokers[k].anon && !jokers[k].secret; // kullananın adı herkese yazılan jokerler
   const bluffs = {
     fspy: {
-      icon: '🕵️', name: 'Sahte casus', desc: 'Sen ya da seçtiğin arkadaşın casusla puana bakmış görünür. Yüzünü de sen seçersin. Bedava, casus hakkı gitmez.', rounds: ALL,
-      options: (room, p) => g.spyFaces(room, p).flatMap((x) => [['iyi', '🤩 Çok iyi'], ['kotu', '😬 Kötü']].map(([m, t]) => ({ id: `${x.id}:${m}`, label: `${x.id === p.id ? 'Sen' : x.name}: ${t}` }))),
+      icon: '🕵️', name: 'Sahte casus', desc: 'Sen ya da seçtiğin arkadaşın casusla puana bakmış görünür. Yüzünü de sen seçersin: 🤩 iyi, 😬 kötü. Bedava, casus hakkı gitmez.', rounds: ALL,
+      options: (room, p) => g.spyFaces(room, p).flatMap((x) => [['iyi', '🤩'], ['kotu', '😬']].map(([m, t]) => ({ id: `${x.id}:${m}`, label: `${t} ${x.id === p.id ? 'Sen' : x.name}` }))),
       block: (room, p) => need(g.spyFaces(room, p), 'Casusa hakkı ve parası olan kalmadı, kimse inanmaz.'),
       use: (room, p, a, target) => {
         const [id, mood] = String(target || '').split(':');
