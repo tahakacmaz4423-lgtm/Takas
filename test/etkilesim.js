@@ -560,6 +560,53 @@ const tests = {
     p.act(p.ps[0], 'bid', { amount: 46 });
     assert.equal(p.view(p.ps[1]).auction.high, 50);
   },
+  'Gecenin Gerçekleri: birleşimler gerçekten oynanınca doğru kişiyle yazılır'() {
+    const cat = getCategory('futbol');
+    const told = (g) => F.events(g.room, cat, G.CARDS).map((e) => [e.kind, g.ps.findIndex((p) => p.id === e.by), g.ps.findIndex((p) => p.id === e.to)]);
+    const has = (g, ...want) => { for (const w of want) assert(told(g).some((x) => JSON.stringify(x) === JSON.stringify(w)), `${JSON.stringify(w)} yok: ${JSON.stringify(told(g))}`); };
+    const hasNot = (g, ...kinds) => assert(!told(g).some((x) => kinds.includes(x[0])), JSON.stringify(told(g)));
+    withPrint(false, () => {
+      // Ayna: masuma döner / kendine döner / Kalkan.
+      let g = field({ 0: ['mute'] });
+      g.room.frames = { [g.ps[0].id]: g.ps[2].id }; guard(g, 1, 'mirror');
+      g.card(g.ps[0], 'mute', g.ps[1].id);
+      has(g, ['aynamasum', 0, 2]); hasNot(g, 'iftira', 'sustur');
+      g = field({ 0: ['blind'], 2: ['grabcard'] });
+      guard(g, 1, 'mirror'); g.card(g.ps[0], 'blind', g.ps[1].id);
+      guard(g, 1, 'shield'); g.card(g.ps[2], 'grabcard', g.ps[1].id);
+      has(g, ['aynakendi', 0, 1], ['kalkan', 2, 1]); hasNot(g, 'korebe', 'cal');
+      // Çaldığı kartı sahibine atmak.
+      g = field({ 0: ['grabcard'], 1: ['mute'] });
+      g.card(g.ps[0], 'grabcard', g.ps[1].id);
+      g.next();
+      for (const p of g.ps) g.room.auction.status[p.id] = 'in';
+      g.act(g.ps[3], 'bid', { amount: 2 });
+      g.card(g.ps[0], 'mute', g.ps[1].id);
+      has(g, ['sahibine', 0, 1]); hasNot(g, 'calkullan', 'cal');
+      // Kendi bombası, kendi elinde.
+      g = game({ 0: ['bomb'] }, 3);
+      g.ps[0].roster.push({ itemId: cat.items.at(-1).id, slot: 'ST', price: 0, boost: 0 });
+      g.card(g.ps[0], 'bomb', g.ps[1].id); g.act(g.ps[1], 'passBomb', { to: g.ps[2].id }); g.act(g.ps[2], 'passBomb', { to: g.ps[0].id });
+      hasNot(g, 'bomba', 'bombakendi', 'sakin'); // patlamadan yazılmaz
+      g.room.bomb.left = 1; clock.advance(5100);
+      g.act(g.ps[1], 'bid', { amount: 2 }); g.pass(g.ps[0], g.ps[2]);
+      has(g, ['bombakendi', 0, -1]); hasNot(g, 'bomba');
+      // Sahte iğneye Panzehir, temizlenen zehir, kaçan doping, sahte indirim.
+      g = field({ 0: ['fneedle'], 1: ['antidote'], 2: ['doping'] });
+      g.card(g.ps[0], 'fneedle'); g.act(g.ps[2], 'bid', { amount: 9 }); g.card(g.ps[2], 'doping'); g.card(g.ps[1], 'antidote', 'sale');
+      g.act(g.ps[3], 'bid', { amount: 10 }); g.pass(g.ps[0], g.ps[1], g.ps[2]);
+      has(g, ['panzehirbos', 0, 1], ['dopingkayip', 2, 3]);
+      g = field({ 0: ['poison'], 1: ['antidote'], 2: ['fhalf'] });
+      g.room.frames = { [g.ps[0].id]: g.ps[2].id };
+      g.card(g.ps[0], 'poison'); g.card(g.ps[1], 'antidote', 'sale'); g.card(g.ps[2], 'fhalf');
+      g.act(g.ps[3], 'bid', { amount: 14 }); g.pass(g.ps[0], g.ps[1], g.ps[2]);
+      has(g, ['temizledi', 1, 0], ['indirimgaz', 2, 3]); hasNot(g, 'zehir', 'iftira'); // temizlenen zehrin izi hiç görünmedi
+      g = field({ 0: ['fspy'] });
+      g.card(g.ps[0], 'fspy', `${g.ps[1].id}:iyi`); g.pass(g.ps[0], g.ps[1], g.ps[2]);
+      has(g, ['casusad', 0, 1]);
+      clock.clear();
+    });
+  },
   'rastgele saldırı yağmuru: kart sayısı korunur, sınır aşılmaz, oda hiç takılmaz'() {
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
     let ends = {};

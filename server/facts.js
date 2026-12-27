@@ -40,7 +40,18 @@ const LINES = {
   cal: ['{to:in} kayıp {card} kartı bulundu. {by:in} cebindeymiş.', '{by}, {to:den} {card} kartını aldı. Ödünç değildi.', '{to:in} elinden {card} kartını çeken {by} idi.', 'Kayıp eşya bürosu: {card}. Kaybeden {to}, bulan (!) {by}.', '{by} {to:in} eline uzandı, {card} ile geri döndü.', '{card} kartının yeni sahibi {by} oldu, eski sahibi {to} arkasından baktı.'],
   calkullan: ['{by}, {to:den} çaldığı {card} kartını bir de kullandı.', '{card} aslında {to:in} kartıydı. {by} çaldı ve oynadı.', '{to:in} {card} kartı sahneye çıktı, ama {by:in} elinden.', '{by} {card} kartını {to:den} çalıp harcadı. İade yok, fiş yok.', 'Mal {to:in}, kullanan {by}: {card}.', '{by} çalıntı {card} ile iş çevirdi. Asıl sahibi {to}.'],
   senal: ['{item} için o teklifi {to} vermedi. Üstüne {by} attı.', '{to} gerçekten basmamıştı. Basan {by}. Fatura: ${price}.', '{by} ısmarladı, {to} ödedi: {item}, ${price}.', '{to:in} {price} dolarlık {item} macerasının yazarı {by}.', '{item} kartını {to} istemedi, {by} çok istedi. {to:in} almasını yani.', '{by} parmağıyla {to:i} gösterdi, kart gitti: {item}, ${price}.'],
-  bomba: ['{to:in} {item} kartındaki bomba {by:in} imalatıydı.', '{by} bombayı {to:e} yapıştırdı, {item} alırken patladı.', 'Patlama raporu: yer {to:in} kadrosu, fail {by}.', '{to} {item} aldı, yanında {by:den} bomba geldi.', '{item} kartının −5’i {by:den} selam söylüyor {to:e}.', 'Paket {to:e} ulaştı ve patladı. Gönderen: {by}.'],
+  bomba: ['Bombayı ortaya {by} attı, {to:in} elinde patladı: {item}, −7.', '{to:in} {item} kartı bombadan nasibini aldı. İlk fitili yakan {by}.', 'Patlama raporu: yer {to:in} kadrosu, ilk şüpheli {by}.', 'Sıcak patates bitti. Başlatan {by}, elinde kalan {to}.', '{item} artık yedi puan hafif. {by} başlattı, {to} taşıdı.', 'Bomba {by:den} çıktı, {to:in} {item} kartında durdu.', '{to} bombayı elinden çıkaramadı. Fatura {item} kartına, imza {by:e} ait.'],
+  bombakendi: ['{by} bombayı masaya saldı, masa {by:e} geri verdi. Giden: {item}, −7.', 'Bombayı başlatan {by}. Bombayı patlatan yine {by}.', '{by} bir bomba gönderdi. Bomba adresi unutmamış.', '{by:in} {item} kartı, {by:in} bombasıyla gitti. Kısa film gibi.', 'Bumerang ödülü: {by}. Kaybı: {item}, yedi puan.', '{by} bombayı attı, bomba {by:e} patladı. Fizik işte.'],
+  aynamasum: ['{by} suçu {to:in} üstüne yıktı, Ayna da saldırıyı {to:e} çevirdi. {to} hiçbir şey yapmamıştı.', 'Ayna bile kandı: {card} saldırısı {by:den} çıktı, masum {to:e} döndü.', '{to} o {card} yüzünden ceza çekti. Kartı atan {by}.', 'Bu gecenin mağduru {to}. {by:in} {card} kartı ona geri tepti.', '{by} attı, Ayna çevirdi, {to} yedi. {to:in} tek suçu masada oturmaktı.', 'Yanlış adrese iade: {card}. Gönderen {by}, teslim alan {to}.'],
+  aynakendi: ['{by} {to:e} {card} attı, Ayna geri yolladı. Paket {by:e} teslim edildi.', '{by} kendi {card} kartına yakalandı. Aynayı tutan {to}.', '{to} hiç kıpırdamadı. {by} kendi kendini vurdu: {card}.', '{by:in} {card} kartı gitti, {to:in} Aynasına bakıp geri geldi.', 'Aynaya karşı {card}: {by} 0, {to} 1.', '{by} {to:i} avlamaya çıktı, {by} avlandı.'],
+  kalkan: ['{by} {to:e} {card} attı, {guard} tuttu. Kart çöpe.', '{to:in} {guard} kartı çalıştı. {by:in} {card} hevesi yarım kaldı.', '{by} duvara tosladı. Duvarın adı {guard}, sahibi {to}.', '{card} geldi, {guard} çıktı, {to} güldü. Atan {by} imiş.', '{to} o saldırıdan sıyrıldı. Kartını boşa harcayan {by}.', '{by:in} {card} kartı {to:e} ulaşamadı. {guard} kapıdaydı.'],
+  sahibine: ['{by} {to:den} {card} çaldı, sonra {to:e} attı. Buna cesaret denir.', '{to} kendi {card} kartıyla vuruldu. Tetikteki {by}.', '{by} çaldığı {card} kartını sahibine iade etti, ama ters taraftan.', '{card}: önce {to:in} elindeydi, sonra {to:in} başında patladı. Aradaki kişi {by}.', '{by} silahı {to:den} aldı, {to:e} doğrulttu.', 'Kendi {card} kartını yiyen {to}, kartı çalıp atan {by}.'],
+  panzehirbos: ['Kartta zehir yoktu. {by:in} iğnesi sahteydi, {to:in} Panzehiri gerçekti.', '{to} Panzehiri sahte iğnenin üstüne döktü. İğneci {by}.', '{by} boş şırınga salladı, {to} ilacı bitirdi.', '{to} tertemiz bir kartı temizledi. {by} sadece dokunmuş gibi yapmıştı.', 'Panzehir harcandı: {to}. Ortada zehir yoktu, sahte iğne {by:den}.', '{by} şaka yaptı, {to} eczaneye koştu.'],
+  temizledi: ['{by} {item} kartını yıkadı. {to:in} zehri lavaboya gitti.', '{to} zehirledi, {by} temizledi: {item}.', '{by:in} Panzehiri tuttu, {to:in} zehri tutmadı.', '{item} zehirliydi, artık değil. Zehir {to:den}, ilaç {by:den}.', '{to} şişeyi boşalttı, {by} sildi. {item} sapasağlam.', 'Acil servis {by}, {item} kartını kurtardı. Zehri koyan {to}.'],
+  indirimgaz: ['Fiyat ${at} iken {by} sahte İndirim açtı. {to} kartı ${price} ile aldı: {item}.', '{by:in} indirimi yalandı. {to:in} ödediği ${price} gerçekti.', '{item}: {by:in} sahte İndiriminden önce ${at}, sonunda ${price}. Alan {to}.', '{by} elinde kupon varmış gibi yaptı, kartı {to} aldı: ${price}.', '{by:in} indirimi hiç yoktu. Fiyat ${at} noktasından ${price} noktasına geldi, alan {to}.', 'O etiket sahteydi. Yapıştıran {by}, kasada {to}: ${price}.'],
+  indirimtam: ['{by} İndirimi varmış gibi yaptı, sonra {item} için tam ${price} ödedi.', '{by:in} kuponu sahteydi, kasa tam çekti: ${price}.', 'Ekranlarda İndirim yazıyordu. {by} {item} için ${price} bayıldı.', '{item} indirimli değildi. Etiketi {by} kendi yapıştırmıştı.', '{by} indirim tabelası astı, içeride tam fiyat ödedi: ${price}.', 'Sahte İndirimin sahibi {by}, faturası ${price}. Rol icabı.'],
+  dopingkayip: ['{by} {item} kartına doping yaptı, teklif de verdi. Kartı {to} götürdü.', '{by:in} +5 puanlık iğnesi {to:in} kadrosunda çalışıyor.', '{by} besledi, {to} büyüttü: {item}.', '{by} {item} için hem iğne hem teklif harcadı. Kazanan {to}.', 'Dopingli {item} kaçtı. Kaçıran {by}, yakalayan {to}.', '{by} kendi güçlendirdiği kartı {to:e} kaptırdı: {item}.'],
+  casusad: ['{to} {item} için casus yollamamıştı. Onun adına yollayan {by}.', 'O casusun maaşını {to} ödemiyordu. İşveren {by}.', '{by} {to:in} adına casus oynattı. {to} puana hiç bakmamıştı.', '{to:in} o yüzü {by:in} eseriydi. {item} kartına bakan yoktu.', 'Sahte casus, sahte müşteri. Senaryo {by}, başrol {to}.', '{by} {to:i} casusçu gösterdi. {to} yerinden kalkmamıştı.'],
   degistir: ['{to} {item} için öndeydi. Kartı {by} değiştirdi, geriye {now} kaldı.', '{by} el çabukluğuyla {item} kartını kaldırdı, {to:in} önüne {now} koydu.', '{to:in} {item} hayali {by:in} elinde bitti.', 'Kim değiştirdi? {by}. Önde kim vardı? {to}.', '{by} menüyü değiştirdi: {to} {item} istedi, {now} geldi.', '{item} gitti, {now} geldi, {to} baktı. Garson {by}.'],
   cark: ['{to} {item} için öndeydi, {by} masayı devirdi.', '{item} ihalesini iptal ettiren {by} idi. Önde {to} vardı.', '{by:in} dediği: ben alamıyorsam çark alsın. Önde kalan: {to}.', '{to:in} öndeyken çarka giden kartı {item}. Tekmeyi atan {by}.', '{by} ihaleyi çarka yolladı, {to:in} teklifi havada kaldı.', 'Masa devrildi. Deviren {by}, tabağı elinde kalan {to}.'],
   yalanyanlis: ['{by} YALAN’a bastı, {to} o sefer dürüsttü. Fatura: ${paid}.', '{to} doğru söylüyordu, {by} inanmadı. ${paid} güven vergisi.', '{by:in} burnu bu kez koku almadı: {to} temizdi.', '{by} {to:i} suçladı. Teklif blöf değildi.', 'Yanlış adama kelepçe: takan {by}, takılan {to}.', '{to:in} namusu ${paid} ile temize çıktı. Ödeyen {by}.'],
@@ -58,19 +69,23 @@ const LINES = {
   temiz: ['{by} bu gece kimseye kazık atmadı. Kayıtlara iki kez baktık.', 'Sicili temiz: {by}. Bu masada nadir görülür.', '{by} bütün maç kazıksız oynadı. Ya melek ya acemi.', 'Kazık sayısı sıfır: {by}.', '{by:in} dosyası boş. Şüpheli derecede boş.', '{by} için aranan suç bulunamadı.'],
   sakin: ['Bu gece kimse kimseye kazık atmadı. En şüphelisi de bu.', 'Kayıtta tek bir kazık yok. Kartlar buzdolabında mı kaldı?', 'Gecenin suç dosyası bomboş. Hepinize aferin, sıkıcı ama aferin.', 'Sıfır kazık. Bu oda yanlış oyunu açmış olabilir.', 'Kazık yok, kavga yok. Arkadaşlık kazandı, ne yazık ki.', 'Bu gece herkes uslu durdu. Bir daha olmasın.'],
 };
-const ICON = { zehir: '☠️', kendi: '🥄', doping: '💉', iftira: '🗣️', sustur: '🤐', korebe: '🙈', kirmizi: '⛔', cal: '🃏', calkullan: '🧤', senal: '🫵', bomba: '💣', degistir: '🔄', cark: '🎡', yalanyanlis: '🫵', yalandogru: '🕵️', yukselt: '💰', kaldi: '🏃', sisucuz: '🎈', sisgaz: '🎈', sahtepas: '😴', sahtesus: '🎬', kilik: '🥸', casus: '🕵️', hedef: '🎯', acemi: '🔍', temiz: '😇', sakin: '🕊️' };
+const ICON = { bombakendi: '🪃', aynamasum: '🪞', aynakendi: '🪞', kalkan: '🛡️', sahibine: '🧤', panzehirbos: '🪡', temizledi: '🧴', indirimgaz: '🏷️', indirimtam: '🏷️', dopingkayip: '💉', casusad: '🕵️', zehir: '☠️', kendi: '🥄', doping: '💉', iftira: '🗣️', sustur: '🤐', korebe: '🙈', kirmizi: '⛔', cal: '🃏', calkullan: '🧤', senal: '🫵', bomba: '💣', degistir: '🔄', cark: '🎡', yalanyanlis: '🫵', yalandogru: '🕵️', yukselt: '💰', kaldi: '🏃', sisucuz: '🎈', sisgaz: '🎈', sahtepas: '😴', sahtesus: '🎬', kilik: '🥸', casus: '🕵️', hedef: '🎯', acemi: '🔍', temiz: '😇', sakin: '🕊️' };
 // Ağırlık: gösterim hafiften ağıra gider; yer azsa ağır olan kalır.
-const HEAVY = { temiz: 1, casus: 2, acemi: 3, yalanyanlis: 4, doping: 5, korebe: 5, sustur: 6, yalandogru: 6, sahtepas: 7, kirmizi: 7, kaldi: 7, sisucuz: 8, yukselt: 8, sisgaz: 9, kilik: 9, cal: 9, degistir: 9, cark: 9, bomba: 10, hedef: 10, calkullan: 11, sahtesus: 11, zehir: 12, kendi: 13, senal: 14, iftira: 15, sakin: 1 };
+const HEAVY = { bombakendi: 12, aynamasum: 13, aynakendi: 12, kalkan: 6, sahibine: 12, panzehirbos: 10, temizledi: 7, indirimgaz: 9, indirimtam: 7, dopingkayip: 8, casusad: 8, temiz: 1, casus: 2, acemi: 3, yalanyanlis: 4, doping: 5, korebe: 5, sustur: 6, yalandogru: 6, sahtepas: 7, kirmizi: 7, kaldi: 7, sisucuz: 8, yukselt: 8, sisgaz: 9, kilik: 9, cal: 9, degistir: 9, cark: 9, bomba: 10, hedef: 10, calkullan: 11, sahtesus: 11, zehir: 12, kendi: 13, senal: 14, iftira: 15, sakin: 1 };
 
 const HARM = new Set(['mute', 'blind', 'force', 'redcard', 'grabcard', 'poison', 'bomb', 'swap', 'towheel']);
 const acts = (room) => (room.log || []).filter((e) => e.t === 'act' && !e.dud);
 const kaziks = (room) => acts(room).filter((e) => HARM.has(e.key));
-// Kazığın kime isabet ettiği; henüz kimseye işlemediyse (alınmayan zehirli kart, patlamayan bomba) null.
+// Kazığın kime isabet ettiği; kimseye işlemediyse (alınmayan zehirli kart, patlamayan bomba, Kalkan, iptal) null. Ayna'dan dönen ayrı anlatılır.
 function victim(e) {
-  const hit = 'hit' in e ? e.hit : e.target; // Kalkan ya da iptal: null, Ayna: döndüğü kişi
+  if (e.end && e.key !== 'bomb') return null;
+  const hit = 'hit' in e ? e.hit : e.target;
   const to = ['poison', 'force'].includes(e.key) ? e.out?.pid : ['swap', 'towheel'].includes(e.key) ? e.hurt : e.key === 'redcard' && !e.out ? null : e.key === 'grabcard' && !e.stole ? null : hit;
   return to && to !== e.by ? to : null;
 }
+
+// İftira ancak sahte iz ya da ad gerçekten ekranda göründüyse sayılır: zehirli kart satılmadıysa ya da zehir temizlendiyse iz hiç çıkmamıştır.
+const frames = (room) => (room.log || []).filter((e) => e.t === 'frame' && !(room.log.some((x) => x.t === 'act' && x.n === e.n && x.by === e.by && x.key === e.key && (x.dud || (['poison', 'doping'].includes(x.key) && !x.out)))));
 
 // Kayıttan çıkan bütün olaylar: { kind, by, to, ... }.
 function events(room, cat, cards) {
@@ -80,20 +95,27 @@ function events(room, cat, cards) {
   for (const e of acts(room)) {
     const to = victim(e);
     const o = { by: e.by, to };
+    const card = cards[e.key]?.name;
+    if (e.end === 'mirror' && e.hit) { add(e.hit === e.by ? 'aynakendi' : 'aynamasum', { by: e.by, to: e.hit === e.by ? e.target : e.hit, card }); continue; }
+    if (['shield', 'mirror'].includes(e.end)) add('kalkan', { by: e.by, to: e.target, card, guard: cards[e.end].name });
+    if (e.key === 'bomb' && e.out?.item && e.hit === e.by && e.path?.length > 1) add('bombakendi', { by: e.by, item: it(e.out.item) });
     if (e.key === 'poison' && e.out) add(to ? 'zehir' : 'kendi', { ...o, item: it(e.out.item), price: e.out.price, odd: !e.out.price });
-    else if (e.key === 'doping' && e.out && e.out.pid !== e.by) add('doping', { by: e.by, to: e.out.pid, item: it(e.out.item) });
+    else if (e.key === 'doping' && e.out && e.out.pid !== e.by) add(e.out.tried ? 'dopingkayip' : 'doping', { by: e.by, to: e.out.pid, item: it(e.out.item) });
     else if (!to) continue;
     else if (e.key === 'mute') add('sustur', o);
     else if (e.key === 'blind') add('korebe', o);
     else if (e.key === 'redcard') add('kirmizi', o);
-    else if (e.key === 'grabcard') add(e.used ? 'calkullan' : 'cal', { ...o, card: cards[e.stole].name });
+    else if (e.key === 'grabcard') add(e.used ? (e.on === to ? 'sahibine' : 'calkullan') : 'cal', { ...o, card: cards[e.stole].name });
     else if (e.key === 'force') add('senal', { ...o, item: it(e.out.item), price: e.out.price, odd: e.out.paid !== e.out.price });
     else if (e.key === 'bomb') { if (e.out?.item) add('bomba', { ...o, item: it(e.out.item) }); }
     else if (e.key === 'swap' && e.now) add('degistir', { ...o, item: it(e.item), now: it(e.now) });
     else if (e.key === 'towheel') add('cark', { ...o, item: it(e.item) });
   }
   for (const e of room.log || []) {
-    if (e.t === 'frame') add('iftira', { by: e.by, to: e.framed });
+    if (e.t === 'cure' && !e.own) {
+      const by = [...new Set((e.worked ? e.poisons : e.needles) || [])].find((id) => id !== e.by);
+      if (by) add(...(e.worked ? ['temizledi', { by: e.by, to: by, item: it(e.item) }] : ['panzehirbos', { by, to: e.by }]));
+    }
     if (e.t === 'yalan' && (e.truth || e.paid)) add(e.truth ? 'yalandogru' : 'yalanyanlis', { by: e.by, to: e.of, paid: e.paid, odd: !e.paid, card: e.key && cards[e.key].name });
     if (e.t !== 'bluff') continue;
     const o = { by: e.by, to: e.winner, item: it(e.item), price: e.price, caught: e.caught, odd: e.paid !== e.price };
@@ -105,8 +127,13 @@ function events(room, cat, cards) {
     else if (e.key === 'fpass' && e.look === 'sus') add('sahtesus', { by: e.by });
     else if (e.key === 'fpass' && e.winner === e.by) add('sahtepas', { by: e.by, item: o.item, price: e.price });
     else if (e.key === 'disguise' && other && e.as) add('kilik', { ...o, as: it(e.as) });
-    else if (e.key === 'fspy' && !e.spied) add('casus', { by: e.by, item: o.item });
+    // Kart değiştiyse casusun hangi karta yollandığı kayıtta kesin değildir.
+    else if (e.key === 'fspy' && !e.spied && !acts(room).some((x) => x.key === 'swap' && x.n === e.n)) add(...(e.of && e.of !== e.by ? ['casusad', { by: e.by, to: e.of, item: o.item }] : ['casus', { by: e.by, item: o.item }]));
+    // "Yüzünden" denmez: kayıt sadece sahte İndirimden sonra fiyatın yükseldiğini bilir.
+    else if (e.key === 'fhalf' && other && e.at > 0 && e.price - e.at >= 3) add('indirimgaz', { ...o, at: e.at, cost: e.price - e.at });
+    else if (e.key === 'fhalf' && e.winner === e.by && e.paid === e.price) add('indirimtam', { ...o, to: null });
   }
+  for (const e of frames(room)) if (!e.mirror) add('iftira', { by: e.by, to: e.framed });
   // Özetler
   const k = kaziks(room);
   const here = room.players.filter((p) => !p.left).map((p) => p.id);
@@ -114,7 +141,7 @@ function events(room, cat, cards) {
   if (hits[0]?.[1] >= 2 && hits[0][1] > (hits[1]?.[1] || 0)) add('hedef', { by: hits[0][0], n: hits[0][1] });
   for (const id of new Set(acts(room).filter((e) => e.print && !e.framed && (!['poison', 'doping', 'bomb', 'force'].includes(e.key) || e.out)).map((e) => e.by))) add('acemi', { by: id });
   if (!k.length) add('sakin', {});
-  else if (k.length >= 3) for (const id of here) if (!k.some((e) => e.by === id) && !(room.log || []).some((e) => e.t === 'frame' && e.by === id)) add('temiz', { by: id });
+  else if (k.length >= 3) for (const id of here) if (!k.some((e) => e.by === id) && !frames(room).some((e) => e.by === id)) add('temiz', { by: id });
   return out;
 }
 
@@ -169,7 +196,7 @@ function verdict(room) {
   const votes = {};
   for (const id of Object.values(room.truth.votes)) votes[id] = (votes[id] || 0) + 1;
   const counts = Object.entries(votes).map(([pid, n]) => ({ pid, n })).sort((x, y) => y.n - x.n);
-  const crimes = room.players.map((p) => ({ pid: p.id, kazik: kaziks(room).filter((e) => e.by === p.id).length, iftira: (room.log || []).filter((e) => e.t === 'frame' && e.by === p.id).length }));
+  const crimes = room.players.map((p) => ({ pid: p.id, kazik: kaziks(room).filter((e) => e.by === p.id).length, iftira: frames(room).filter((e) => e.by === p.id).length }));
   const size = (c) => c.kazik + c.iftira;
   const max = Math.max(0, ...crimes.map(size));
   const worst = max ? crimes.filter((c) => size(c) === max) : [];
@@ -186,13 +213,13 @@ function grudges(room) {
   const sum = {};
   const add = (by, to, key) => { if (!to || to === by) return; const k = `${by}|${to}|${key}`; (sum[k] = sum[k] || { by, to, key, n: 0 }).n++; };
   for (const e of kaziks(room)) add(e.by, victim(e), e.key);
-  for (const e of room.log || []) if (e.t === 'frame') add(e.by, e.framed, 'ifra');
+  for (const e of frames(room)) add(e.by, e.framed, 'ifra');
   return Object.values(sum);
 }
 const DID = {
   mute: ['seni {n}susturdu', '{to:i} {n}susturdun'], blind: ['gözünü {n}bağladı', '{to:in} gözünü {n}bağladın'], redcard: ['sana {n}kırmızı kart gösterdi', '{to:e} {n}kırmızı kart gösterdin'],
   grabcard: ['{n}kartını çaldı', '{to:in} {n}kartını çaldın'], force: ['istemediğin teklifi {n}üstüne attı', 'teklifi {n}{to:in} üstüne attın'], poison: ['aldığın kartı {n}zehirledi', '{to:in} aldığı kartı {n}zehirledin'],
-  bomb: ['sana {n}bomba yapıştırdı', '{to:e} {n}bomba yapıştırdın'], swap: ['sen öndeyken kartı {n}değiştirdi', '{to} öndeyken kartı {n}değiştirdin'], towheel: ['sen öndeyken masayı {n}devirdi', '{to} öndeyken masayı {n}devirdin'], ifra: ['suçunu {n}senin üstüne yıktı', 'suçunu {n}{to:in} üstüne yıktın'],
+  bomb: ['ortaya bomba attı, bomba {n}senin elinde patladı', 'ortaya bomba attın, bomba {n}{to:in} elinde patladı'], swap: ['sen öndeyken kartı {n}değiştirdi', '{to} öndeyken kartı {n}değiştirdin'], towheel: ['sen öndeyken masayı {n}devirdi', '{to} öndeyken masayı {n}devirdin'], ifra: ['suçunu {n}senin üstüne yıktı', 'suçunu {n}{to:in} üstüne yıktın'],
 };
 const TAIL = ['Hesap açık.', 'Unutma diye yazdık.', 'Karar senin.', 'Biz sadece hatırlatıyoruz.', 'Kartların hazır.', 'Not defterinden.'];
 const GUILT = ['Arkanı kolla.', 'Bugün dikkatli gez.', 'Sıra sana gelebilir.', 'Fazla gülümseme.', 'Hesap günü yakın olabilir.'];

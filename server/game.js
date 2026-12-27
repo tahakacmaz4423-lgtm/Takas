@@ -285,7 +285,7 @@ function cure(room, p, id) {
     const fake = (room.log || []).filter((e) => e.t === 'needle' && e.n === a.n && !e.cured);
     for (const e of [...poison, ...fake]) e.cured = p.id;
     a.cures = [...(a.cures || []), { by: p.id, worked: !!a.poison }];
-    note(room, { t: 'cure', n: a.n, by: p.id, item: a.item, worked: !!a.poison, needles: fake.map((e) => e.by), doped: !!a.doping });
+    note(room, { t: 'cure', n: a.n, by: p.id, item: a.item, worked: !!a.poison, poisons: poison.map((e) => e.by), needles: fake.map((e) => e.by) });
     a.poison = null;
     return 'sale';
   }
@@ -340,7 +340,7 @@ function closeBluffs(room) {
     const at = x.key === 'fhalf' ? a.cards.find((y) => y.fake && y.key === 'half' && y.pid === x.pid)?.high ?? null : null;
     note(room, {
       t: 'bluff', n: a.n, key: x.key, by: x.pid, item: a.item, as: x.as || null, won: !!x.won, look: x.look || null, of: x.of || null, at, real: x.real ?? null, shown: x.shown ?? null, duel: !!x.duel,
-      winner: sold ? a.bidder : null, price: sold ? a.high : null, paid: sold ? a.result?.paid ?? null : null, spied: a.spies.includes(x.pid), mode: a.mode, fake: a.bids[i]?.amount ?? null, prev: a.bids[i - 1]?.amount ?? null,
+      winner: sold ? a.bidder : null, price: sold ? a.high : null, paid: sold ? a.result?.paid ?? null : null, spied: a.spies.includes(x.of || x.pid), mode: a.mode, fake: a.bids[i]?.amount ?? null, prev: a.bids[i - 1]?.amount ?? null,
       caught: !!a.accuse?.some((y) => y.of === x.pid && y.key === x.key && y.truth),
     });
   }
@@ -1447,7 +1447,7 @@ function addToRoster(room, p, itemId, price, via) {
     const acts = (key) => (room.log || []).filter((e) => e.t === 'act' && e.key === key && !e.out && !e.cured && e.n === a.n);
     const prints = (l) => l.map((e) => e.print).filter(Boolean);
     const ev = Object.fromEntries(['poison', 'doping'].map((k) => [k, acts(k)]));
-    for (const e of Object.values(ev).flat()) e.out = { pid: p.id, item: itemId, price, via };
+    for (const e of Object.values(ev).flat()) e.out = { pid: p.id, item: itemId, price, via, tried: a.bids.some((b) => b.pid === e.by) };
     const burn = E.burn(room, p, itemId);
     a.fx = [
       a.poison && { key: 'poison', by: a.poison, amount: POISON, prints: prints(ev.poison) },
