@@ -89,6 +89,13 @@ function playCard(room, p, h, bluff) {
     fneedle: () => (lead || est < 80) && roll('fneedle') < 0.3,
     fhalf: () => est >= 80 && !lead && high < max && roll('fhalf') < 0.35,
     disguise: () => roll('disguise') < 0.15 && anyOf('disguise'),
+    pact: () => roll('pact') < 0.2 && anyTarget('pact'),
+    trojan: () => roll('trojan') < 0.2 && `${anyOf('trojan')}:${anyTarget('trojan')}`,
+    tribute: () => roll('tribute') < 0.2 && richest('tribute'),
+    bet: () => roll('bet') < 0.2 && `${est >= 85 ? 'ust' : 'alt'}:${anyTarget('bet')}`,
+    revenge: () => roll('revenge') < 0.4 && `${anyOf('revenge')}:${anyTarget('revenge')}`,
+    mole: () => roll('mole') < 0.4 && anyOf('mole'),
+    mix: () => roll('mix') < 0.15,
     ifra: () => roll('ifra') < 0.2 && anyTarget('ifra'),
   };
   for (const k of hand) {
@@ -114,6 +121,15 @@ function suspects(room, p, h) {
   return hash(p.id, room.gameNo, room.auction.n, q.bid, 'yalan') < odds * styleOf(p).doubt ? ['accuse', { bid: q.bid }] : null;
 }
 
+// Masa isteğine cevap: çoğunlukla olumlu, bazen değil. Paketin içini ya da ortağının seçimini bilmez.
+function answer(room, p, h) {
+  const q = h.ask(p);
+  if (!q) return null;
+  const x = hash(p.id, room.gameNo, 'cevap', q.id, q.step);
+  const want = q.step === 'sec' ? (x < 0.55 ? 'bol' : 'cal') : q.key === 'tribute' ? (x < 0.6 ? 'ode' : 'posta') : x < 0.6 ? 'evet' : 'hayir';
+  return ['reply', { id: q.id, v: q.options.includes(want) ? want : q.options.at(-1) }];
+}
+
 // Botun şu an yapacağı hamle: [aksiyon, veri] ya da null.
 function decide(room, p, h) {
   const st = styleOf(p);
@@ -121,6 +137,9 @@ function decide(room, p, h) {
   const real = (id) => cat.byId[id].rating;
   const val = (r) => real(r.itemId) + (r.boost || 0);
   const ph = room.phase;
+  const said = answer(room, p, h);
+  if (said) return said;
+  if (ph === 'reveal' || ph === 'auction') { const m = h.moles(p).find((x) => hash(p.id, room.gameNo, 'ifşa', x) < 0.4); if (m) return ['expose', { id: m }]; }
 
   if (ph === 'prep') {
     if (h.prepReady(p)) return null;

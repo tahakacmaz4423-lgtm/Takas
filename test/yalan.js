@@ -35,8 +35,9 @@ const flat = (v) => JSON.stringify({ ...v, now: 0 });
 const cls = (k) => G.CARDS[k].cls;
 
 const tests = {
-  'sınıflar: 28 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
-    assert.equal(KEYS.length, 28);
+  'sınıflar: 35 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
+    assert.equal(KEYS.length, 35);
+    assert.deepEqual(['saldiri', 'masa', 'blof'].map((c) => KEYS.filter((k) => cls(k) === c).length), [7, 7, 10]);
     for (const k of ['pass', 'back', 'lens', 'dice', 'big', 'hide', 'fog', 'golden']) assert(!KEYS.includes(k), `kaldırılan kart: ${k}`);
     for (const k of KEYS) {
       const c = G.CARDS[k];
@@ -49,7 +50,7 @@ const tests = {
     for (const id of Object.keys(G.CLASSES)) assert(KEYS.filter((k) => cls(k) === id).length >= 1, id);
     assert.deepEqual(KEYS.filter((k) => G.CARDS[k].caught).sort(), ['escape', 'fbid', 'puff']);
   },
-  'dağıtım: 1 ekonomi, 1 saldırı, 1 savunma/bilgi/risk, 3 blöf; tekrar yok'() {
+  'dağıtım: 1 Kazık, 1 Masa, 1 Koz, 3 Blöf; tekrar yok'() {
     for (const n of [2, 3, 4]) for (let k = 0; k < 25; k++) {
       const { room, ps, act } = lobby(n);
       const mine = [];
@@ -58,8 +59,8 @@ const tests = {
         for (const p of ps) {
           const h = room.cards[p.id];
           assert.equal(new Set(h).size, 6);
-          assert.deepEqual([cls(h[0]), cls(h[1]), h.slice(3).map(cls)], ['ekonomi', 'saldiri', ['blof', 'blof', 'blof']]);
-          assert(['savunma', 'bilgi', 'risk'].includes(cls(h[2])));
+          assert.deepEqual([cls(h[0]), cls(h[1]), h.slice(3).map(cls)], ['saldiri', 'masa', ['blof', 'blof', 'blof']]);
+          assert(['ekonomi', 'savunma', 'bilgi', 'risk'].includes(cls(h[2])));
         }
         // Aynı oyunda aynı joker iki kişiye gelmez, art arda üç oyunda kişiye aynı kart gelmez.
         assert.equal(new Set(ps.flatMap((p) => room.cards[p.id].slice(0, 3))).size, 3 * n);
@@ -134,9 +135,9 @@ const tests = {
   'hazırlık: alternatif yoksa hak yanmaz'() {
     const { room, ps, act, view } = lobby(3, { mode: 'reverse' });
     act(ps[0], 'start');
-    room.cards[ps[0].id] = ['half', 'mute', ...Object.keys(G.CARDS).filter((k) => ['savunma', 'bilgi', 'risk'].includes(cls(k)) && G.CARDS[k].rounds.includes('reverse'))];
+    room.cards[ps[0].id] = ['half', 'mute', ...Object.keys(G.CARDS).filter((k) => cls(k) === 'masa')];
     assert.deepEqual(view(ps[0]).myCards.filter((c) => !c.swap).map((c) => c.key), room.cards[ps[0].id].slice(2));
-    rejects(() => act(ps[0], 'swapCard', { key: 'scope' }), /hakkın duruyor/);
+    rejects(() => act(ps[0], 'swapCard', { key: 'pact' }), /hakkın duruyor/);
     assert.equal(view(ps[0]).prep.swapped, null);
     act(ps[0], 'swapCard', { key: 'half' });
     assert(['doping', 'coin'].includes(room.cards[ps[0].id][0]));

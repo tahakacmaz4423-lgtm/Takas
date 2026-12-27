@@ -6,7 +6,9 @@
 // next: etkisi sıradaki karttadır. quiet: ihale bitince de açıklanmaz, kendi zamanında açıklanır.
 // anon: imzasız iş. Kimin yaptığı maç sonuna kadar yazılmaz; sadece yapanın ekranında ve (varsa) parmak izinde ad görünür.
 // whisper: yalnız yapan ve hedefi bilir, diğerleri olağan bir hamle görür. Fiyat ve görünüm etkileri game.js içindedir.
+// table: Masa kartı (masa.js); step: önce options içinden seçim, sonra kişi (hedef "seçenek:kişi" olarak gelir); barred: seçilemeyenler ve sebebi.
 // Yeni kart: etkisi aşağıdaki tabloya, sınıfı ve etkileşim kuralları META tablosuna yazılır.
+const makeTable = require('./masa');
 const RULES = {
   raise: { share: 0.2, min: 3, max: 8 }, hammer: 3000, poison: -10, doping: 5, force: 3, fake: [3, 8], puff: [3, 8], cash: 3, range: 5,
 };
@@ -17,14 +19,15 @@ const CLASSES = {
   savunma: { name: 'Savunma', icon: '🛡️' },
   bilgi: { name: 'Bilgi', icon: '👁️' },
   risk: { name: 'Risk', icon: '🎲' },
+  masa: { name: 'Masa', icon: '🍻' },
   blof: { name: 'Blöf', icon: '🎭' },
 };
-// Başlangıç eli: her satırda, sayılan sınıflardan n kart gelir. Uygun kart yoksa eldeki türden (joker ya da blöf) başka kart gelir.
+// Başlangıç eli: 1 Kazık, 1 Masa, 1 Koz, 3 Blöf. Her satırda, sayılan sınıflardan n kart gelir. Uygun kart yoksa eldeki türden (joker ya da blöf) başka kart gelir.
 const DEAL = [
-  { from: ['ekonomi'], n: 1 },
-  { from: ['saldiri'], n: 1 },
-  { from: ['savunma', 'bilgi', 'risk'], n: 1 },
-  { from: ['blof'], n: 3 },
+  { name: 'Kazık', from: ['saldiri'], n: 1 },
+  { name: 'Masa', from: ['masa'], n: 1 },
+  { name: 'Koz', from: ['ekonomi', 'savunma', 'bilgi', 'risk'], n: 1 },
+  { name: 'Blöf', from: ['blof'], n: 3 },
 ];
 // cls: sınıfı; short: kartın üstündeki kısa yazı; when: ne zaman kullanılır (kesin kontrol rounds, seated, min ve block alanlarındadır);
 // mix: başka kart ya da kuralla karşılaşınca ne olur. Mevcut etkileri anlatır, değiştirmez.
@@ -65,6 +68,20 @@ const META = {
     mix: { scope: 'Eski bilgi silinir.', disguise: 'Sıradakine kurulan perde onunla gelir.', yalan: 'Teklif aynı kaldığı için suçlama sürer.' } },
   towheel: { cls: 'risk', short: 'İhale iptal, kart çarka', when: 'İki kişi varken',
     mix: { fbid: 'Teklifler boşa gider.', yalan: 'İhale iptal sayılır, suçlama hakkı geri verilir.' } },
+  pact: { cls: 'masa', short: 'Böl ya da Çal', when: 'Her ihalede',
+    mix: { mix: 'Seçim sürerken eller karışsa da ortaklık sürer.' } },
+  trojan: { cls: 'masa', short: 'Hediye mi tuzak mı?', when: 'Her ihalede',
+    mix: { fcash: 'Tuzak, gerçekte ne varsa onu alır.' } },
+  tribute: { cls: 'masa', short: 'Öde ya da −4 puan', when: 'Rakibin kadrosu boş değilken',
+    mix: { shield: 'Haraç bir karardır, Kalkan tutmaz.', mirror: 'Haraç bir karardır, Ayna çevirmez.', mute: 'Nefes hakkı olandan haraç istenmez; ikisi de turdaki saldırı sınırına sayılır.', antidote: 'Kadrondaki kartın haraç eksisini siler.' } },
+  bet: { cls: 'masa', short: 'Puanına iddiaya gir', when: 'Her ihalede',
+    mix: { fspy: 'Bakmış görünüp iddiaya girebilirsin.', disguise: 'İddia gerçek karta girilir; rakip maskeyi görür.', swap: 'İddia ilk kartta kalır.', poison: 'İddiayı değiştirmez.', doping: 'İddiayı değiştirmez.' } },
+  revenge: { cls: 'masa', short: 'Suçluyu bul, −6', when: 'İmzasız bir saldırı yediysen',
+    mix: { ifra: 'Sahte iz seni masuma yollayabilir.', mole: 'Resmen açıklanan saldırının hesabı sorulmaz.', antidote: 'Kadrondaki kartın intikam eksisini siler.', shield: 'Kalkan tutmaz.' } },
+  mole: { cls: 'masa', short: 'Kimin yaptığını öğren', when: 'Biten ihalelerde imzasız saldırı varken',
+    mix: { ifra: 'Köstebek kanmaz, gerçeği görür.', revenge: 'Öğrendiğinle intikam alabilirsin; resmen açıklarsan alamazsın.' } },
+  mix: { cls: 'masa', short: 'Herkesten bir kart kayar', when: 'İki kişide kart varken',
+    mix: { grabcard: 'Seçim sürüyorsa kalan kartlardan yapılır.', shield: 'Kurulu Kalkan kalır.', mirror: 'Kurulu Ayna kalır.', ifra: 'İmzasızdır, sahte iz bırakabilir.' } },
   fspy: { cls: 'blof', short: 'Biri puana bakmış görünsün', when: 'Casus hakkı varken',
     mix: { fcash: 'Görünen paradan casus ücreti de düşer.', swap: 'Yeni karta bakılmamış sayılır.' } },
   fbid: { cls: 'blof', short: 'Almadan fiyatı yükselt', when: 'Bir rakip öndeyken',
@@ -196,6 +213,38 @@ module.exports = (g) => {
       use: (room, p, a) => { a.doping = add(a.doping, p.id); },
     },
   };
+
+  // Masa kartları: kuralları ve cevapları masa.js içinde, hepsi çekilenlere ve bu mevkide kadrosu dolanlara da açık.
+  const T = makeTable.RULES;
+  const table = {
+    pact: {
+      icon: '🤝', name: 'Ortaklık', targeted: true, desc: `Bir rakibe ortaklık önerirsin. Kabul ederse ikiniz de gizlice Böl ya da Çal seçersiniz. İkisi de Böl: $${T.pact.both} ve $${T.pact.both}. Biri çalarsa $${T.pact.steal} onun. İkisi de Çal: ikinizden de $${T.pact.lose} gider. Reddederse kart elinde kalır.`,
+    },
+    trojan: {
+      icon: '🐴', name: 'Truva atı', targeted: true, step: 'Pakete ne koyuyorsun?', desc: `Rakibine paket yollarsın, içini sen seçersin. Hediyeyi açarsa o $${T.trojan.gift}, sen $${T.trojan.thanks} alırsın. Tuzağı açarsa $${T.trojan.trap} doları senin olur, açmazsa sen ona $${T.trojan.fine} ödersin.`,
+    },
+    tribute: {
+      icon: '🦹', name: 'Haraç', targeted: true, desc: `Rakibin karar verir: ya sana $${T.tribute.pay} öder ya da son aldığı ${-T.tribute.points} puan düşer.`,
+    },
+    bet: {
+      icon: '🎯', name: 'İddia', targeted: true, step: 'Sen hangi taraftasın?', desc: `Satıştaki kartın gerçek puanına iddiaya girersin. Kaybeden $${T.bet.stake} öder. Mevki sonunda puanlar açılınca belli olur; zehir, doping ve jokerler sayılmaz. Reddederse kart elinde kalır.`,
+    },
+    revenge: {
+      icon: '⚔️', name: 'İntikam', targeted: true, min: 3, step: 'Neyin hesabı?', desc: `Sana yapılan imzasız bir saldırıyı, sonra suçluyu seçersin. Doğruysa son aldığı ${-T.revenge.points} puan düşer. Yanlışsa ona $${T.revenge.fine} ödersin.`,
+    },
+    mole: {
+      icon: '🐀', name: 'Köstebek', min: 3, desc: 'Biten ihalelerdeki son imzasız saldırıyı gerçekte kimin yaptığını sadece sen öğrenirsin. İstersen maç bitmeden herkese resmen açıklarsın. İftira onu kandıramaz.',
+    },
+    mix: {
+      icon: '🌪️', name: 'Ortalığı karıştır', anon: true, desc: 'Herkesin elinden rastgele bir kart bir başkasına geçer. Herkes neyi verdiğini ve neyi aldığını görür. Kurulu Kalkan ve Ayna durur.',
+    },
+  };
+  for (const [k, c] of Object.entries(table)) {
+    Object.assign(c, { rounds: ALL, seated: false, table: true, block: (room, p) => g.masa().block(room, p, k), use: (room, p, a, v) => g.masa().use[k](room, p, a, v) });
+    if (c.targeted) Object.assign(c, { targets: (room, p) => g.masa().targets(room, p, k), barred: (room, p) => g.masa().barred(room, p, k) });
+    if (c.step || k === 'mole') c.options = (room, p) => g.masa().options[k](room, p);
+  }
+  Object.assign(jokers, table);
 
   const NAMED = (k) => !jokers[k].anon && !jokers[k].secret; // kullananın adı herkese yazılan jokerler
   const bluffs = {

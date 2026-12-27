@@ -13,8 +13,9 @@ const ANON = Object.keys(G.CARDS).filter((k) => G.CARDS[k].anon);
 
 const tests = {
   'imzasız: kazığı kim atarsa atsın kurban, seyirci ve TV aynı ekranı görür'() {
-    assert.deepEqual(ANON.filter((k) => !G.CARDS[k].bluff).sort(), ['blind', 'doping', 'force', 'grabcard', 'mute', 'poison', 'redcard', 'swap', 'towheel']);
-    for (const key of ANON) for (let k = 0; k < 6; k++) withPrint(false, () => {
+    assert.deepEqual(ANON.filter((k) => !G.CARDS[k].bluff).sort(), ['blind', 'doping', 'force', 'grabcard', 'mix', 'mute', 'poison', 'redcard', 'swap', 'towheel']);
+    // Ortalığı karıştır eldekileri değiştirir, ekranlar zaten aynı kalmaz: kendi testi masa.js'te.
+    for (const key of ANON.filter((k) => k !== 'mix')) for (let k = 0; k < 6; k++) withPrint(false, () => {
       // Ali ya da Can atar; hedef Ece, seyirci Mert.
       const g = game({ 0: [key], 2: [key], 1: ['half'] });
       g.room.seq = 5;
@@ -245,13 +246,23 @@ const tests = {
       bl('fbid', a, { winner: b.id, price: 29, paid: 29, fake: 25, prev: 20 }), bl('escape', a, { won: true, winner: c.id, price: 12, paid: 12 }), bl('puff', d, { winner: d.id, real: 20, shown: 27, price: 20, paid: 20 }), bl('puff', d, { winner: c.id, real: 20, shown: 27, price: 30, paid: 30 }),
       bl('fpass', a, { winner: a.id, price: 9, paid: 9, look: 'pas' }), bl('fpass', b, { look: 'sus' }), bl('disguise', c, { as: it[7], winner: a.id, price: 3, paid: 3 }), bl('fspy', d, {}), bl('fspy', d, { spied: true }), bl('fspy', a, { of: d.id }), bl('fspy', a, { of: d.id, spied: true }),
       bl('fhalf', c, { at: 6, winner: a.id, price: 15, paid: 15 }), bl('fhalf', c, { at: 14, winner: a.id, price: 15, paid: 15 }), bl('fhalf', d, { at: 6, winner: d.id, price: 15, paid: 15 }),
+      { t: 'pact', by: a.id, to: b.id, a: 'bol', b: 'cal', thief: b.id, auto: [] }, { t: 'pact', by: c.id, to: d.id, a: 'cal', b: 'cal', thief: null, auto: [] }, { t: 'pact', by: a.id, to: d.id, a: 'bol', b: 'bol', thief: null, auto: [] },
+      { t: 'pact', by: a.id, to: c.id, a: 'bol', b: 'cal', thief: c.id, auto: [a.id] }, // seçmeyen için "dostluğa inandı" denmez
+      { t: 'trojan', by: a.id, to: b.id, gift: true, ok: false, paid: 0 }, { t: 'trojan', by: b.id, to: c.id, gift: false, ok: true, paid: 10 }, { t: 'trojan', by: c.id, to: d.id, gift: false, ok: false, paid: 5 }, { t: 'trojan', by: c.id, to: d.id, gift: true, ok: true, paid: 0 }, { t: 'trojan', by: c.id, to: a.id, gift: true, ok: false, paid: 0, auto: true },
+      { t: 'tribute', by: a.id, to: b.id, paid: 0, item: it[1] }, { t: 'tribute', by: b.id, to: c.id, paid: 8, item: null }, { t: 'tribute', by: d.id, to: c.id, paid: 8, item: null, auto: true },
+      { t: 'revenge', by: a.id, to: b.id, right: false, of: c.id, framed: false, paid: 5 }, { t: 'revenge', by: b.id, to: a.id, right: false, of: d.id, framed: true, paid: 5 }, { t: 'revenge', by: c.id, to: d.id, right: true, item: it[2] },
+      { t: 'mole', by: a.id, to: b.id }, { t: 'mole', by: b.id, to: c.id, told: true }, { t: 'bet', by: d.id, to: a.id, item: it[3], line: 85, rating: 90 },
+      act('mute', d, { target: c.id, hit: c.id, from: b.id }), act('mute', d, { target: b.id, hit: b.id, from: b.id }), act('mute', d, { target: c.id, hit: null, end: 'shield', from: b.id }),
       { t: 'frame', n: 7, by: b.id, framed: d.id, key: 'poison' }, act('poison', b, { n: 7 }), { t: 'frame', n: 8, by: b.id, framed: d.id, key: 'mute', mirror: true },
     ];
     const ev = F.events(g.room, cat, G.CARDS);
     const got = ev.map((e) => [e.kind, e.by, e.to]);
-    const want = { zehir: [a, b], kendi: [b, null], doping: [a, c], sustur: [a, d], korebe: [b, a], kirmizi: [c, a], cal: [a, c], calkullan: [a, d], senal: [c, d], bomba: [d, a], bombakendi: [b], aynamasum: [d, c], aynakendi: [c, d], kalkan: [a, b], sahibine: [d, c], dopingkayip: [b, d], panzehirbos: [b, c], temizledi: [d, a], casusad: [a, d], indirimgaz: [c, a], indirimtam: [d], degistir: [b, c], cark: [d, b], iftira: [a, c], yalanyanlis: [b, c], yalandogru: [b, a], yukselt: [a, b], kaldi: [a, c], sisucuz: [d], sisgaz: [d, c], sahtepas: [a], sahtesus: [b], kilik: [c, a], casus: [d] };
+    const want = { zehir: [a, b], kendi: [b, null], doping: [a, c], sustur: [a, d], korebe: [b, a], kirmizi: [c, a], cal: [a, c], calkullan: [a, d], senal: [c, d], bomba: [d, a], bombakendi: [b], aynamasum: [d, c], aynakendi: [c, d], kalkan: [a, b], sahibine: [d, c], dopingkayip: [b, d], panzehirbos: [b, c], temizledi: [d, a], casusad: [a, d], indirimgaz: [c, a], indirimtam: [d], degistir: [b, c], cark: [d, b], iftira: [a, c], yalanyanlis: [b, c], yalandogru: [b, a], yukselt: [a, b], kaldi: [a, c], sisucuz: [d], sisgaz: [d, c], sahtepas: [a], sahtesus: [b], kilik: [c, a], casus: [d], satti: [b, a], ikihirsiz: [c, d], durust: [a, d], hediyered: [a, b], tuzak: [b, c], tuzakyemedi: [c, d], posta: [a, b], haracverdi: [b, c], yanlisintikam: [a, b], iftiraintikam: [b, a], intikam: [c, d], bilipsustu: [a, b], ifsaetti: [b, c], iddia: [d, a], emanet: [d, c], emanetgeri: [d, b] };
+    delete want.sustur; delete want.kalkan; // birden çok susturma ve Kalkan var, tek tek aşağıda
+    assert.deepEqual(got.filter((x) => x[0] === 'sustur').map((x) => [x[1], x[2]]), [[a.id, d.id], [d.id, c.id], [d.id, b.id]]);
+    assert.deepEqual([ev.find((e) => e.kind === 'emanet').of, ev.find((e) => e.kind === 'yanlisintikam').of, ev.find((e) => e.kind === 'iftiraintikam').of], [b.id, c.id, d.id]);
     for (const [k, [by, to]] of Object.entries(want)) assert.deepEqual(got.filter((x) => x[0] === k).map((x) => [x[1], x[2] || null]), [[by.id, to?.id || null]], k);
-    assert.deepEqual(ev.filter((e) => e.kind === 'hedef'), []); // a 3, b 2, c 2, d 2... tek başına en çok olan a
+    assert.deepEqual(ev.filter((e) => e.kind === 'hedef').map((e) => [e.by, e.n]), [[c.id, 4]]);
     // Bütün cümleler boşluksuz dolar, her türde en az 6 cümle vardır, eksik alan kalmaz.
     for (const [k, l] of Object.entries(F.LINES)) assert(l.length >= 6 && new Set(l).size === l.length, k);
     for (const e of ev) for (const line of F.LINES[e.kind]) for (const [, f] of line.matchAll(/\{(\w+)(?::\w+)?\}/g)) assert(e[f] != null, `${e.kind}: ${f}`);

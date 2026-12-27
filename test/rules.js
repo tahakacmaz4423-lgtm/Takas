@@ -223,7 +223,7 @@ const tests = {
   },
   'ihale kartları: 3 joker + 3 blöf dağıtılır, eli ve sayısı sadece sahibi görür'() {
     const kinds = (h) => [h.filter((k) => !G.CARDS[k].bluff).length, h.filter((k) => G.CARDS[k].bluff).length];
-    for (const [settings, n, cat] of [[{}, 28], [{ fast: true }, 28], [{ mode: 'reverse' }, 20], [{}, 28, 'rap'], [{ extras: { spy: false, crisis: false } }, 27]]) {
+    for (const [settings, n, cat] of [[{}, 35], [{ fast: true }, 35], [{ mode: 'reverse' }, 27], [{}, 35, 'rap'], [{ extras: { spy: false, crisis: false } }, 34]]) {
       const seen = new Set();
       for (let k = 0; k < 25; k++) {
         const { room, ps, act, view } = setup(3, settings, cat);
