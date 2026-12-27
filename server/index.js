@@ -44,6 +44,7 @@ function broadcast(room, only) {
   for (const s of set) if (!only || s.data.pid === only) s.emit('state', game.view(room, s.data.pid, on));
 }
 game.setOnChange(broadcast);
+game.setOnline((room) => online(room.code));
 game.setOnReact((room, r) => { for (const s of conns.get(room.code) || []) s.emit('react', r); });
 
 function attach(socket, room, p) {
@@ -62,7 +63,7 @@ function detach(socket) {
   conns.get(code)?.delete(socket);
   socket.data.code = null;
   const room = game.rooms.get(code);
-  if (room) broadcast(room);
+  if (room) { broadcast(room); game.presence(room); }
 }
 
 io.on('connection', (socket) => {

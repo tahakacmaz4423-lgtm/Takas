@@ -79,7 +79,8 @@ const POISON = CARD.poison;
 const PRINT_CHANCE = 20;
 // Gecenin Gerçekleri: önce gizli oylama (herkes oy verince erken biter), sonra olaylar tek tek açılır.
 // Oda sahibi dokunmazsa kendiliğinden ilerler; bağlantısı kopan kimseyi bekletmez.
-const TRUTH = { vote: 60000, fact: 14000 }; // oy süresi, telefonlardaki ~16 sn'lik skor gösterisini de kapsar
+// Oy süresi, bağlı herkesin telefonunda skor gösterisi bitince başlar (seen); gösteri en fazla show kadar beklenir.
+const TRUTH = { vote: 15000, show: 20000, fact: 14000 };
 // Kart ihalesi: arada bir oyuncu yerine joker ya da blöf satılır. chance: her ihaleden önceki yüzde; gap: en az bu kadar ihale arayla.
 const LOT = { chance: 14, gap: 5, max: 4, fastGap: 3, fastMax: 2, bluff: 40, start: 0.2 };
 const CARD_NOT = { sealed: 'Kapalı zarfta kullanılamaz.', duel: 'Düelloda kullanılamaz.', reverse: 'Ters artırmada kullanılamaz.' };
@@ -90,6 +91,7 @@ const rooms = new Map();
 const timers = new Map();
 let onChange = () => {};
 let onReact = () => {};
+let onlineIn = () => null; // odada bağlı olanlar (Set); null: bilinmiyor, herkes bağlı sayılır
 
 const rnd = (n) => crypto.randomInt(n);
 const pick = (arr) => arr[rnd(arr.length)];
@@ -135,6 +137,7 @@ const bidMs = (room) => room.settings.bidTime * 1000 * (crisisNow(room)?.speed |
 const curSlot = (room) => cat(room).slots[room.stageIndex];
 const player = (room, pid) => room.players.find((p) => p.id === pid);
 const active = (room) => room.players.filter((p) => !p.left);
+const isOn = (room, p) => !!p.bot || (onlineIn(room)?.has(p.id) ?? true);
 const need = (room, p, slot) => slot.count - p.roster.filter((r) => r.slot === slot.key).length;
 const owned = (room) => new Set(room.players.flatMap((p) => p.roster.map((r) => r.itemId)));
 // Pas hakkı bitmişse "istemiyorum" çarka girer.
@@ -812,6 +815,13 @@ const actions = {
     if (pid === p.id) fail('Kendine oy veremezsin.');
     if (!player(room, pid)) fail('Birini seç.');
     t.votes[p.id] = pid;
+    votesDone(room);
+  },
+  // Bu telefonda skor gösterisi bitti (ya da hiç yoktu).
+  seen(room, p) {
+    const t = room.truth;
+    if (room.phase !== 'final' || t?.step !== 'vote' || t.seen?.includes(p.id)) return;
+    t.seen = [...(t.seen || []), p.id];
     votesDone(room);
   },
 
@@ -1686,11 +1696,29 @@ function startTruth(room) {
   room.past = null;
   if (!extra(room, 'cards') || room.settings.mode === 'draft') return;
   room.past = facts.grudges(room);
-  room.truth = { step: 'vote', at: 0, votes: {}, items: [], deadline: Date.now() + TRUTH.vote };
+  room.truth = { step: 'vote', at: 0, votes: {}, seen: [], open: false, items: [], deadline: Date.now() + TRUTH.show / SPEED };
+  setTimer(room, TRUTH.show, () => openVote(room));
+}
+function openVote(room) {
+  const t = room.truth;
+  if (t?.step !== 'vote' || t.open) return;
+  Object.assign(t, { open: true, deadline: Date.now() + TRUTH.vote / SPEED });
   setTimer(room, TRUTH.vote, () => truthNext(room));
 }
+// Bağlı herkes oy verdiyse oylama biter; bağlı herkes gösteriyi bitirdiyse süre başlar. Bağlantısı kopan beklenmez.
 function votesDone(room) {
-  if (room.truth?.step === 'vote' && humans(room).every((x) => room.truth.votes[x.id])) truthNext(room);
+  const t = room.truth;
+  if (t?.step !== 'vote') return;
+  const ps = humans(room).filter((x) => isOn(room, x));
+  if (ps.length && ps.every((x) => t.votes[x.id])) truthNext(room);
+  else if (ps.length && ps.every((x) => t.votes[x.id] || t.seen?.includes(x.id))) openVote(room);
+}
+// Biri bağlandı ya da koptu: bekleyen bir şey varsa yeniden bakılır.
+function presence(room) {
+  if (room.phase !== 'final' || room.truth?.step !== 'vote') return;
+  const was = `${room.truth.step}${room.truth.open}`;
+  votesDone(room);
+  if (`${room.truth.step}${room.truth.open}` !== was) changed(room);
 }
 function truthNext(room) {
   const t = room.truth;
@@ -1706,7 +1734,7 @@ function truthNext(room) {
 function nightView(room, pid) {
   const t = room.phase === 'final' && room.truth;
   if (!t) return null;
-  return { step: t.step, at: t.at, total: t.items.length, deadline: t.deadline, voted: Object.keys(t.votes), mine: t.votes[pid] || null, items: t.items.slice(0, t.at), verdict: t.step === 'done' ? t.verdict : null };
+  return { step: t.step, open: !!t.open, seen: !!t.seen?.includes(pid), at: t.at, total: t.items.length, deadline: t.deadline, voted: Object.keys(t.votes), mine: t.votes[pid] || null, items: t.items.slice(0, t.at), verdict: t.step === 'done' ? t.verdict : null };
 }
 
 // Oyun biter: sıralama sezon tablosuna işlenir (oyun başına bir kez).
@@ -2076,7 +2104,7 @@ function loadSaved() {
       }
       if (room.phase === 'prep') setTimer(room, Math.max(1000, room.prep.deadline - Date.now()), () => endPrep(room));
       if (room.phase === 'crisis') setTimer(room, CRISIS_MS, () => openStage(room));
-      if (room.phase === 'final' && room.truth && room.truth.step !== 'done') setTimer(room, Math.max(1000, room.truth.deadline - Date.now()), () => truthNext(room));
+      if (room.phase === 'final' && room.truth && room.truth.step !== 'done') setTimer(room, Math.max(1000, room.truth.deadline - Date.now()), () => (room.truth.step === 'vote' && room.truth.open === false ? openVote : truthNext)(room));
       const a = room.auction;
       if (room.phase === 'auction' && a) {
         if (a.state === 'bidding' && a.mode === 'reverse') startFall(room);
@@ -2132,4 +2160,6 @@ module.exports = {
   botView,
   scores,
   setOnReact: (fn) => (onReact = fn),
+  setOnline: (fn) => (onlineIn = fn),
+  presence,
 };

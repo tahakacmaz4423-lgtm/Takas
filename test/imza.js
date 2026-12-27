@@ -357,10 +357,29 @@ const tests = {
     const end = (g) => { g.room.phase = 'jokerResult'; g.act(g.ps[0], 'next'); };
     const g = game();
     end(g);
-    clock.advance(60100); // kimse oy vermedi
+    assert.equal(g.view(null).night.open, false);
+    clock.advance(20100); // gösteri bitmeden süre başlamaz
+    assert.equal(g.view(null).night.open, true);
+    clock.advance(14000);
+    assert.equal(g.room.truth.step, 'vote');
+    clock.advance(1100); // 15 saniyede kimse oy vermedi
     assert.equal(g.room.truth.step, 'facts');
     clock.advance(200000);
     assert.equal(g.room.truth.step, 'done');
+    // Gösteriyi herkes geçince süre hemen başlar; kopan ne süreyi ne sonucu bekletir.
+    const o = game();
+    const off = new Set();
+    G.setOnline(() => new Set(o.ps.filter((x) => !off.has(x)).map((x) => x.id)));
+    end(o);
+    for (const x of o.ps.slice(0, 3)) o.act(x, 'seen');
+    assert.equal(o.room.truth.open, false);
+    off.add(o.ps[3]); G.presence(o.room);
+    assert.deepEqual([o.room.truth.open, o.room.truth.deadline - Date.now()], [true, 15000]);
+    o.act(o.ps[0], 'vote', { pid: o.ps[1].id }); o.act(o.ps[1], 'vote', { pid: o.ps[0].id });
+    assert.equal(o.room.truth.step, 'vote');
+    off.add(o.ps[2]); G.presence(o.room);
+    assert.equal(o.room.truth.step, 'facts');
+    G.setOnline(() => null);
     const h = game({}, 3);
     end(h);
     h.act(h.ps[0], 'vote', { pid: h.ps[1].id }); h.act(h.ps[1], 'vote', { pid: h.ps[0].id });

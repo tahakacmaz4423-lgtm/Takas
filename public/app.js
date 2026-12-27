@@ -255,6 +255,7 @@
     syncDuel(prev);
     syncSold(prev);
     syncCards(prev);
+    if (!tv && S.night?.step === 'vote' && !S.night.seen && showBox.hidden) socket.emit('act', { type: 'seen' });
     motion(prev);
   });
 
@@ -309,6 +310,7 @@
     if (showBox.hidden) return;
     stopShow();
     if (S?.phase !== 'final') return;
+    if (!tv && S.night?.step === 'vote' && !S.night.seen) socket.emit('act', { type: 'seen' });
     window.scrollTo(0, 0);
     render(); // ödüller şimdi baştan canlansın
     const win = S.scores[0].pid === S.me;
@@ -1333,7 +1335,7 @@
     const go = (label) => (isHost() && !tv ? `<button class="gold wide bigbtn" data-fact="${N.at}">${label}</button>` : '');
     if (N.step === 'vote') {
       const list = S.players.filter((p) => p.id !== S.me);
-      return `<div class="panel night"><h3>🗳️ Bu gecenin haini kim?</h3><p>Gizli oy. Birazdan gerçekler açılacak. <b><span id="nsec">${sec}</span> sn</b></p>
+      return `<div class="panel night"><h3>🗳️ Bu gecenin haini kim?</h3><p>Gizli oy. ${N.open ? `Birazdan gerçekler açılacak. <b><span id="nsec">${sec}</span> sn</b>` : 'Süre, herkes skorları görünce başlar.'}</p>
         ${tv ? '' : `<div class="voters">${list.map((p) => `<button class="ghost ${N.mine === p.id ? 'on' : ''}" data-vote="${esc(p.id)}" aria-pressed="${N.mine === p.id}">${dot(p)} ${esc(p.name)}${N.mine === p.id ? ' ✓' : ''}</button>`).join('')}</div>`}
         <div class="rdots">${S.players.filter((p) => !p.left && !p.bot).map((p) => `<span class="${N.voted.includes(p.id) ? 'rdy' : ''}">${dot(p)}${N.voted.includes(p.id) ? '✓' : '…'}</span>`).join('')}</div>${go('Oylamayı bitir')}</div>`;
     }
