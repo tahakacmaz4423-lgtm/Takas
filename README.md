@@ -51,6 +51,7 @@ reytingler açıklanır; sonra koruma, takas ve jokerler aynı şekilde devam ed
 - ⚔️ **Düello**: İki kişi art arda 6 teklif verip bütçenin %12'sini geçince kalanlar son tekliflerini gizli yazar; çok yazan alır. Oyunda en çok 3 kez.
 - 🏁 **Sonuç gösterisi**: Finalde kadrolar tek tek açılır, puanlar yarışır; "Atla" ile geçilir.
 - 📈 **Form**: Her oyunda reytingler gizlice en fazla ±3 oynar, açıklanınca yanında yazar. Ezber işe yaramaz.
+- 🌟 **Yıldız dağılımı** (sadece futbol ve Süper Lig, açık artırma): 90+ futbolcu, yarışabilecek kişi çokken daha sık, tek kişi kalınca daha seyrek gelir; art arda vasat gelince ihtimal artar ama garanti yoktur. Son maçlarda çıkanlar daha az çıkar. Oranlar `server/cekilis.js` içindeki `RULES`, testi `test/cekilis.js`, ölçümü `node test/dagilim.js`.
 - 🕵️ **Casus**: Oyun başına 3 kez, $10 verip karttaki reytingi sadece kendin görürsün; baktığını herkes bilir.
 - 🎯 **Kaça gider?**: Teklif veremeyen son fiyatı tahmin eder, tam bilen $1 kazanır.
 - 🦈 **Tefeci**: Bütçesi $5 ve altına inen bir kez $20 borç alabilir, finalde ortalamasından 0.5 düşer.

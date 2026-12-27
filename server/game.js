@@ -8,6 +8,7 @@ const makeCards = require('./cards');
 const makeEffects = require('./etki');
 const makeTable = require('./masa');
 const facts = require('./facts');
+const draws = require('./cekilis');
 
 const SAVE_FILE = process.env.TAKAS_SAVE || path.join(__dirname, '..', 'data', 'rooms.json');
 const COLORS = ['#ff5a36', '#2f80ff', '#ffc21a', '#b45cff'];
@@ -446,16 +447,23 @@ const M = makeTable({
   count: E.count, worn: E.worn, hurt: E.hurt, reopenSteal: E.reopenSteal, changed, alive: (room) => rooms.get(room.code) === room,
 });
 
-function drawItem(room, slotKey) {
+// weigh: [yarışabileceklerin açıkları, şu anda ihale açık mı]; verilmezse (draft, İade) düz çekilir.
+function drawItem(room, slotKey, weigh) {
   const c = cat(room);
   const taken = owned(room);
   const fresh = c.items.filter((it) => it.slot === slotKey && !room.shown.includes(it.id));
   const pool = fresh.length ? fresh : c.items.filter((it) => it.slot === slotKey && !taken.has(it.id));
   if (!pool.length) return null;
-  const item = pick(pool);
+  const item = weigh && fairDraw(room) ? draws.draw({ all: c.items.filter((it) => it.slot === slotKey), pool, chance: draws.starChance(...weigh), dry: draws.dryRun((room.seen || []).map((id) => c.byId[id]?.rating ?? 0)), recent: room.recent }, () => rnd(1e6) / 1e6) : pick(pool);
   if (!room.shown.includes(item.id)) room.shown.push(item.id);
   return item;
 }
+// Yıldız dağılımı (cekilis.js) sadece futbolda ve açık artırmada çalışır; diğerleri düz çekilir.
+const fairDraw = (room) => draws.RULES.cats.includes(room.categoryId) && (room.settings.mode || 'auction') === 'auction';
+// Bu mevkide teklif verebileceklerin açıkları. Parası kalmayan yarışamaz.
+const rivals = (room, slot) => active(room).filter((p) => p.budget > 0 && need(room, p, slot) > 0).map((p) => need(room, p, slot));
+// Satışa çıkan her futbolcu sırasıyla yazılır: üst üste vasat serisi ve sonraki maçta tekrar azaltma için.
+const saw = (room, id) => { room.seen = [...(room.seen || []), id]; };
 
 function setTimer(room, ms, fn) {
   clearTimeout(timers.get(room.code));
@@ -607,6 +615,7 @@ function createRoom(name, categoryId, id, emoji) {
 }
 
 function resetGame(room) {
+  if (room.seen?.length) room.recent = [room.seen, ...(room.recent || [])].slice(0, draws.RULES.recent.length); // son maçlarda çıkanlar
   Object.assign(room, {
     phase: 'lobby',
     stageIndex: 0,
@@ -614,6 +623,7 @@ function resetGame(room) {
     auction: null,
     seq: 0,
     shown: [],
+    seen: [],
     revealedSlots: [],
     protect: {},
     captain: {},
@@ -1281,12 +1291,13 @@ function nextAuction(room) {
   // Sıradaki kayıt önceden çekilir (room.peek): geliştirici modunda bir sonraki gösterilebilsin diye.
   const peeked = room.peek?.slot === slot.key && !owned(room).has(room.peek.item) ? cat(room).byId[room.peek.item] : null;
   room.peek = null;
-  const item = peeked || drawItem(room, slot.key);
+  const item = peeked || drawItem(room, slot.key, [rivals(room, slot), false]);
   if (!item) {
     // Havuz bitti: eksikleri kalan herkese en zayıf boşluk doldurucu yok, aşamayı bitir.
     console.warn(`Havuz bitti: ${room.code} ${slot.key}`);
     return endStage(room);
   }
+  saw(room, item.id);
   const now = Date.now();
   const n = ++room.seq;
   const { eligible, banned, breath } = E.seats(room, all, n); // kırmızı kart ve nefes hakkı
@@ -1322,7 +1333,7 @@ function nextAuction(room) {
   if (banned.length) room.auction.banned = banned;
   if (breath.length) room.auction.breath = breath;
   if (veils.length) Object.assign(room.auction, { veils, lies: veils.map(veilLie) });
-  const next = drawItem(room, slot.key);
+  const next = drawItem(room, slot.key, [rivals(room, slot), true]);
   room.peek = next && next.id !== item.id ? { slot: slot.key, item: next.id } : null;
   if (reverse) startFall(room);
   else setTimer(room, room.auction.deadline - now, () => timeout(room));
@@ -1548,6 +1559,7 @@ function swapItem(room) {
   const slot = curSlot(room);
   M.swapped(room);
   a.item = nextUp(room);
+  saw(room, a.item);
   const veils = (room.veil || []).filter((v) => v.item === a.item);
   room.veil = [];
   a.veils = veils;
@@ -1555,7 +1567,7 @@ function swapItem(room) {
   const ev = room.log?.at(-1);
   if (ev?.key === 'swap') ev.now = a.item;
   Object.assign(a, { spies: [], fakeSpies: (a.fakeSpies || []).map((x) => ({ ...x, gone: true })), moods: {}, asks: {}, looks: [], scope: null });
-  const next = drawItem(room, slot.key);
+  const next = drawItem(room, slot.key, [rivals(room, slot), true]);
   room.peek = next && next.id !== a.item ? { slot: slot.key, item: next.id } : null;
   if (a.mode !== 'reverse') extend(room, 5000, true); // yeni karta karar verecek zaman kalsın
 }
@@ -1655,7 +1667,7 @@ function endStage(room) {
   room.draft = null;
   room.phase = 'reveal';
   const ns = cat(room).slots[room.stageIndex + 1];
-  const next = ns && drawItem(room, ns.key);
+  const next = ns && drawItem(room, ns.key, [rivals(room, ns), false]);
   room.peek = next ? { slot: ns.key, item: next.id } : null;
 }
 
