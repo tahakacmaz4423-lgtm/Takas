@@ -183,7 +183,12 @@ function dealCards(room) {
   room.dealt = Object.fromEntries(room.players.map((p) => [p.id, [hands[p.id].slice(), ...(old[p.id] || [])].slice(0, 2)]));
 }
 // Kart hazırlığında bu kartın yerine gelebilecekler. Rakiplerin eline göre elenmez: "alternatif yok" demek onların kartını ele verirdi.
-const swapOptions = (room, p, key) => cardPool(room).filter((k) => CARDS[k].cls === CARDS[key].cls && !cardsOf(room, p.id).includes(k));
+// Sınıfta başka kart yoksa (Bilgi'de sadece Dürbün var) aynı dağıtım satırındaki sınıflara bakılır.
+function swapOptions(room, p, key) {
+  const free = cardPool(room).filter((k) => !cardsOf(room, p.id).includes(k));
+  const same = free.filter((k) => CARDS[k].cls === CARDS[key].cls);
+  return same.length ? same : free.filter((k) => DEAL.find((d) => d.from.includes(CARDS[key].cls)).from.includes(CARDS[k].cls));
+}
 const cardsOf = (room, pid) => room.cards?.[pid] || [];
 // Bu ihaleden sonra aynı mevkide kesin gelecek kayıt; mevki bitiyorsa null.
 function nextUp(room) {
@@ -213,31 +218,20 @@ function shownBudget(room, p, viewer) {
   const n = Math.max(0, p.budget + (a.fakeCash?.[p.id] || 0) - (fakeSpy(a, p.id) ? SPY_COST : 0));
   return a.bidder === p.id ? Math.max(n, shownHigh(a, viewer)) : n;
 }
-// Satıştaki kayıt bu kişiye ne görünüyor: { id, box, fog, info }. Perdeyi kuran gerçeği görür.
+// Satıştaki kayıt bu kişiye ne görünüyor: { id, box }. Kılığı kuran gerçeği görür.
 function shownItem(a, viewer) {
   const veils = a.veils || [];
   if (!live(a) || veils.some((v) => v.pid === viewer)) return { id: a.item };
-  const last = (k) => veils.filter((v) => v.key === k).at(-1);
-  if (a.boxed || last('hide')) return { box: true };
-  return { id: last('disguise')?.as || a.item, fog: !!last('fog'), gold: !!last('golden') };
+  if (a.boxed) return { box: true };
+  return { id: veils.at(-1)?.as || a.item };
 }
 
-// Sahte efsane: bu kategorideki efsanelerin bilgi satırı nasılsa öyle.
-function goldInfo(c, id) {
-  const info = c.byId[id].info || [];
-  const like = c.items.find((x) => x.info?.includes('Efsane'))?.info;
-  if (!like || info.includes('Efsane')) return info;
-  const at = like.indexOf('Efsane');
-  return at < info.length && like.length === info.length ? info.map((x, i) => (i === at ? 'Efsane' : x)) : [...info, 'Efsane'];
-}
 const rivalsIn = (a, p) => Object.keys(a.status).filter((id) => id !== p.id && shownStatus(a, id, p.id) === 'in');
 // Ters artırmada kimin pas geçtiği gizli olduğu için herkes seçilebilir. Zarfını vermiş olan susturulamaz.
 const muteTargets = (p, a) => rivalsIn(a, p).filter((id) => id !== a.bidder && !a.muted?.includes(id) && a.sealed?.[id] == null);
-const minStep = (a) => a.step || 1; // Büyük oyna: teklifler en az bu kadar artar
-const forceStep = (a) => Math.max(CARD.force, minStep(a));
 function forceTargets(room, p) {
   const a = room.auction;
-  return rivalsIn(a, p).filter((id) => id !== a.bidder && shownBudget(room, player(room, id), p.id) >= shownHigh(a, p.id) + forceStep(a));
+  return rivalsIn(a, p).filter((id) => id !== a.bidder && shownBudget(room, player(room, id), p.id) >= shownHigh(a, p.id) + CARD.force);
 }
 const rosterSize = (room) => cat(room).slots.reduce((s, x) => s + x.count, 0);
 const bombTargets = (room, p) => active(room).filter((x) => x.id !== p.id && x.roster.length < rosterSize(room)).map((x) => x.id);
@@ -252,12 +246,9 @@ function fakeSteps(room, p) {
   const high = shownHigh(a, p.id);
   const [lo, hi] = CARD.fake;
   const out = [];
-  for (let n = Math.max(lo, minStep(a)); n <= hi; n++) if (p.budget >= high + n && !duelRival(room, [...a.bids, { pid: p.id }], high + n, p.id)) out.push(n);
+  for (let n = lo; n <= hi; n++) if (p.budget >= high + n && !duelRival(room, [...a.bids, { pid: p.id }], high + n, p.id)) out.push(n);
   return out;
 }
-// Gerçek gizli kutu ilk iki ihalede ve zarf gününde çıkmaz; sahtesi de çıkmamalı.
-const boxBlock = (room) => (crisisNow(room)?.mode === 'sealed' ? 'Zarf gününde kutu çıkmaz, kimse inanmaz.' : room.seq < 2 ? 'İlk iki ihalede kutu çıkmaz, kimse inanmaz.' : null);
-
 // ---------- gizli olay kaydı ----------
 // Maçta gerçekten olanlar. Sadece sunucuda durur; maç bitince Gecenin Gerçekleri bundan yazılır.
 // Çarkın kime çıktığı ve geliştirici modu bilerek kaydedilmez.
@@ -364,8 +355,8 @@ function priceToPay(a, p) {
 }
 
 const CARDS = makeCards({
-  fail, rnd, pick, SPY_COST, active, player, owned, cat, crisisNow, bidMs, passState, muteTargets, forceTargets, forceStep, bombTargets, banTargets, blindTargets, loot,
-  nextUp, cashOptions, minStep, fakeSteps, lastRival, boxBlock, fakeMute, shownHigh, shownStatus, extend, placeBid, sealedDone, checkResolve, swapItem, startWheel,
+  fail, rnd, pick, SPY_COST, active, player, owned, cat, crisisNow, bidMs, passState, muteTargets, forceTargets, bombTargets, banTargets, blindTargets, loot,
+  nextUp, cashOptions, fakeSteps, lastRival, fakeMute, shownHigh, shownStatus, extend, placeBid, sealedDone, checkResolve, swapItem, startWheel,
 });
 
 function drawItem(room, slotKey) {
@@ -419,7 +410,7 @@ function botView(room) {
     // YALAN için bota giden her şey, insanın da ekranında olanlar.
     accuse: (p) => (lieBlock(room, p) ? null : { bid: room.auction.bids.at(-1).id, high: shownHigh(room.auction, p.id), prev: room.auction.bids.length > 1 ? shownBid(room.auction, room.auction.bids.at(-2), p.id) : 0, cash: shownBudget(room, player(room, room.auction.bidder), p.id), left: liesLeft(p) }),
     dark, lead: (p) => !dark(p) && room.auction.bidder === p.id,
-    high: (p) => (dark(p) ? 0 : shownHigh(room.auction, p.id)), item: (p) => shownItem(room.auction, p.id), budget: (x, p) => shownBudget(room, x, p.id), step: () => minStep(room.auction) };
+    high: (p) => (dark(p) ? 0 : shownHigh(room.auction, p.id)), item: (p) => shownItem(room.auction, p.id), budget: (x, p) => shownBudget(room, x, p.id) };
 }
 const falling = (room) => room.phase === 'auction' && room.auction?.mode === 'reverse' && room.auction.state === 'bidding';
 function botTick(room) {
@@ -693,7 +684,7 @@ const actions = {
     if (a.status[p.id] !== 'in') fail('Bu oyuncu için artık teklif veremezsin.');
     amount = Math.floor(Number(amount));
     if (!Number.isFinite(amount) || amount < 1) fail('Geçersiz teklif.');
-    const min = shownHigh(a, p.id) + minStep(a);
+    const min = shownHigh(a, p.id) + 1;
     if (amount < min) fail(isBlind(a, p.id) ? '🙈 Yetmedi, daha yüksek dene.' : `Teklif en az $${min} olmalı.`);
     if (amount > p.budget) fail('Bütçen yetmiyor.');
     // Şişirme hazırsa rakipler bu teklifi baştan fazla görür; parasından fazlası görünmez.
@@ -794,7 +785,6 @@ const actions = {
     delete a.dud;
     if (dud) ev.dud = true; else useFrame(room, p.id, print);
     if (key === 'grabcard') ev.stole = a.stole[p.id];
-    if (key === 'dice') ev.amount = a.dice.at(-1).n;
     // Çalınan kart kullanıldıysa hırsızın hanesine yazılır.
     const loot = room.log?.find((e) => e.key === 'grabcard' && e.by === p.id && e.stole === key && !e.used && e !== ev);
     if (loot) loot.used = a.n;
@@ -1125,8 +1115,7 @@ function nextAuction(room) {
   const force = crisisNow(room)?.mode;
   const reverse = room.settings.mode === 'reverse';
   const veils = (room.veil || []).filter((v) => v.item === item.id);
-  const hidden = veils.some((v) => v.key === 'hide'); // gerçek kutu kapalı zarfa denk gelmez
-  const sealed = !hidden && !reverse && eligible.length >= 2 && (force ? force === 'sealed' : n > 2 && rnd(100) < SEALED_CHANCE);
+  const sealed = !reverse && eligible.length >= 2 && (force ? force === 'sealed' : n > 2 && rnd(100) < SEALED_CHANCE);
   const mystery = !sealed && (force ? force === 'mystery' : n > 2 && rnd(100) < (reverse ? MYSTERY_REVERSE : MYSTERY_CHANCE));
   const start = Math.max(1, Math.min(Math.round(room.settings.budget * (eligible.length > 1 ? REVERSE.start : REVERSE.alone / 100)), Math.max(...eligible.map((p) => p.budget))));
   const open = bidMs(room) + (sealed ? 10000 : 6000) * (room.settings.fast ? 0.5 : 1);
@@ -1149,7 +1138,7 @@ function nextAuction(room) {
     deadline: now + open,
     result: null,
   };
-  // Bir önceki ihalede bu kayda perde çekildiyse (kılık, kutu, sis, sahte efsane) rakipler öyle görür.
+  // Bir önceki ihalede bu kayda kılık giydirildiyse rakipler öyle görür.
   room.veil = [];
   if (banned.length) room.auction.banned = banned;
   if (veils.length) Object.assign(room.auction, { veils, lies: veils.map(veilLie) });
@@ -1215,7 +1204,7 @@ function sealedDone(room) {
 // Rakiplerin gördüğü fiyata bakılır; blöf düellonun başlayıp başlamamasından anlaşılmasın.
 function duelRival(room, bids, high, bidder) {
   const a = room.auction;
-  if (!extra(room, 'duel') || a.lot || a.mode !== 'open' || a.veils?.some((v) => v.key === 'hide') || (room.duels || 0) >= (room.settings.fast ? 2 : DUEL.max)) return null;
+  if (!extra(room, 'duel') || a.lot || a.mode !== 'open' || (room.duels || 0) >= (room.settings.fast ? 2 : DUEL.max)) return null;
   const last = bids.slice(-DUEL.bids);
   const ids = [...new Set(last.map((b) => b.pid))];
   if (last.length < DUEL.bids || ids.length !== 2 || high < room.settings.budget * DUEL.share) return null;
@@ -1311,18 +1300,17 @@ function resolveSealed(room) {
 function addToRoster(room, p, itemId, price, via) {
   const item = cat(room).byId[itemId];
   const a = ['auction', 'wheel'].includes(via) ? room.auction : null;
-  // Zehir, doping, zar ve bomba kayıtla birlikte kalır, el değiştirse de onunla gider. İki kişi zehirlediyse yine tek sefer.
+  // Zehir, doping ve bomba kayıtla birlikte kalır, el değiştirse de onunla gider. İki kişi zehirlediyse yine tek sefer.
   const mine = a ? (room.bombs || []).filter((b) => b.pid === p.id) : [];
   if (a) {
     // Kayıttaki ilgili işler sonuca bağlanır; parmak izleri de buradan gelir.
     const acts = (key) => (room.log || []).filter((e) => e.t === 'act' && e.key === key && !e.out && (key === 'bomb' ? e.target === p.id : e.n === a.n));
     const prints = (l) => l.map((e) => e.print).filter(Boolean);
-    const ev = Object.fromEntries(['poison', 'doping', 'dice', 'bomb'].map((k) => [k, acts(k)]));
+    const ev = Object.fromEntries(['poison', 'doping', 'bomb'].map((k) => [k, acts(k)]));
     for (const e of Object.values(ev).flat()) e.out = { pid: p.id, item: itemId, price, via };
     a.fx = [
       a.poison && { key: 'poison', by: a.poison, amount: POISON, prints: prints(ev.poison) },
       a.doping && { key: 'doping', by: a.doping, amount: CARD.doping, prints: prints(ev.doping) },
-      ...(a.dice || []).map((d, i) => ({ key: 'dice', by: [d.by], amount: d.n, prints: prints(ev.dice.slice(i, i + 1)) })),
       mine.length && { key: 'bomb', by: mine.map((b) => b.by), amount: CARD.bomb, prints: prints(ev.bomb) },
     ].filter(Boolean);
     if (mine.length) room.bombs = room.bombs.filter((b) => b.pid !== p.id);
@@ -1376,16 +1364,13 @@ function swapItem(room) {
   const a = room.auction;
   const slot = curSlot(room);
   a.item = nextUp(room);
-  const all = (room.veil || []).filter((v) => v.item === a.item);
-  // Gerçek kutu ihale ortasında gelmez: açık satışta sahtesi de gelmez, kart sahibine döner.
-  const veils = all.filter((v) => v.key !== 'hide' || a.boxed);
-  for (const v of all) if (!veils.includes(v)) giveBack(room, v.pid, 'hide');
+  const veils = (room.veil || []).filter((v) => v.item === a.item);
   room.veil = [];
   a.veils = veils;
   a.lies = [...(a.lies || []), ...veils.map(veilLie)];
   const ev = room.log?.at(-1);
   if (ev?.key === 'swap') ev.now = a.item;
-  Object.assign(a, { spies: [], fakeSpies: [], lens: null, scope: null });
+  Object.assign(a, { spies: [], fakeSpies: [], scope: null });
   const next = drawItem(room, slot.key);
   room.peek = next && next.id !== a.item ? { slot: slot.key, item: next.id } : null;
   if (a.mode !== 'reverse') extend(room, 5000); // yeni karta karar verecek zaman kalsın
@@ -1979,9 +1964,8 @@ function view(room, pid, connected) {
         ? { id: 'kart', name: lot.name, slot: 'KART', info: [], image: null, rating: null, career: null, icon: lot.icon }
         : see.box
         ? { id: 'gizli', name: 'Gizli kutu', slot: a.slot, info: [], image: null, rating: null, career: null, mystery: true }
-        : { ...item(see.id), ...(see.gold && { info: goldInfo(c, see.id) }), ...(see.fog && { id: 'sis', name: 'Siste biri', image: null, fog: true }) },
+        : item(see.id),
       blind: !!dark,
-      step: minStep(a),
       banned: a.banned || [],
       high: dark ? 0 : shownHigh(a, pid),
       bidder: dark ? null : a.bidder,
@@ -2005,10 +1989,9 @@ function view(room, pid, connected) {
       // Kimin yaptığı yazılmaz: sadece kendi işin (mine) ve kalan parmak izleri.
       fx: shown ? (a.fx || []).map((x) => ({ key: x.key, amount: x.amount, mine: !!pid && x.by.includes(pid), prints: x.prints || [] })) : [],
       lies: ended ? (a.lies || []).map((x) => { const anon = !!CARDS[x.key]?.anon; return { ...x, pid: anon && x.pid !== pid ? null : x.pid, as: x.as ? item(x.as) : null }; }) : [],
-      // Sadece sahibine: bu ihalede yaptığı blöf, merceği, çaldığı kart ve kurduğu perdeler.
+      // Sadece sahibine: bu ihalede yaptığı blöf, çaldığı kart ve kurduğu perdeler.
       mine: pid && live(a) ? {
         bluff: a.lies?.find((x) => x.pid === pid && !CARDS[x.key]?.next)?.key || null,
-        lens: a.lens?.[pid] || null,
         stole: a.stole?.[pid] || null,
         lost: a.lost?.[pid] || null, // elinden giden kart: ne olduğunu bilir, kimin aldığını bilmez
         frame: room.frames?.[pid] || null,
@@ -2091,11 +2074,37 @@ function scheduleSave() {
   }, 500);
 }
 
+// Eski sürümden kalan oda: kaldırılan kartların izi silinir, eldekilerin yerine aynı türden başka kart gelir.
+function upgrade(room) {
+  const known = (k) => !!CARDS[k];
+  const bluffWas = new Set(['hide', 'fog', 'golden']);
+  for (const p of room.players) {
+    const hand = room.cards?.[p.id];
+    if (!hand) continue;
+    room.cards[p.id] = hand.filter(known);
+    for (const k of hand.filter((x) => !known(x))) {
+      const free = cardPool(room).filter((x) => !!CARDS[x].bluff === bluffWas.has(k) && !room.cards[p.id].includes(x));
+      if (free.length) room.cards[p.id].push(pick(free));
+    }
+  }
+  const sw = room.prep?.swapped || {};
+  for (const [id, x] of Object.entries(sw)) if (!known(x.from) || !known(x.to)) delete sw[id];
+  room.veil = (room.veil || []).filter((v) => known(v.key));
+  room.log = (room.log || []).filter((e) => !e.key || known(e.key));
+  const a = room.auction;
+  if (!a) return;
+  for (const k of ['cards', 'lies', 'veils']) if (a[k]) a[k] = a[k].filter((x) => known(x.key));
+  a.fx = (a.fx || []).filter((x) => known(x.key));
+  for (const k of ['step', 'lens', 'dice']) delete a[k];
+  if (a.lot && !known(a.lot)) a.lot = pick(cardPool(room).filter((k) => !!CARDS[k].bluff === bluffWas.has(a.lot)));
+}
+
 function loadSaved() {
   try {
     const list = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'));
     for (const room of list) {
       if (!getCategory(room.categoryId)) continue;
+      upgrade(room);
       rooms.set(room.code, room);
       botTick(room);
       if (room.phase === 'draft' && room.draft) {

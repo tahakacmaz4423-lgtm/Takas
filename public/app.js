@@ -426,8 +426,8 @@
     while (noteBox.children.length > (tv ? 2 : 1)) noteBox.firstChild.remove();
     setTimeout(() => el.remove(), 3000);
   }
-  // Satışla açıklanan gizli etkiler (zehir, doping, zar, bomba).
-  const FX = { poison: ['☠️ Zehirliydi!', 'Kim zehirledi?'], doping: ['💉 Dopingliydi!', 'Kim yaptı?'], dice: ['🎲 Zar:', 'Kim attı?'], bomb: ['💣 Bomba patladı!', 'Kim yapıştırdı?'] };
+  // Satışla açıklanan gizli etkiler (zehir, doping, bomba).
+  const FX = { poison: ['☠️ Zehirliydi!', 'Kim zehirledi?'], doping: ['💉 Dopingliydi!', 'Kim yaptı?'], bomb: ['💣 Bomba patladı!', 'Kim yapıştırdı?'] };
   // Parmak izi: gerçeği de İftira'nın bıraktığı da aynı yazılır; hangisi olduğunu telefon da bilmez.
   const printTag = (id) => (id ? `<em class="fprint">🔍 Parmak izi: <b>${id === S.me ? 'SEN!' : esc(pl(id)?.name || '?')}</b></em>` : '');
   const whoLine = (x, ask) => `${x.mine ? 'Bunu sen yaptın 🤫' : ask}${(x.prints || []).map(printTag).join('')}`;
@@ -442,9 +442,6 @@
     fcash: () => 'parasını yanlış gösterdi',
     puff: (l) => `$${l.real} teklifini $${l.shown} gösterdi${l.duel ? ', düelloda gerçek oldu' : ''}`,
     disguise: (l) => `onu ${esc(l.as?.name || 'başkası')} diye gösterdi`,
-    hide: () => 'onu kutuya sakladı',
-    fog: () => 'onu sise soktu',
-    golden: () => 'ona sahte efsane çerçevesi taktı',
   };
   const lieText = (a) => `🎭 Blöfmüş!${a.lies.map((l) => `<small>${S.cardInfo[l.key].icon} <b>${l.pid ? cardWho(l.pid, 'Sen') : 'Birisi'}</b>: ${LIE[l.key]?.(l) || esc(S.cardInfo[l.key].name)}${printTag(l.print)}</small>`).join('')}`;
   const openCards = (a) => (a.cards || []).filter((c) => !S.cardInfo[c.key].secret && !c.dud);
@@ -483,8 +480,7 @@
   const lotTag = (a) => `<span class="pos lottag">${a.lot.bluff ? '🎭 BLÖF' : '🎴 JOKER'} İHALESİ</span>`;
   const cardLine = (a) => (openCards(a).length ? `<div class="usedcards">${openCards(a).map((c) => `<span class="${c.pid ? '' : 'anon'}">${S.cardInfo[c.key].icon} ${c.pid ? `${cardWho(c.pid, 'Sen')}${c.target ? ` → ${cardWho(c.target, 'sen')}` : ''}` : anonText(c)}${S.cardInfo[c.key].anon ? printTag(c.print) : ''}</span>`).join('')}</div>` : '');
   const VEIL = {
-    disguise: (v) => `<b>${esc(v.as.name)}</b> görüyor`, hide: () => 'gizli kutu görüyor',
-    fog: () => 'adını göremiyor, sadece bilgisini', golden: () => 'efsane görüyor',
+    disguise: (v) => `<b>${esc(v.as.name)}</b> görüyor`,
   };
   const veilNote = (v, when) => `${S.cardInfo[v.key].icon} ${when}: <b>${esc(v.item.name)}</b>. Rakipler ${VEIL[v.key](v)}.`;
   const MYBLUFF = {
@@ -502,7 +498,7 @@
     const sel = S.myCards.find((c) => c.key === prepSel);
     const tile = (c) => `<button class="pcard k-${J(c.key).cls} ${J(c.key).bluff ? 'bluff' : ''} ${sel === c ? 'sel' : ''} ${sw?.to === c.key ? 'fresh' : ''}" data-prep="${c.key}" aria-pressed="${sel === c}"><em>${esc(S.cardClasses[J(c.key).cls].name)}</em><i>${J(c.key).icon}</i><b>${esc(J(c.key).name)}</b><small>${esc(J(c.key).short)}</small></button>`;
     const row = (bluff) => `<div class="prow2">${S.myCards.filter((c) => c.bluff === bluff).map(tile).join('')}</div>`;
-    const why = on ? '' : sw ? 'Değiştirme hakkını kullandın.' : 'Bu sınıfta başka kart yok, hakkın duruyor.';
+    const why = on ? '' : sw ? 'Değiştirme hakkını kullandın.' : 'Yerine gelecek kart yok, hakkın duruyor.';
     const info = sel
       ? `<div class="cpanel k-${J(sel.key).cls}"><b>${J(sel.key).icon} ${esc(J(sel.key).name)} ${clsTag(J(sel.key))}</b><small>${esc(J(sel.key).desc)}</small><small>⏳ ${esc(J(sel.key).when)} kullanılır.</small>${sel.swap ? `<button class="gold wide" data-swapcard="${sel.key}">🔄 Değiştir (ücretsiz, 1 kez)</button>` : why ? `<p class="why">${why}</p>` : ''}</div>`
       : `<p class="muted ptip">${sw ? `🔄 ${esc(J(sw.from).name)} gitti, <b>${esc(J(sw.to).name)}</b> geldi.` : 'Karta dokun, ne yaptığını gör. Bir kartını aynı sınıftan başka biriyle değiştirebilirsin.'}</p>`;
@@ -571,11 +567,9 @@
       a.coin?.includes(S.me) && '🎰 Kazanırsan para atılır: ya bedava ya iki katı.',
       a.raise?.[S.me] && `💸 Bu ihaleyi alırsan $${a.raise[S.me]} fazla ödersin.`,
       a.scoped && `🔭 Sırada: <b>${esc(a.scoped.name)}</b> <small>${infoLine(a.scoped)}</small>`,
-      my.lens && `🔍 ${RL().replace(/^./, (x) => x.toLocaleUpperCase('tr'))} <b>${my.lens[0]}-${my.lens[1]}</b> arasında.`,
       my.stole && `🃏 Çaldığın kart: ${S.cardInfo[my.stole].icon} <b>${esc(S.cardInfo[my.stole].name)}</b>`,
       secret('poison') && '☠️ Zehirledin. Satılana kadar bunu sadece sen biliyorsun.',
       secret('doping') && '💉 Doping yaptın: +5. Satılana kadar bunu sadece sen biliyorsun.',
-      secret('dice') && '🎲 Zarı attın. Kaç geldiği satılınca açılacak.',
       secret('bomb') && `💣 Bomba ${cardWho(secret('bomb').target)} üstünde. Alacağı ilk kartta patlar.`,
       MYBLUFF[my.bluff],
       my.cash != null && `💵 Rakipler paranı <b>$${my.cash}</b> görüyor.`,
@@ -677,7 +671,7 @@
   // Fotoğraf yoksa ya da yüklenemezse baş harfler gösterilir.
   // Fotoğrafı olmayan kategorilerde (yaşam tarzı gibi) slotun simgesi gösterilir.
   const face = (it, cls = 'face') => {
-    const icon = it.icon || (it.mystery ? '🎁' : it.fog ? '🌫️' : slotOf(it.slot)?.icon);
+    const icon = it.icon || (it.mystery ? '🎁' : slotOf(it.slot)?.icon);
     const ini = icon || initials(it.name);
     return `<span class="${cls}${icon && !it.image ? ' icon' : ''}${S.category.layout ? '' : ' obj'}" data-ini="${esc(ini)}">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" decoding="async">` : esc(ini)}</span>`;
   };
@@ -992,7 +986,7 @@
   });
 
   // Yazılabilecek en düşük teklif: düelloda öndeki kendi fiyatında kalabilir.
-  const minBid = (a) => a.high + (a.mode === 'duel' ? (a.bidder === S.me ? 0 : 1) : a.step || 1);
+  const minBid = (a) => a.high + (a.mode === 'duel' ? (a.bidder === S.me ? 0 : 1) : 1);
   let blindFor = null;
   function renderAuction() {
     const a = S.auction;
@@ -1062,7 +1056,7 @@
         const passLabel = a.lot ? 'İstemiyorum' : a.high > 0 ? 'Çekil' : passes > 0 ? `Pas geç (${passes} hakkın var)` : 'İstemiyorum (pas hakkın yok, çarka girersin)';
         controls = `<div class="controls">
           ${canBid ? `${amountPad()}
-          <div class="bidrow"><button class="primary bigbtn" data-bid="${draft}">Teklif ver: $${draft}</button>${a.blind ? '' : `<button class="gold bigbtn quick" data-bid="${low}"><small>Hızlı</small>$${low}</button>`}</div>${a.step > 1 ? `<p class="muted" style="text-align:center;margin:0;font-size:13px">📈 Büyük oyna: teklifler en az $${a.step} artar.</p>` : ''}` : '<p class="muted" style="text-align:center">Bütçen bu teklifi geçmeye yetmiyor.</p>'}
+          <div class="bidrow"><button class="primary bigbtn" data-bid="${draft}">Teklif ver: $${draft}</button>${a.blind ? '' : `<button class="gold bigbtn quick" data-bid="${low}"><small>Hızlı</small>$${low}</button>`}</div>` : '<p class="muted" style="text-align:center">Bütçen bu teklifi geçmeye yetmiyor.</p>'}
           <div class="passrow"><button class="ghost" data-act="pass">${passLabel}</button><div id="lieslot"></div></div></div>`;
       }
     }

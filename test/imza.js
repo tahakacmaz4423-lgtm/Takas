@@ -45,7 +45,7 @@ function twin(g, one, two, watchers, tag) {
   two(copy, (i) => at(copy, i));
   // Rastgele seçimler (gelen kart, çark, çalınan kart) iki kopyada farklı olabilir; konu onlar değil.
   for (const k of ['peek', 'shown', 'veil', 'log', 'frames']) copy[k] = g.room[k];
-  for (const k of ['item', 'result', 'lost', 'dice', 'fx']) if (copy.auction[k]) copy.auction[k] = g.room.auction[k];
+  for (const k of ['item', 'result', 'lost', 'fx']) if (copy.auction[k]) copy.auction[k] = g.room.auction[k];
   copy.stage.results = g.room.stage.results;
   for (const i of watchers) assert.equal(flat(G.view(copy, i == null ? null : copy.players[i].id, none)), flat(G.view(g.room, i == null ? null : g.room.players[i].id, none)), `${tag}: ${i == null ? 'TV' : NAMES[i]}`);
 }
@@ -53,7 +53,7 @@ const ANON = Object.keys(G.CARDS).filter((k) => G.CARDS[k].anon);
 
 const tests = {
   'imzasız: kazığı kim atarsa atsın kurban, seyirci ve TV aynı ekranı görür'() {
-    assert.deepEqual(ANON.filter((k) => !G.CARDS[k].bluff).sort(), ['blind', 'bomb', 'dice', 'doping', 'force', 'grabcard', 'mute', 'poison', 'redcard', 'swap', 'towheel']);
+    assert.deepEqual(ANON.filter((k) => !G.CARDS[k].bluff).sort(), ['blind', 'bomb', 'doping', 'force', 'grabcard', 'mute', 'poison', 'redcard', 'swap', 'towheel']);
     for (const key of ANON) for (let k = 0; k < 6; k++) withPrint(false, () => {
       // Ali ya da Can atar; hedef Ece, seyirci Mert.
       const g = game({ 0: [key], 2: [key], 1: ['half'] });
@@ -247,41 +247,15 @@ const tests = {
       assert(left.includes(g.room.veil[0].as));
     }
   },
-  'açık 7: sahte kutu, gerçek kutunun çıkmadığı yerde çıkmaz'() {
-    let boxes = 0;
-    for (let k = 0; k < 120; k++) {
-      const g = game({ 0: ['hide'] });
-      assert.match(g.view(g.ps[0]).myCards[0].block, /lk iki/);
-      g.room.seq = 4;
-      g.card(g.ps[0], 'hide');
-      g.room.lots = { count: 99, at: g.room.seq }; G.skip(g.room);
-      assert.notEqual(g.room.auction.mode, 'sealed');
-      assert.equal(g.view(null).auction.mode, 'mystery');
-      boxes++;
-      if (g.room.auction.mode === 'open') { // kutuda düello olmaz, sahtesinde de olmasın
-        for (let i = 0; i < 7; i++) g.act(g.ps[i % 2], 'bid', { amount: 20 + i });
-        assert.equal(g.room.auction.mode, 'open');
-      }
-    }
-    assert.equal(boxes, 120);
-    const z = game({ 0: ['hide'] });
-    G.triggerCrisis(z.room, 'envelope'); z.room.seq = 5;
-    assert.match(z.view(z.ps[0]).myCards[0].block, /Zarf/);
-    // İhale ortasında gelen kart kutuya dönüşmez: kart sahibine geri gelir.
-    const s = game({ 0: ['hide'], 1: ['swap'] });
-    s.room.seq = 5;
-    s.card(s.ps[0], 'hide'); s.card(s.ps[1], 'swap');
-    assert.deepEqual([s.view(s.ps[2]).auction.boxed, s.room.cards[s.ps[0].id]], [false, ['hide']]);
-  },
-  'zehir, doping, zar, bomba: satışta ad yok, iz satışta çıkar'() {
+  'zehir ve doping: satışta ad yok, iz satışta çıkar'() {
     for (const on of [false, true]) withPrint(on, () => {
-      const g = game({ 0: ['poison'], 1: ['doping'], 2: ['dice'] });
+      const g = game({ 0: ['poison'], 1: ['doping'] });
       const [a, b, c, d] = g.ps;
-      g.card(a, 'poison'); g.card(b, 'doping'); g.card(c, 'dice');
+      g.card(a, 'poison'); g.card(b, 'doping');
       assert.equal(g.view(a).auction.cards[0].print, null); // yapan da izin kaldığını önceden bilmez
       g.act(d, 'bid', { amount: 4 }); g.pass(a, b, c);
       const fx = g.view(d).auction.fx;
-      assert.deepEqual(fx.map((x) => [x.key, x.mine, x.prints]), [['poison', false, on ? [a.id] : []], ['doping', false, on ? [b.id] : []], ['dice', false, on ? [c.id] : []]]);
+      assert.deepEqual(fx.map((x) => [x.key, x.mine, x.prints]), [['poison', false, on ? [a.id] : []], ['doping', false, on ? [b.id] : []]]);
       assert.equal(g.view(a).auction.fx[0].mine, true);
     });
   },
@@ -395,6 +369,36 @@ const tests = {
     clock.advance(300000);
     assert.equal(G.rooms.get(k.room.code).truth.step, 'done');
     for (const s of [{ extras: { cards: false } }, { mode: 'draft' }]) { const x = game({}, 3, s.mode ? { mode: 'draft', extras: { cards: false } } : s).room; x.phase = 'jokerResult'; G.act(x, x.players[0], 'next'); assert.equal(x.truth, null); }
+  },
+  'eski kayıt: kaldırılan kartlar eldeyken, satıştayken ya da masadayken yüklenen oda sürer'() {
+    const load = (room) => {
+      clock.clear();
+      fs.writeFileSync(save, JSON.stringify([room]));
+      G.rooms.clear();
+      const log = console.log; console.log = () => {};
+      G.loadSaved(); console.log = log;
+      const r = G.rooms.get(room.code);
+      for (const p of [...r.players, null]) JSON.stringify(G.view(r, p && p.id, none));
+      return r;
+    };
+    const g = game({ 0: ['half', 'mute', 'lens', 'fog', 'fspy', 'golden'], 1: ['big', 'dice', 'pass'] });
+    const [a, b] = g.ps;
+    Object.assign(g.room.auction, { step: 5, lens: { [a.id]: [80, 84] }, dice: [{ by: b.id, n: 3 }], cards: [{ pid: b.id, key: 'big', target: null }], lies: [{ pid: null, key: 'fog' }], veils: [{ pid: b.id, key: 'hide', item: g.room.auction.item }] });
+    g.room.veil = [{ pid: b.id, key: 'golden', item: g.room.peek.item }];
+    g.room.bombs = [{ by: a.id, pid: b.id }];
+    g.room.log = [{ t: 'act', key: 'dice', by: b.id, n: 1 }];
+    const r = load(g.room);
+    const kinds = r.cards[a.id].map((k) => !!G.CARDS[k].bluff);
+    assert.deepEqual([kinds.filter(Boolean).length, kinds.length, new Set(r.cards[a.id]).size], [3, 6, 6]);
+    assert.deepEqual([r.auction.cards, r.auction.lies, r.auction.veils, r.veil, r.log, r.cards[b.id].length], [[], [], [], [], [], 3]);
+    clock.advance(120000);
+    const l = game();
+    G.startLot(l.room, 'coin');
+    l.room.auction.lot = 'hide';
+    assert(G.CARDS[load(l.room).auction.lot].bluff);
+    const p = game();
+    Object.assign(p.room, { phase: 'prep', auction: null, prep: { deadline: Date.now() + 5000, ready: {}, swapped: { [p.ps[0].id]: { from: 'lens', to: 'back' } } } });
+    assert.deepEqual(load(p.room).prep.swapped, {});
   },
   'aynı cümle dört maç içinde tekrar etmez'() {
     const g = game();

@@ -111,7 +111,7 @@ function events(room, cat, cards) {
   const here = room.players.filter((p) => !p.left).map((p) => p.id);
   const hits = here.map((id) => [id, k.filter((e) => victim(e) === id).length]).sort((x, y) => y[1] - x[1]);
   if (hits[0]?.[1] >= 2 && hits[0][1] > (hits[1]?.[1] || 0)) add('hedef', { by: hits[0][0], n: hits[0][1] });
-  for (const id of new Set(acts(room).filter((e) => e.print && !e.framed && (!['poison', 'doping', 'dice', 'bomb', 'force'].includes(e.key) || e.out)).map((e) => e.by))) add('acemi', { by: id });
+  for (const id of new Set(acts(room).filter((e) => e.print && !e.framed && (!['poison', 'doping', 'bomb', 'force'].includes(e.key) || e.out)).map((e) => e.by))) add('acemi', { by: id });
   if (!k.length) add('sakin', {});
   else if (k.length >= 3) for (const id of here) if (!k.some((e) => e.by === id) && !(room.log || []).some((e) => e.t === 'frame' && e.by === id)) add('temiz', { by: id });
   return out;

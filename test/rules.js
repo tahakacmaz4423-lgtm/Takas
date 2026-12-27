@@ -223,7 +223,7 @@ const tests = {
   },
   'ihale kartları: 3 joker + 3 blöf dağıtılır, eli ve sayısı sadece sahibi görür'() {
     const kinds = (h) => [h.filter((k) => !G.CARDS[k].bluff).length, h.filter((k) => G.CARDS[k].bluff).length];
-    for (const [settings, n, cat] of [[{}, 31], [{ fast: true }, 31], [{ mode: 'reverse' }, 21], [{}, 30, 'rap'], [{ extras: { spy: false, crisis: false } }, 30]]) {
+    for (const [settings, n, cat] of [[{}, 23], [{ fast: true }, 23], [{ mode: 'reverse' }, 15], [{}, 23, 'rap'], [{ extras: { spy: false, crisis: false } }, 22]]) {
       const seen = new Set();
       for (let k = 0; k < 25; k++) {
         const { room, ps, act, view } = setup(3, settings, cat);
@@ -242,7 +242,7 @@ const tests = {
       assert.equal(seen.size, n, `${JSON.stringify(settings)}: ${Object.keys(G.CARDS).filter((c) => !seen.has(c))}`);
       if (settings.mode) assert(!seen.has('raise') && !seen.has('hammer') && !seen.has('fbid'));
     }
-    // Aynı kart aynı oyunda ikinci kişiye, havuz yettikçe gelmez; art arda oyunlarda eldekiler değişir. İki kişide "Geri dönüş" yok.
+    // Aynı kart aynı oyunda ikinci kişiye, havuz yettikçe gelmez; art arda oyunlarda eldekiler değişir. İki kişide İftira yok.
     for (let k = 0; k < 20; k++) {
       const { room, ps, act } = setup(3);
       const hands = [];
@@ -252,10 +252,10 @@ const tests = {
         hands.push(room.cards[ps[0].id].slice());
         room.phase = 'final'; act(ps[0], 'restart');
       }
-      assert.equal(new Set(hands.flat()).size, 18);
+      assert(hands.every((h, i) => !i || h.filter((c) => hands[i - 1].includes(c)).length <= 2), JSON.stringify(hands));
       const two = setup(2);
       two.act(two.ps[0], 'start');
-      assert(!Object.values(two.room.cards).flat().includes('back'));
+      assert(!Object.values(two.room.cards).flat().includes('ifra'));
     }
     const d = setup(3, { mode: 'draft' });
     d.act(d.ps[0], 'start');
@@ -304,21 +304,6 @@ const tests = {
     one.act(one.ps[0], 'bid', { amount: 1 });
     one.act(one.ps[1], 'pass'); one.act(one.ps[2], 'pass');
     assert.equal(one.ps[0].budget, 99);
-  },
-  'ek pas: hak artar, çarka düşeni kurtarır'() {
-    const { room, ps, act } = cards({ 0: ['pass'], 1: ['pass'] });
-    room.stage.passes = Object.fromEntries(ps.map((p) => [p.id, 0]));
-    act(ps[0], 'pass');
-    assert.equal(room.auction.status[ps[0].id], 'refused');
-    act(ps[0], 'card', { key: 'pass' });
-    assert.equal(room.auction.status[ps[0].id], 'passed');
-    act(ps[1], 'card', { key: 'pass' });
-    assert.equal(room.stage.passes[ps[1].id], 1);
-    act(ps[1], 'pass'); act(ps[2], 'pass');
-    assert.equal(room.auction.result.pid, ps[2].id);
-    const g = cards({ 0: ['pass'] });
-    G.triggerCrisis(g.room, 'nopass');
-    rejects(() => g.act(g.ps[0], 'card', { key: 'pass' }), /yasak/);
   },
   'dürbün: sıradakini sadece bakan görür, puansız; mevki biterken yanmaz'() {
     const { room, ps, act, view } = cards({ 0: ['scope'] });
@@ -456,20 +441,18 @@ const tests = {
     }
     G.setOnChange(() => {});
   },
-  'doping, zar ve bomba: satılınca açılır, puana işler'() {
-    const g = cards({ 0: ['doping'], 1: ['dice'], 2: ['bomb'] });
+  'doping ve bomba: satılınca açılır, puana işler'() {
+    const g = cards({ 0: ['doping'], 2: ['bomb'] });
     const [a, b, c] = g.ps;
     g.act(c, 'card', { key: 'bomb', target: a.id });
-    g.act(a, 'card', { key: 'doping' }); g.act(b, 'card', { key: 'dice' });
+    g.act(a, 'card', { key: 'doping' });
     const id = g.room.auction.item;
     g.act(a, 'bid', { amount: 4 }); g.act(b, 'pass'); g.act(c, 'pass');
     const fx = g.view(b).auction.fx;
-    assert.deepEqual(fx.map((x) => [x.key, x.mine]), [['doping', false], ['dice', true], ['bomb', false]]);
+    assert.deepEqual(fx.map((x) => [x.key, x.mine]), [['doping', false], ['bomb', false]]);
     assert(fx.every((x) => !('by' in x)));
-    const n = fx[1].amount;
-    assert(n && Math.abs(n) <= 6);
-    assert.equal(a.roster[0].boost, 5 + n - 5);
-    assert.equal(g.room.poisoned[id] || 0, n);
+    assert.equal(a.roster[0].boost, 0);
+    assert.equal(g.room.poisoned[id] || 0, 0);
     assert.deepEqual(g.room.bombs, []);
     // Bomba, hedef kart almadıkça bekler; başkasına işlemez.
     const w = cards({ 0: ['bomb'] });
@@ -490,25 +473,9 @@ const tests = {
     }
     assert.equal(paid.size, 2);
   },
-  'mercek: gerçek puanı içeren 5 puanlık aralık, sadece sahibine'() {
-    for (let k = 0; k < 10; k++) {
-      const { room, ps, act, view } = cards({ 0: ['lens'] });
-      act(ps[0], 'card', { key: 'lens' });
-      act(ps[1], 'spy');
-      const [lo, hi] = view(ps[0]).auction.mine.lens;
-      const real = view(ps[1]).auction.spied;
-      assert(lo <= real && real <= hi && hi - lo === 4);
-      assert.equal(view(ps[1]).auction.mine.lens, null);
-      assert.equal(view(null).auction.mine, null);
-    }
-  },
-  'geri dönüş ve sen al'() {
-    const { room, ps, act, view } = cards({ 0: ['back'], 1: ['force'] });
-    rejects(() => act(ps[0], 'card', { key: 'back' }), /Zaten/);
+  'sen al: teklif seçilenin olur'() {
+    const { room, ps, act, view } = cards({ 1: ['force'] });
     act(ps[2], 'bid', { amount: 5 });
-    act(ps[0], 'pass');
-    act(ps[0], 'card', { key: 'back' });
-    assert.equal(room.auction.status[ps[0].id], 'in');
     rejects(() => act(ps[1], 'card', { key: 'force', target: ps[2].id }), /atılamaz/);
     act(ps[1], 'card', { key: 'force', target: ps[0].id });
     assert.deepEqual([room.auction.bidder, room.auction.high], [ps[0].id, 8]);
@@ -556,16 +523,6 @@ const tests = {
     assert.equal(room.auction.high, 25);
     act(ps[0], 'pass'); act(ps[1], 'pass');
     assert.deepEqual([view(ps[2]).auction.blind, view(ps[2]).auction.high], [false, 25]);
-  },
-  'büyük oyna: her teklif en az $5 artar'() {
-    const { room, ps, act, view } = cards({ 0: ['big'], 1: ['force'] });
-    act(ps[1], 'bid', { amount: 3 });
-    act(ps[0], 'card', { key: 'big' });
-    assert.equal(view(ps[2]).auction.step, 5);
-    rejects(() => act(ps[2], 'bid', { amount: 7 }), /\$8/);
-    act(ps[2], 'bid', { amount: 8 });
-    act(ps[1], 'card', { key: 'force', target: ps[0].id });
-    assert.equal(room.auction.high, 13);
   },
   'kart çal: rastgele bir kart el değiştirir'() {
     const { room, ps, act, view } = cards({ 0: ['grabcard', 'half'], 1: ['half', 'poison'] });
@@ -655,10 +612,9 @@ const tests = {
       assert.equal(a.state, 'discarded');
       G.skip(g.room);
     };
-    for (const key of ['disguise', 'hide', 'fog', 'golden']) {
+    for (const key of ['disguise']) {
       const g = cards({ 0: [key] });
       const real = g.room.peek.item;
-      if (key === 'hide') { rejects(() => g.act(g.ps[0], 'card', { key }), /lk iki/); g.room.seq = 2; }
       g.act(g.ps[0], 'card', { key });
       assert.equal(g.view(g.ps[0]).auction.mine.nextVeil.item.id, real);
       next(g);
@@ -670,9 +626,9 @@ const tests = {
       for (const x of [g.ps[1], null]) {
         const v = g.view(x).auction;
         assert.deepEqual(v.lies, []);
-        if (key === 'golden') assert(v.item.info.includes('Efsane'));
-        else { assert(!JSON.stringify(v).includes(real) && !JSON.stringify(v).includes(name)); assert.equal(v.boxed, key === 'hide'); assert.equal(v.mode, key === 'hide' ? 'mystery' : 'open'); }
-        if (key === 'disguise') assert.equal(v.item.slot, mine.item.slot);
+        assert(!JSON.stringify(v).includes(real) && !JSON.stringify(v).includes(name));
+        assert.deepEqual([v.boxed, v.mode], [false, 'open']);
+        assert.equal(v.item.slot, mine.item.slot);
       }
       g.act(g.ps[1], 'bid', { amount: 2 }); g.act(g.ps[0], 'pass'); g.act(g.ps[2], 'pass');
       const v = g.view(null).auction;
@@ -722,7 +678,7 @@ const tests = {
     // Kimse istemezse çark dönmez, pas yanmaz.
     const g = cards({});
     g.room.stage.passes = Object.fromEntries(g.ps.map((p) => [p.id, 0]));
-    G.startLot(g.room, 'dice');
+    G.startLot(g.room, 'coin');
     for (const p of g.ps) g.act(p, 'pass');
     assert.equal(g.room.auction.state, 'discarded');
     assert.deepEqual(g.room.stage.results, []);

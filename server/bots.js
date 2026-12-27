@@ -23,13 +23,12 @@ function estimate(room, p, itemId) {
   return base + (hash(p.id, itemId, room.gameNo) * 2 - 1) * styleOf(p).err;
 }
 
-// Botun karttaki kayda biçtiği puan: casus ya da mercekle baktıysa gerçeği, gizli kutuda ve siste ortalama, yoksa tahmini.
+// Botun karttaki kayda biçtiği puan: casusla baktıysa gerçeği, gizli kutuda ortalama, yoksa tahmini.
 // Blöflere insan gibi kanar: kılık değiştirmiş kaydı gördüğü kişi sanır. Kendi yaptığı zehiri ve dopingi bilir.
 const guessOf = (room, p, h) => {
   const a = room.auction;
   const see = h.item(p);
-  const lens = a.lens?.[p.id];
-  const base = a.spies.includes(p.id) ? h.cat.byId[a.item].rating : lens ? (lens[0] + lens[1]) / 2 : see.box || see.fog ? 80 : estimate(room, p, see.id);
+  const base = a.spies.includes(p.id) ? h.cat.byId[a.item].rating : see.box ? 80 : estimate(room, p, see.id);
   return base - (a.poison?.includes(p.id) ? 10 : 0) + (a.doping?.includes(p.id) ? 5 : 0);
 };
 // Gözden çıkardığı fiyat. İndirim açıksa daha yükseğe çıkar; dürbünde daha iyisini gördüyse parasını saklar.
@@ -38,7 +37,6 @@ function limit(room, p, est, left) {
   const mood = 0.8 + hash(p.id, a.n, 'mood') * 0.4;
   let want = (p.budget / left) * (0.3 + Math.max(0, (est - 72) / 18) ** 2 * 2.4) * mood * styleOf(p).bid;
   if (a.half?.includes(p.id)) want *= 1.7;
-  if (a.cards?.some((x) => x.pid === p.id && x.key === 'back')) want *= 1.4; // boşuna dönmedi
   const next = a.scope?.[p.id];
   if (next) want *= estimate(room, p, next) > est + 4 ? 0.75 : 1.15;
   return Math.min(p.budget, Math.round(want));
@@ -64,22 +62,17 @@ function playCard(room, p, h, bluff) {
   const PLAY = {
     half: () => est >= 85 && max >= 6 && roll('half') < 0.7 && (falling ? price <= max * 1.7 : ['sealed', 'duel'].includes(a.mode) || (price >= max * 0.4 && price <= max * 1.5)),
     coin: () => lead && high >= 3 && high * 2 <= p.budget && roll('coin') < 0.35,
-    pass: () => est < 77 && !lead && !high && !(room.stage.passes[p.id] > 0),
-    back: () => est >= 82 && high < max * 1.3 && roll('back') < 0.6,
     scope: () => !high && est >= 78 && est < 87 && roll('scope') < 0.25,
-    lens: () => !high && est >= 80 && roll('lens') < 0.35,
     mute: () => est >= 86 && price <= max * (falling ? 1.5 : 1) && roll('mute') < 0.6 && richest('mute'),
     blind: () => est >= 85 && high < max && roll('blind') < 0.4 && richest('blind'),
     redcard: () => roll('redcard') < 0.1 && richest('redcard'),
     raise: () => high > max && high >= dear && roll('raise') < 0.6 && a.bidder,
     force: () => high >= Math.max(3, max * 0.5) && est < 83 && roll('force') < 0.4 && richest('force'),
     hammer: () => lead && high < max * 0.7 && est >= 82 && roll('hammer') < 0.6,
-    big: () => high >= 3 && high < max && est >= 82 && roll('big') < 0.3,
     swap: () => !lead && high > max && high >= dear && roll('swap') < 0.4,
     towheel: () => !lead && est >= 85 && (falling ? roll('towheel') < 0.1 : high > max && roll('towheel') < 0.4),
     grabcard: () => roll('grabcard') < 0.12 && richest('grabcard'),
     bomb: () => roll('bomb') < 0.12 && richest('bomb'),
-    dice: () => !lead && est >= 83 && price > max && roll('dice') < 0.3,
     poison: () => !lead && est >= 84 && price > max * (falling ? 1.3 : 1) && price >= dear && roll('poison') < 0.35,
     doping: () => est >= 83 && (lead || falling) && price <= max && roll('doping') < 0.5,
     fspy: () => est >= 80 && roll('fspy') < 0.2,
@@ -89,9 +82,6 @@ function playCard(room, p, h, bluff) {
     fcash: () => roll('fcash') < 0.12 && h.options(p, 'fcash').at(roll('az') < 0.5 ? 0 : -1),
     puff: () => high > 0 && high + 3 < max && roll('puff') < 0.45 && anyOf('puff'),
     disguise: () => roll('disguise') < 0.15,
-    hide: () => roll('hide') < 0.15,
-    fog: () => roll('fog') < 0.15,
-    golden: () => roll('golden') < 0.15,
     ifra: () => roll('ifra') < 0.2 && anyTarget('ifra'),
   };
   for (const k of hand) {
@@ -102,7 +92,7 @@ function playCard(room, p, h, bluff) {
 }
 
 // Botun az sevdiği kartlar: hazırlıkta ilk bunlardan birini değiştirmek ister.
-const DISLIKE = ['pass', 'scope', 'hammer', 'big', 'redcard', 'blind', 'dice', 'fcash', 'fog', 'fpass'];
+const DISLIKE = ['scope', 'hammer', 'redcard', 'blind', 'fcash', 'fpass'];
 
 // YALAN: bot da sadece ekranda görünenle karar verir (fiyat, artış, öndekinin görünen parası, kendi tahmini).
 // h.accuse gizli hiçbir şey vermez; gerçek teklifle sahtesi bota aynı görünür. Bir teklif için tek karar verir.
@@ -173,7 +163,7 @@ function decide(room, p, h) {
     if (h.dark(p)) return est < 78 ? ['pass'] : max >= 1 ? ['bid', { amount: Math.max(1, Math.round(max * (0.5 + hash(p.id, a.n, 'körebe') * 0.4))) }] : null;
     // Zayıf kartta pas hakkını harcar; sonradan daha iyisi çıkabilir.
     if (high === 0 && est < 78 && passes > 0) return ['pass'];
-    const min = high + h.step();
+    const min = high + 1;
     if (min <= max) {
       const step = Math.random() < 0.4 ? 1 : Math.max(1, Math.round(high * st.step * (0.5 + Math.random())) + Math.floor(Math.random() * 3));
       return ['bid', { amount: Math.max(min, Math.min(max, high + step)) }];
