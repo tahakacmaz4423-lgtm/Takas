@@ -68,6 +68,7 @@ function playCard(room, p, h, bluff) {
     redcard: () => roll('redcard') < 0.1 && richest('redcard'),
     shield: () => roll('shield') < 0.25,
     mirror: () => roll('mirror') < 0.25,
+    antidote: () => { const own = h.options(p, 'antidote')[1]; return own ? own : a.touches && !a.poison?.includes(p.id) && est >= 84 && roll('antidote') < 0.6 && 'sale'; },
     raise: () => high > max && high >= dear && roll('raise') < 0.6 && a.bidder,
     force: () => high >= Math.max(3, max * 0.5) && est < 83 && roll('force') < 0.4 && richest('force'),
     hammer: () => lead && high < max * 0.7 && est >= 82 && roll('hammer') < 0.6,
@@ -83,6 +84,8 @@ function playCard(room, p, h, bluff) {
     fpass: () => high > 0 && high < max && est >= 83 && roll('fpass') < 0.3 && anyOf('fpass'),
     fcash: () => roll('fcash') < 0.12 && h.options(p, 'fcash').at(roll('az') < 0.5 ? 0 : -1),
     puff: () => high > 0 && high + 3 < max && roll('puff') < 0.45 && anyOf('puff'),
+    fneedle: () => (lead || est < 80) && roll('fneedle') < 0.3,
+    fhalf: () => est >= 80 && !lead && high < max && roll('fhalf') < 0.35,
     disguise: () => roll('disguise') < 0.15,
     ifra: () => roll('ifra') < 0.2 && anyTarget('ifra'),
   };

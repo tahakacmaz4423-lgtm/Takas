@@ -223,7 +223,7 @@ const tests = {
   },
   'ihale kartları: 3 joker + 3 blöf dağıtılır, eli ve sayısı sadece sahibi görür'() {
     const kinds = (h) => [h.filter((k) => !G.CARDS[k].bluff).length, h.filter((k) => G.CARDS[k].bluff).length];
-    for (const [settings, n, cat] of [[{}, 25], [{ fast: true }, 25], [{ mode: 'reverse' }, 17], [{}, 25, 'rap'], [{ extras: { spy: false, crisis: false } }, 24]]) {
+    for (const [settings, n, cat] of [[{}, 28], [{ fast: true }, 28], [{ mode: 'reverse' }, 20], [{}, 28, 'rap'], [{ extras: { spy: false, crisis: false } }, 27]]) {
       const seen = new Set();
       for (let k = 0; k < 25; k++) {
         const { room, ps, act, view } = setup(3, settings, cat);
@@ -375,7 +375,7 @@ const tests = {
     act(ps[1], 'bid', { amount: 3 });
     assert(room.auction.deadline - Date.now() > 5000);
   },
-  'zehir: satılana kadar hiçbir iz yok, sonra −10 kalıcı'() {
+  'zehir: satılana kadar sadece "biri dokundu" görünür, sonra −10 kalıcı'() {
     const sent = [];
     G.setOnChange((room, only) => sent.push(only));
     for (const [mode, settings] of [['open', {}], ['mystery', {}], ['sealed', {}], ['duel', {}], ['reverse', { mode: 'reverse' }]]) {
@@ -386,10 +386,10 @@ const tests = {
       act(ps[1], 'spy');
       const real = view(ps[1]).auction.spied;
       const look = () => [ps[1], ps[2], null].map((x) => blind(view(x)));
-      const before = look();
+      const before = look().map((x) => x.replace('"touches":0', '"touches":1'));
       sent.length = 0;
       act(ps[0], 'card', { key: 'poison' });
-      assert.deepEqual(sent, [ps[0].id], 'yeni görünüm başkasına gönderilmemeli');
+      assert.deepEqual(sent, [undefined], 'uyarı aynı anda herkese gider');
       assert.deepEqual(look(), before);
       assert.equal(view(ps[0]).auction.cards[0].key, 'poison');
       rejects(() => act(ps[0], 'card', { key: 'half' }), /tek joker/);
@@ -426,7 +426,7 @@ const tests = {
   'gizli kartlar: kullanınca rakipte ve TVde hiçbir şey değişmez, ağdan da belli olmaz'() {
     const sent = [];
     G.setOnChange((room, only) => sent.push(only));
-    for (const key of Object.keys(G.CARDS).filter((k) => G.CARDS[k].secret)) {
+    for (const key of Object.keys(G.CARDS).filter((k) => G.CARDS[k].secret && !G.CARDS[k].touch)) {
       const { room, ps, act, view } = cards({ 0: [key] });
       room.seq = 5; // gizli kutu ilk iki ihalede çıkmaz
       act(ps[1], 'bid', { amount: 5 });

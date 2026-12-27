@@ -35,8 +35,8 @@ const flat = (v) => JSON.stringify({ ...v, now: 0 });
 const cls = (k) => G.CARDS[k].cls;
 
 const tests = {
-  'sınıflar: 25 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
-    assert.equal(KEYS.length, 25);
+  'sınıflar: 28 kartın hepsinde sınıf, koşul ve etkileşim kuralı var'() {
+    assert.equal(KEYS.length, 28);
     for (const k of ['pass', 'back', 'lens', 'dice', 'big', 'hide', 'fog', 'golden']) assert(!KEYS.includes(k), `kaldırılan kart: ${k}`);
     for (const k of KEYS) {
       const c = G.CARDS[k];

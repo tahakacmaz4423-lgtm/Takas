@@ -55,6 +55,8 @@ const META = {
     mix: { bomb: 'Bomba atanın elinde kalır.', mute: 'Engeller.', blind: 'Engeller.', redcard: 'Engeller.', force: 'Engeller.', grabcard: 'Engeller.', mirror: 'Aynı anda yalnız biri kurulu olur.', ifra: 'İz görünmez, İftira harcanmaz.' } },
   mirror: { cls: 'savunma', short: 'İlk saldırıyı geri çevirir', when: 'Her ihalede kurulur',
     mix: { bomb: 'Bomba atanın elinde kalır.', mute: 'Geri çevirir.', blind: 'Geri çevirir.', redcard: 'Geri çevirir.', force: 'Geri çevirir.', grabcard: 'Geri çevirir: atanın bir kartı sana geçer.', shield: 'Aynı anda yalnız biri kurulu olur.', ifra: 'Saldırı, adı kullanılan kişiye döner.' } },
+  antidote: { cls: 'savunma', short: 'Eksi puanı siler', when: 'Her ihalede',
+    mix: { poison: 'Siler.', bomb: 'Kadrondaki kartın bomba eksisini siler.', doping: 'Artı puana dokunmaz.', fneedle: 'Boşa gider.' } },
   scope: { cls: 'bilgi', short: 'Sıradakini gör', when: 'Sırada kart varken',
     mix: { swap: 'Değiştir kullanılırsa bilgi silinir.', disguise: 'Dürbün gerçeği gösterir.' } },
   coin: { cls: 'ekonomi', short: 'Ya bedava ya iki katı', when: 'Yarıştayken',
@@ -76,6 +78,10 @@ const META = {
   escape: { cls: 'blof', short: 'Öndeyken gizlice kaç', when: 'Sen öndeyken',
     mix: { fbid: 'Üst üste gelirse gerçek teklife kadar geri gidilir.', yalan: 'Kaçıştan sonra yakalanabilir; önceki suçlamayı doğru yapmaz.' } },
   disguise: { cls: 'blof', short: 'Sıradakini başkası göster', when: 'Sırada kart varken', mix: { scope: 'Dürbün gerçeği gösterir.' } },
+  fneedle: { cls: 'blof', short: 'Karta dokunmuş gibi yap', when: 'Her ihalede',
+    mix: { poison: 'Aynı uyarıyı verir.', doping: 'Aynı uyarıyı verir.', antidote: 'Panzehiri boşa harcatır.', ifra: 'İmzasızdır, sahte iz bırakabilir.' } },
+  fhalf: { cls: 'blof', short: 'İndirimin varmış gibi yap', when: 'Yarıştayken',
+    mix: { half: 'Aynı görünür ama tam fiyat ödersin.', coin: 'Adın yazan jokerle aynı ihalede kullanılmaz.' } },
   ifra: { cls: 'blof', short: 'Kazığını arkadaşına yık', when: 'Her ihalede',
     mix: { mute: 'İmzasız her işte olduğu gibi sahte parmak izi bırakır.', fpass: 'Susturulmuş görünürsen onu suçlu gösterir.' } },
 };
@@ -129,6 +135,11 @@ module.exports = (g) => {
       icon: '🪞', name: 'Ayna', desc: 'Gizlice kurulur ve bekler. Sana gelen ilk saldırı atana döner, adı ortaya çıkar. İftira varsa suçu üstüne atılana döner.', rounds: ALL, seated: false, secret: true,
       block: armed, use: (room, p) => { room.guards = { ...room.guards, [p.id]: 'mirror' }; },
     },
+    antidote: {
+      icon: '🧴', name: 'Panzehir', desc: 'Satıştaki karttaki zehri ya da kadrondaki bir kartın zehir ve bomba eksisini siler. Artılara dokunmaz. Satıştaki kart temizse boşa gider, bunu kimse önceden söylemez.', rounds: ALL, seated: false,
+      options: (room, p) => [{ id: 'sale', label: '🔨 Satıştaki kart' }, ...p.roster.filter((r) => r.bad < 0).map((r) => ({ id: r.itemId, label: `${g.cat(room).byId[r.itemId].name} (${r.bad})` }))],
+      use: (room, p, a, target) => g.cure(room, p, target),
+    },
     raise: {
       icon: '💸', name: 'Kabart', desc: `Şu an önde olan alırsa $${R.raise} fazla öder.`, rounds: [...OPEN, 'duel'], seated: false, leader: true,
       block: (room, p, a) => (!a.bidder ? 'Henüz önde olan yok.' : a.bidder === p.id ? 'Önde sen varsın, kendine kullanamazsın.' : null),
@@ -147,7 +158,7 @@ module.exports = (g) => {
       use: (room, p, a) => { a.deadline = 0; a.total = R.hammer; g.extend(room, R.hammer); },
     },
     poison: {
-      icon: '☠️', name: 'Zehir', anon: true, desc: `Satıştaki kart gizlice ${-R.poison} puan düşer. Satılana kadar kimse bilmez. Sen alırsan sana da işler.`, rounds: ALL, seated: false, secret: true,
+      icon: '☠️', name: 'Zehir', anon: true, touch: true, desc: `Satıştaki kart ${-R.poison} puan düşer. Herkes “Biri bu karta dokundu” görür, ne olduğu satılınca çıkar. Sen alırsan sana da işler.`, rounds: ALL, seated: false, secret: true,
       use: (room, p, a) => { a.poison = add(a.poison, p.id); }, // etkisi bir kez: addToRoster
     },
     bomb: {
@@ -173,11 +184,12 @@ module.exports = (g) => {
       icon: '🃏', name: 'Kart çal', anon: true, desc: 'Seçtiğin rakibin iki kartını görür, birini alırsın. 6 saniyen var.', rounds: ALL, seated: false,
     },
     doping: {
-      icon: '💉', name: 'Doping', anon: true, desc: `Satıştaki kart gizlice ${R.doping} puan artar. Kim alırsa ona yarar, satılınca belli olur.`, rounds: ALL, seated: false, secret: true,
+      icon: '💉', name: 'Doping', anon: true, touch: true, desc: `Satıştaki kart ${R.doping} puan artar, kim alırsa ona yarar. Herkes “Biri bu karta dokundu” görür, ne olduğu satılınca çıkar.`, rounds: ALL, seated: false, secret: true,
       use: (room, p, a) => { a.doping = add(a.doping, p.id); },
     },
   };
 
+  const NAMED = (k) => !jokers[k].anon && !jokers[k].secret; // kullananın adı herkese yazılan jokerler
   const bluffs = {
     fspy: {
       icon: '🕵️', name: 'Sahte casus', desc: 'Herkese casusla puana bakmış görünürsün ama bakmadın. Bedava, casus hakkın gitmez.', rounds: ALL,
@@ -228,6 +240,15 @@ module.exports = (g) => {
         if (!as) fail('Yerine geçecek kimse kalmadı.');
         veil(room, p, 'disguise', { as: as.id });
       },
+    },
+    fneedle: {
+      icon: '🪡', name: 'Sahte iğne', anon: true, touch: true, desc: 'Herkes “Biri bu karta dokundu” görür ama hiçbir şey olmamıştır. Zehir mi doping mi diye düşünsünler. Satılınca ortaya çıkar.', rounds: ALL, seated: false, secret: true,
+      use: () => {},
+    },
+    fhalf: {
+      icon: '🏷️', name: 'Sahte indirim', desc: 'İndirim jokerini kullanmış görünürsün. Kazanırsan tam fiyatı ödersin.', rounds: ALL,
+      block: (room, p, a) => (a.cards?.some((x) => x.pid === p.id && !x.fake && NAMED(x.key)) ? 'Bu ihalede adın yazan bir joker kullandın, ikincisine kimse inanmaz.' : null),
+      use: (room, p, a) => { a.cards = add(a.cards, { pid: p.id, key: 'half', target: null, fake: true, high: a.high }); a.fakeHalf = add(a.fakeHalf, p.id); },
     },
     ifra: {
       icon: '🗣️', name: 'İftira', desc: 'Bir sonraki imzasız işin, seçtiğin arkadaşının parmak izini taşır. Gerçek maç sonunda açıklanır.', rounds: ALL, seated: false, secret: true, quiet: true, min: 3,

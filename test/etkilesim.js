@@ -425,6 +425,85 @@ const tests = {
     a.roster = b.roster.slice(1);
     assert.match(g.view(a).myCards[0].block, /ihale kalmadı/);
   },
+  'Sahte iğne: Zehir ve Doping ile her ekranda birebir aynı; satışa kadar anlaşılmaz'() {
+    for (const [x, y] of [['poison', 'fneedle'], ['doping', 'fneedle'], ['poison', 'doping']]) for (const on of [false, true]) withPrint(on, () => {
+      const g = field({ 0: [x, y, 'half'] });
+      const sent = [];
+      G.setOnChange((_r, only) => sent.push(only));
+      twin(g, (r, who) => G.act(r, who(0), 'card', { key: x }), (r, who) => G.act(r, who(0), 'card', { key: y }), [1, 2, 3, null], `${x}/${y}`);
+      G.setOnChange(() => {});
+      assert.deepEqual(sent, [undefined, undefined]);
+      assert.deepEqual([g.view(g.ps[1]).auction.touches, g.view(g.ps[1]).auction.lies, g.view(g.ps[1]).auction.cards], [1, [], []]);
+    });
+    withPrint(false, () => {
+      const g = field({ 0: ['fneedle'] });
+      g.room.frames = { [g.ps[0].id]: g.ps[2].id };
+      g.card(g.ps[0], 'fneedle');
+      g.pass(g.ps[0], g.ps[1], g.ps[2]);
+      const v = g.view(g.ps[1]).auction;
+      assert.deepEqual([v.state, v.fx, v.lies.map((l) => [l.pid, l.key, l.print]), g.ps[3].roster[0].boost], ['sold', [], [[null, 'fneedle', g.ps[2].id]], 0]);
+    });
+  },
+  'Panzehir: satıştaki zehri siler, dopinge dokunmaz; Sahte iğnede boşa gider ve bunu önceden kimse öğrenmez'() {
+    // Dört durumda da kullananın ve rakiplerin ekranı satışa kadar aynıdır.
+    const screens = [];
+    for (const [key, boost, worked] of [['poison', 0, true], ['fneedle', 0, false], ['doping', 5, false]]) withPrint(true, () => {
+      const g = field({ 0: [key], 1: ['antidote', 'half'] });
+      const [a, b, c, d] = g.ps;
+      g.card(a, key);
+      assert.deepEqual(g.view(b).myCards[0].options.map((o) => o.id), ['sale']);
+      assert.equal(g.view(b).myCards[0].block, null);
+      g.card(b, 'antidote', 'sale');
+      screens.push([b, c, null].map((x) => { const v = g.view(x).auction; return JSON.stringify([v.touches, v.cards.length, v.cures, v.fx, v.lies, v.mine?.bluff]); }).join());
+      g.pass(a, b, c);
+      assert.deepEqual([d.roster[0].boost, g.view(c).auction.cures], [boost, [{ by: b.id, worked }]], key);
+      assert.deepEqual(g.view(c).auction.fx.map((f) => f.key), boost ? ['doping'] : []);
+      assert.equal(!!g.room.log.find((x) => x.key === 'poison')?.out, false);
+    });
+    assert.equal(new Set(screens).size, 1);
+    // Panzehirden sonra atılan zehir işler.
+    const g = field({ 0: ['antidote'], 2: ['poison'] });
+    g.card(g.ps[0], 'antidote', 'sale'); g.card(g.ps[2], 'poison');
+    g.pass(g.ps[0], g.ps[1], g.ps[2]);
+    assert.equal(g.ps[3].roster[0].boost, -10);
+  },
+  'Panzehir: kadrodaki zehir ve bomba eksisini siler; Doping ve form kalır; başkasının kartı seçilemez'() {
+    const g = field({ 0: ['poison'], 1: ['doping'], 2: ['antidote', 'antidote'] });
+    const [a, b, c, d] = g.ps;
+    g.card(a, 'poison'); g.card(b, 'doping');
+    g.act(c, 'bid', { amount: 9 });
+    g.room.burn = { [c.id]: true }; // zehir + bomba + doping aynı kartta
+    g.pass(a, b, d);
+    const r = c.roster[0];
+    assert.deepEqual([r.boost, r.bad, g.room.poisoned[r.itemId]], [-12, -17, -12]);
+    g.next();
+    g.room.auction.status[c.id] = 'in'; // kaleci yeri doldu, oyunda sonraki turda kullanırdı
+    const o = g.view(c).myCards[0].options;
+    assert.deepEqual(o.map((x) => x.id), ['sale', r.itemId]);
+    rejects(() => g.card(c, 'antidote', d.id), /Neyi temizleyeceğini/);
+    g.card(c, 'antidote', r.itemId);
+    assert.deepEqual([r.boost, r.bad, g.room.poisoned[r.itemId], g.view(null).players[2].roster[0].boost], [5, undefined, 5, 5]);
+    assert.deepEqual(g.room.cards[c.id], ['antidote']);
+  },
+  'Sahte indirim: gerçek İndirimle her ekranda aynı; kazanan tam öder'() {
+    const g = field({ 0: ['half', 'fhalf', 'raise', 'poison'], 1: [] });
+    twin(g, (r, who) => G.act(r, who(0), 'card', { key: 'half' }), (r, who) => G.act(r, who(0), 'card', { key: 'fhalf' }), [1, 2, 3, null], 'indirim');
+    const f = field({ 0: ['fhalf', 'hammer', 'poison'] });
+    const [a, b, c, d] = f.ps;
+    f.card(a, 'fhalf');
+    assert.deepEqual([f.view(a).auction.mine.bluff, f.view(a).auction.half, f.view(b).auction.half], ['fhalf', [], [a.id]]);
+    rejects(() => f.card(a, 'hammer'), /ele verir/); // adı yazan ikinci joker yalanı bozardı
+    f.card(a, 'poison');
+    f.act(a, 'bid', { amount: 11 });
+    const look = [b, d, null].map((x) => JSON.stringify(f.view(x).auction));
+    assert(look.every((x) => !/fhalf|fake/.test(x)));
+    f.pass(b, c, d);
+    const v = f.view(b).auction;
+    assert.deepEqual([v.result.price, v.result.paid, a.budget, v.half, v.lies.map((l) => [l.pid, l.key]), v.cards], [11, 11, 89, [], [[a.id, 'fhalf']], []]);
+    const h = field({ 0: ['half', 'fhalf'] });
+    h.card(h.ps[0], 'half');
+    rejects(() => h.card(h.ps[0], 'fhalf'), /kimse inanmaz/);
+  },
   'rastgele saldırı yağmuru: kart sayısı korunur, sınır aşılmaz, oda hiç takılmaz'() {
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
     let ends = {};
