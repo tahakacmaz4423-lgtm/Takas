@@ -2,11 +2,11 @@
 // açıklanmamış kayıtta gerçek puanı (form dahil) değil, bilinen puanı kendi yanılgılarıyla tahmin ederler.
 const { getCategory } = require('./db');
 
-// bid: fiyata bakışı, err: tahmin yanılgısı (± puan), spy/loan: kullanma isteği (0-1), step: artırma cesareti.
+// bid: fiyata bakışı, err: tahmin yanılgısı (± puan), spy/loan: kullanma isteği (0-1), step: artırma cesareti, doubt: YALAN deme isteği (çarpan).
 const STYLES = [
-  { name: 'Hesapçı Hale', emoji: '🧙', bid: 1, err: 4, spy: 0.35, loan: 0.5, step: 0.12 },
-  { name: 'Deli Dursun', emoji: '🤡', bid: 1.45, err: 8, spy: 0.1, loan: 1, step: 0.3 },
-  { name: 'Cimri Cemal', emoji: '🐸', bid: 0.72, err: 5, spy: 0.05, loan: 0, step: 0.05 },
+  { name: 'Hesapçı Hale', emoji: '🧙', bid: 1, err: 4, spy: 0.35, loan: 0.5, step: 0.12, doubt: 1 },
+  { name: 'Deli Dursun', emoji: '🤡', bid: 1.45, err: 8, spy: 0.1, loan: 1, step: 0.3, doubt: 1.8 },
+  { name: 'Cimri Cemal', emoji: '🐸', bid: 0.72, err: 5, spy: 0.05, loan: 0, step: 0.05, doubt: 0.6 },
 ];
 
 // Aynı soruya aynı cevap: bot her yoklamada fikrini değiştirmesin. 0..1 arası.
@@ -55,7 +55,7 @@ function playCard(room, p, h, bluff) {
   const falling = a.mode === 'reverse';
   const high = h.high(p);
   const price = falling ? h.price : high;
-  const lead = a.bidder === p.id;
+  const lead = h.lead(p);
   const dear = room.settings.budget * 0.08;
   // Hedef: parası en çok görünen rakip.
   const richest = (k) => { const ids = h.targets(p, k); return room.players.filter((x) => ids.includes(x.id)).sort((x, y) => h.budget(y, p) - h.budget(x, p))[0].id; };
@@ -98,6 +98,22 @@ function playCard(room, p, h, bluff) {
   return null;
 }
 
+// Botun az sevdiği kartlar: hazırlıkta ilk bunlardan birini değiştirmek ister.
+const DISLIKE = ['pass', 'scope', 'hammer', 'big', 'redcard', 'blind', 'dice', 'fcash', 'fog', 'fpass'];
+
+// YALAN: bot da sadece ekranda görünenle karar verir (fiyat, artış, öndekinin görünen parası, kendi tahmini).
+// h.accuse gizli hiçbir şey vermez; gerçek teklifle sahtesi bota aynı görünür. Bir teklif için tek karar verir.
+function suspects(room, p, h) {
+  const q = h.accuse(p);
+  if (!q) return null;
+  const max = limit(room, p, guessOf(room, p, h), Math.max(1, h.size - p.roster.length));
+  const five = q.prev && q.high - q.prev === 5; // blöfler hep tam $5 artırır
+  let odds = five ? 0.14 : 0.006;
+  if (q.high > max * 1.4) odds *= 1.5; // "bu kart bu parayı etmez"
+  if (q.high >= q.cash * 0.9) odds *= 1.3; // parasının dibine kadar girmiş
+  return hash(p.id, room.gameNo, room.auction.n, q.bid, 'yalan') < odds * styleOf(p).doubt ? ['accuse', { bid: q.bid }] : null;
+}
+
 // Botun şu an yapacağı hamle: [aksiyon, veri] ya da null.
 function decide(room, p, h) {
   const st = styleOf(p);
@@ -105,6 +121,12 @@ function decide(room, p, h) {
   const real = (id) => cat.byId[id].rating;
   const val = (r) => real(r.itemId) + (r.boost || 0);
   const ph = room.phase;
+
+  if (ph === 'prep') {
+    if (h.prepReady(p)) return null;
+    const bad = DISLIKE.find((k) => h.hand(p).includes(k) && h.swappable(p, k));
+    return bad && hash(p.id, room.gameNo, 'hazırlık') < 0.7 ? ['swapCard', { key: bad }] : ['ready'];
+  }
 
   if (ph === 'auction') {
     const a = room.auction;
@@ -118,8 +140,10 @@ function decide(room, p, h) {
     if (a?.state === 'bidding') {
       const c = playCard(room, p, h, false) || playCard(room, p, h, true);
       if (c) return ['card', { key: c[0], target: c[1] }];
+      const lie = suspects(room, p, h);
+      if (lie) return lie;
     }
-    if (!a || a.state !== 'bidding' || a.status[p.id] !== 'in' || (a.bidder === p.id && a.mode !== 'duel')) return null;
+    if (!a || a.state !== 'bidding' || a.status[p.id] !== 'in' || (h.lead(p) && a.mode !== 'duel')) return null;
     if (a.sealed[p.id] != null) return null;
     const left = Math.max(1, h.size - p.roster.length);
     if (h.on('loan') && !p.loan && p.budget <= rules.loan.limit && left >= 2 && hash(p.id, 'loan', room.gameNo) < st.loan) return ['loan'];
@@ -142,6 +166,8 @@ function decide(room, p, h) {
     if (a.mode === 'sealed') return ['seal', { amount: est < 75 && passes > 0 ? 0 : Math.min(p.budget, Math.max(est >= 75 ? 1 : 0, Math.round(max * (0.6 + hash(p.id, a.n, 'seal') * 0.35)))) }];
     // Ters artırma: fiyat gözden çıkardığına inince basar.
     if (a.mode === 'reverse') return est < 78 && passes > 0 ? ['pass'] : est < 75 ? null : h.price <= Math.max(max, passes || !p.budget ? 0 : 1) ? ['grab', {}] : null;
+    // Gözü bağlıysa fiyatı bilmeden bir kez yüksek dener; tutmazsa bekler.
+    if (h.dark(p)) return est < 78 ? ['pass'] : max >= 1 ? ['bid', { amount: Math.max(1, Math.round(max * (0.5 + hash(p.id, a.n, 'körebe') * 0.4))) }] : null;
     // Zayıf kartta pas hakkını harcar; sonradan daha iyisi çıkabilir.
     if (high === 0 && est < 78 && passes > 0) return ['pass'];
     const min = high + h.step();

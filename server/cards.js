@@ -3,9 +3,86 @@
 // rounds: kullanılabildiği turlar; seated: false ise yarıştan çekilen de kullanabilir; min: en az kaç kişilik oyunda dağıtılır;
 // targets: seçilebilecek rakipler; options: seçilebilecek diğer şeyler [{ id, label }];
 // ok: kategoriye uygun mu; secret: kullanıldığı an kimsenin ekranında bir şey değişmez; block: engel varsa sebebi; use: etkisi (hedefi döndürür).
-// next: etkisi sıradaki karttadır. Yeni kart eklemek için bu tabloya bir satır yeter; fiyat ve görünüm etkileri game.js içindedir.
+// next: etkisi sıradaki karttadır. Fiyat ve görünüm etkileri game.js içindedir.
+// Yeni kart: etkisi aşağıdaki tabloya, sınıfı ve etkileşim kuralları META tablosuna yazılır.
 const RULES = {
   raise: 5, hammer: 3000, poison: -10, doping: 5, dice: 6, bomb: -5, force: 3, step: 5, fake: 5, puff: 5,
+};
+// Kart sınıfları. Dağıtım ve kart değiştirme sınıfa göre yapılır.
+const CLASSES = {
+  ekonomi: { name: 'Ekonomi', icon: '💰' },
+  saldiri: { name: 'Saldırı', icon: '⚔️' },
+  savunma: { name: 'Savunma', icon: '🛡️' },
+  bilgi: { name: 'Bilgi', icon: '👁️' },
+  risk: { name: 'Risk', icon: '🎲' },
+  blof: { name: 'Blöf', icon: '🎭' },
+};
+// Başlangıç eli: her satırda, sayılan sınıflardan n kart gelir. Uygun kart yoksa eldeki türden (joker ya da blöf) başka kart gelir.
+const DEAL = [
+  { from: ['ekonomi'], n: 1 },
+  { from: ['saldiri'], n: 1 },
+  { from: ['savunma', 'bilgi', 'risk'], n: 1 },
+  { from: ['blof'], n: 3 },
+];
+// cls: sınıfı; short: kartın üstündeki kısa yazı; when: ne zaman kullanılır (kesin kontrol rounds, seated, min ve block alanlarındadır);
+// mix: başka kart ya da kuralla karşılaşınca ne olur. Mevcut etkileri anlatır, değiştirmez.
+const META = {
+  half: { cls: 'ekonomi', short: 'Kazanırsan yarı fiyat', when: 'Yarıştayken',
+    mix: { coin: 'Önce yarı fiyat, sonra para atılır.', raise: 'Kabartma yarıya inmez, sonra eklenir.' } },
+  raise: { cls: 'ekonomi', short: 'Öndeki alırsa $5 fazla öder', when: 'Bir rakip öndeyken',
+    mix: { half: 'Yarı fiyattan sonra eklenir.', coin: 'Para atıldıktan sonra eklenir.', fbid: 'Kart öncekine kalırsa ona geçmez.', escape: 'Kart öncekine kalırsa ona geçmez.' } },
+  big: { cls: 'ekonomi', short: 'Teklifler en az $5 artar', when: 'Açık teklifte',
+    mix: { force: 'Sen al da en az $5 artırır.', big: 'İkinci kez kullanılamaz.' } },
+  doping: { cls: 'ekonomi', short: 'Satıştaki kart +5 puan', when: 'Yarıştayken',
+    mix: { poison: 'Toplanır.', dice: 'Toplanır.', bomb: 'Toplanır.', doping: 'İki kişi yaparsa bir kez sayılır.', swap: 'Yeni gelen karta geçer.' } },
+  mute: { cls: 'saldiri', short: 'Rakip teklif veremez', when: 'Yarıştayken',
+    mix: { back: 'Susturulan geri dönemez.', fpass: 'Çekilmiş görünen seçilemez.', escape: 'Öndeki kaçsa da susturulamaz.' } },
+  force: { cls: 'saldiri', short: 'Teklifi rakibin üstüne at', when: 'Açık teklifte',
+    mix: { big: 'En az büyük oyna kadar artırır.', fbid: 'Sahte teklifin üstüne gerçek teklif koyar.' } },
+  poison: { cls: 'saldiri', short: 'Satıştaki kart −10 puan', when: 'Her ihalede',
+    mix: { poison: 'İki kişi zehirlerse bir kez sayılır.', doping: 'Toplanır.', dice: 'Toplanır.', bomb: 'Toplanır.', swap: 'Yeni gelen karta geçer.' } },
+  bomb: { cls: 'saldiri', short: 'Rakibin ilk kartı −5 puan', when: 'Her ihalede',
+    mix: { bomb: 'Aynı kişide birden çok bomba bir kez sayılır.', poison: 'Toplanır.', doping: 'Toplanır.', dice: 'Toplanır.' } },
+  blind: { cls: 'saldiri', short: 'Rakip fiyatı göremez', when: 'Açık teklifte',
+    mix: { yalan: 'Gözü bağlı olan suçlama yapamaz.' } },
+  redcard: { cls: 'saldiri', short: 'Rakip sıradakine giremez', when: 'Sırada kart varken',
+    mix: { redcard: 'Aynı kişiye iki kez verilmez; kimse kalmıyorsa ceza sayılmaz.' } },
+  grabcard: { cls: 'saldiri', short: 'Rakipten bir kart çal', when: 'Her ihalede',
+    mix: { grabcard: 'Sende olan kart çalınmaz.' } },
+  pass: { cls: 'savunma', short: '+1 pas hakkı', when: 'Her ihalede',
+    mix: { towheel: 'Zorla açılan çarktan kurtarmaz.' } },
+  back: { cls: 'savunma', short: 'Çekildiğin ihaleye dön', when: 'Çekildikten sonra',
+    mix: { mute: 'Susturulduysan dönemezsin.', blind: 'Körebe sürer.' } },
+  hammer: { cls: 'savunma', short: 'Kalan süre 3 saniye', when: 'Teklif varken',
+    mix: { back: 'Geri dönüş süreyi yine uzatır.', force: 'Yeni teklif sayılır, süre uzar.' } },
+  scope: { cls: 'bilgi', short: 'Sıradakini gör', when: 'Sırada kart varken',
+    mix: { swap: 'Değiştir kullanılırsa bilgi silinir.', disguise: 'Dürbün gerçeği gösterir.' } },
+  lens: { cls: 'bilgi', short: 'Puan aralığını gör', when: 'Her ihalede',
+    mix: { swap: 'Değiştir kullanılırsa bilgi silinir.', poison: 'Zehir, doping ve zar aralığa girmez.' } },
+  coin: { cls: 'risk', short: 'Ya bedava ya iki katı', when: 'Yarıştayken',
+    mix: { half: 'Yarı fiyattan sonra atılır.', raise: 'Kabartma en son eklenir.' } },
+  dice: { cls: 'risk', short: 'Puan ±6 rastgele oynar', when: 'Her ihalede',
+    mix: { dice: 'Birden çok zar toplanır.', poison: 'Toplanır.', doping: 'Toplanır.', bomb: 'Toplanır.' } },
+  swap: { cls: 'risk', short: 'Kart gider, sıradaki gelir', when: 'Sırada kart varken',
+    mix: { scope: 'Eski bilgi silinir.', lens: 'Eski bilgi silinir.', disguise: 'Sıradakine kurulan perde onunla gelir.', yalan: 'Teklif aynı kaldığı için suçlama sürer.' } },
+  towheel: { cls: 'risk', short: 'İhale iptal, kart çarka', when: 'İki kişi varken',
+    mix: { fbid: 'Teklifler boşa gider.', yalan: 'İhale iptal sayılır, suçlama hakkı geri verilir.' } },
+  fspy: { cls: 'blof', short: 'Puana bakmış görün', when: 'Casus hakkın varken',
+    mix: { fcash: 'Görünen paradan casus ücreti de düşer.', swap: 'Değiştir kullanılırsa silinir.' } },
+  fbid: { cls: 'blof', short: 'Almadan $5 yükselt', when: 'Bir rakip öndeyken',
+    mix: { duel: 'Sahte teklif düello başlatmaz.', escape: 'Üst üste gelirse gerçek teklife kadar geri gidilir.', yalan: 'Teklif öndeyken yakalanabilir.' } },
+  fpass: { cls: 'blof', short: 'Çekilmiş görün', when: 'Önde değilken',
+    mix: { mute: 'Rakip seni susturamaz.', back: 'Gerçekte yarıştasın, geri dönmen gerekmez.' } },
+  fcash: { cls: 'blof', short: 'Paranı yanlış göster', when: 'Her ihalede',
+    mix: { fspy: 'Etkiler toplanır.', fbid: 'Öndeyken en az teklifin kadar paran görünür.' } },
+  puff: { cls: 'blof', short: 'Teklifin $5 fazla görünsün', when: 'Sen öndeyken',
+    mix: { duel: 'Düello başlarsa şişirilen fiyat gerçek olur.', yalan: 'Şişirme sürerken yakalanabilir.' } },
+  escape: { cls: 'blof', short: 'Öndeyken gizlice kaç', when: 'Sen öndeyken',
+    mix: { fbid: 'Üst üste gelirse gerçek teklife kadar geri gidilir.', yalan: 'Kaçıştan sonra yakalanabilir; önceki suçlamayı doğru yapmaz.' } },
+  disguise: { cls: 'blof', short: 'Sıradakini başkası göster', when: 'Sırada kart varken', mix: { hide: 'Kutu üstün gelir.', fog: 'Sahte kişinin adı da gizlenir.' } },
+  hide: { cls: 'blof', short: 'Sıradakini kutuya sakla', when: 'Sırada kart varken', mix: { disguise: 'Kutu üstün gelir.', fog: 'Kutu üstün gelir.', golden: 'Kutu üstün gelir.' } },
+  fog: { cls: 'blof', short: 'Sıradakinin adını gizle', when: 'Sırada kart varken', mix: { hide: 'Kutu üstün gelir.', golden: 'Bilgi satırında efsane yazar.' } },
+  golden: { cls: 'blof', short: 'Sıradakini efsane göster', when: 'Sırada kart varken', mix: { hide: 'Kutu üstün gelir.', disguise: 'Sahte kişi efsane görünür.' } },
 };
 const OPEN = ['open', 'mystery'];
 const ALL = [...OPEN, 'sealed', 'duel', 'reverse'];
@@ -227,6 +304,13 @@ module.exports = (g) => {
     },
   };
   for (const b of Object.values(bluffs)) b.bluff = true;
-  return { ...jokers, ...bluffs };
+  // YALAN ile yakalanabilen blöfler: öndeki teklif şu an bu blöfle mi ayakta? (sadece sunucuda, suçlama anında bakılır)
+  const faked = (key) => (a) => !!a.bids.at(-1)?.fake && !!a.lies?.some((x) => x.key === key && x.pid === a.bidder);
+  bluffs.fbid.caught = faked('fbid');
+  bluffs.escape.caught = faked('escape');
+  bluffs.puff.caught = (a) => a.puff?.pid === a.bidder && g.shownHigh(a, null) !== a.high;
+  const all = { ...jokers, ...bluffs };
+  for (const [k, c] of Object.entries(all)) Object.assign(c, META[k]);
+  return all;
 };
-module.exports.RULES = RULES;
+Object.assign(module.exports, { RULES, CLASSES, DEAL });

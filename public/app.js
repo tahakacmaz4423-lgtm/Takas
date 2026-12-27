@@ -47,6 +47,8 @@
   addEventListener('hashchange', () => { if (/^#tv/i.test(location.hash) !== !!tv) location.reload(); });
   let spyArm = null; // casus düğmesine ilk dokunuş (yanlışlıkla $10 gitmesin)
   let cardArm = null; // açık duran ihale kartı: { n, key }
+  let prepSel = null; // kart hazırlığında açık duran kart
+  let lieArm = null; // YALAN düğmesine ilk dokunuş: { bid, t }. Teklif değişirse onay düşer.
   let penDraft = null; // lobide yazılmakta olan ceza
 
   // ---------- ses ve titreşim ----------
@@ -158,7 +160,7 @@
     const pa = prev.auction;
     const B = st.settings.budget;
     if (st.phase !== prev.phase) {
-      if (prev.phase === 'lobby' && ['auction', 'draft'].includes(st.phase)) return Spiker.say('hosgeldin', 4);
+      if (prev.phase === 'lobby' && ['prep', 'auction', 'draft'].includes(st.phase)) return Spiker.say('hosgeldin', 4);
       const k = { crisis: 'kriz', reveal: 'puanlar', trade: 'takas', joker: 'joker' }[st.phase];
       if (k) return Spiker.say(k, 4);
     }
@@ -246,7 +248,7 @@
     if (helpFor && helpFor !== S.phase) helpFor = null;
     Spiker.load();
     try { soundsFor(prev, st); announce(prev, st); } catch {}
-    if (S.phase !== lastPhase) { protectSel = new Set(); capSel = null; protTab = 'cap'; tradeSel = {}; jokerSel = {}; lastPhase = S.phase; window.scrollTo(0, 0); }
+    if (S.phase !== lastPhase) { protectSel = new Set(); capSel = null; protTab = 'cap'; tradeSel = {}; jokerSel = {}; prepSel = null; lastPhase = S.phase; window.scrollTo(0, 0); }
     if (S.phase !== 'final') stopShow();
     render();
     syncDuel(prev);
@@ -390,14 +392,24 @@
     const hits = (a.hits || []).map(pl).filter(Boolean);
     const hitLine = hits.length ? `<div class="shit">🎯 ${hits.map((p) => (p.id === S.me ? 'Sen' : esc(p.name))).join(', ')} fiyatı bildi: +$${S.rules.guessPrize}</div>` : '';
     soldBox.style.setProperty('--w', w.color);
-    soldBox.innerHTML = `<div class="sburst"></div><div class="scard"><div class="gavel">🔨</div>${face(a.item, 'photo mid')}
+    soldBox.innerHTML = `<div class="sburst"></div><div class="scard ${a.accuse.length ? 'many' : ''}"><div class="gavel">🔨</div>${face(a.item, 'photo mid')}
       <div class="sname">${esc(a.item.name)}</div><div class="sword">SATILDI!</div><div class="sprice">${pay ? `<s>$${r.price}</s> $${r.paid}` : `$${r.price}`}</div>${extras ? `<div class="spay">${extras}</div>` : ''}
-      <div class="swho">${dot(w)} ${mine ? 'Senin oldu!' : esc(w.name)}</div>${a.fx.length ? `<div class="spoison ${fxSum(a) > 0 ? 'good' : ''}">${fxText(a)}</div>` : ''}${a.lies.length ? `<div class="spoison lie">${lieText(a)}</div>` : ''}${bids}${hitLine}</div>`;
+      <div class="swho">${dot(w)} ${mine ? 'Senin oldu!' : esc(w.name)}</div>${a.fx.length ? `<div class="spoison ${fxSum(a) > 0 ? 'good' : ''}">${fxText(a)}</div>` : ''}${a.lies.length ? `<div class="spoison lie">${lieText(a)}</div>` : ''}${accuseRows(a)}${bids}${hitLine}</div>`;
     if (fxSum(a) < 0) setTimeout(() => Sound.poison(), 700);
+    a.accuse.forEach((x, i) => setTimeout(() => { if (S?.auction?.n === a.n) Sound.stamp(x.truth); }, 1500 + i * 350));
     soldBox.hidden = false;
     clearTimeout(soldT);
-    soldT = setTimeout(() => (soldBox.hidden = true), (a.fx.length || a.flip ? 3400 : 2500) + (a.lies.length ? 1300 : 0));
+    soldT = setTimeout(() => (soldBox.hidden = true), (a.fx.length || a.flip ? 3400 : 2500) + (a.lies.length ? 1300 : 0) + (a.accuse.length ? 1500 : 0));
   }
+  // YALAN sonucu: solda suçlayan, sağda suçlanan; para ödeyenden alana uçar. Sadece transform/opacity canlanır.
+  const accuseRows = (a) => a.accuse.map((x, i) => {
+    const side = (id) => `<span class="lp">${dot(pl(id) || { color: '#888' })}<b>${cardWho(id, 'Sen')}</b></span>`;
+    const res = x.void ? 'İPTAL' : x.truth ? 'YAKALADI!' : 'YANILDI!';
+    const money = x.void ? '<small>hak geri verildi</small>' : x.paid ? `<i class="fly ${x.truth ? 'left' : 'right'}">💵 $${x.paid}</i>` : '<small>ödeyecek parası yok</small>';
+    return `<div class="lrow ${x.void ? 'void' : x.truth ? 'ok' : 'no'}" style="--i:${i}">${side(x.by)}<span class="lmid"><b>${res}</b>${money}</span>${side(x.of)}</div>`;
+  }).join('');
+  // Aynı sonucun kart altındaki düz yazısı (gösteri kapanınca okunur).
+  const accuseText = (a) => a.accuse.map((x) => `<small>🫵 <b>${cardWho(x.by, 'Sen')}</b> → ${cardWho(x.of, 'sen')}: ${x.void ? 'ihale iptal, suçlama düştü, hak geri verildi' : `${x.truth ? 'YALANI yakaladı' : 'yanıldı, teklif gerçekti'}${x.paid ? `, $${x.paid} ${cardWho(x.truth ? x.by : x.of, 'sana')}${(x.truth ? x.by : x.of) === S.me ? '' : ' aldı'}` : ', ödeyecek para yoktu'}`}</small>`).join('');
 
   // İhale jokeri duyurusu: üstten inen kısa bant. Zehir burada duyurulmaz, kayıt birine gidince açıklanır.
   const noteBox = document.createElement('div');
@@ -446,8 +458,9 @@
     }
     // Çarkla gittiyse ya da kimse almadıysa gizliler burada açıklanır (satışta SATILDI kartında yazar).
     if (!['given', 'discarded'].includes(a.state) || pa.state === a.state) return;
-    if (a.fx.length) { cardNote(`<span>${fxText(a)}</span>`, 'bad'); if (fxSum(a) < 0) Sound.poison(); }
-    else if (a.lies.length) cardNote(`<span>${lieText(a)}</span>`, 'lie');
+    const acc = a.accuse.length ? accuseText(a) : '';
+    if (a.fx.length) { cardNote(`<span>${fxText(a)}${acc}</span>`, 'bad'); if (fxSum(a) < 0) Sound.poison(); }
+    else if (a.lies.length || acc) cardNote(`<span>${a.lies.length ? lieText(a) : ''}${acc}</span>`, 'lie');
   }
   // Bu ihalede açıktan kullanılan jokerler: kartın altında durur.
   const lotTag = (a) => `<span class="pos lottag">${a.lot.bluff ? '🎭 BLÖF' : '🎴 JOKER'} İHALESİ</span>`;
@@ -461,6 +474,67 @@
     fspy: '🕵️ Rakipler puana baktığını sanıyor.', fpass: '😴 Rakipler çekildiğini sanıyor. Teklif verirsen anlarlar.',
     fbid: '💰 Teklifin sahte. Kimse geçmezse kart önceki teklif verene kalır.', escape: '🏃 Kaçtın. Kimse geçmezse kart önceki teklif verene kalır.',
   };
+  const clsTag = (J) => `<span class="ktag k-${J.cls}">${S.cardClasses[J.cls].icon} ${esc(S.cardClasses[J.cls].name)}</span>`;
+
+  // Kart hazırlığı: 15 saniye. Karta dokununca açıklaması ve "Değiştir" açılır; hazır olunca beklenir.
+  function renderPrep() {
+    const P = S.prep;
+    const on = me().ready;
+    const sw = P.swapped;
+    const J = (k) => S.cardInfo[k];
+    const sel = S.myCards.find((c) => c.key === prepSel);
+    const tile = (c) => `<button class="pcard k-${J(c.key).cls} ${J(c.key).bluff ? 'bluff' : ''} ${sel === c ? 'sel' : ''} ${sw?.to === c.key ? 'fresh' : ''}" data-prep="${c.key}" aria-pressed="${sel === c}"><em>${esc(S.cardClasses[J(c.key).cls].name)}</em><i>${J(c.key).icon}</i><b>${esc(J(c.key).name)}</b><small>${esc(J(c.key).short)}</small></button>`;
+    const row = (bluff) => `<div class="prow2">${S.myCards.filter((c) => c.bluff === bluff).map(tile).join('')}</div>`;
+    const why = on ? '' : sw ? 'Değiştirme hakkını kullandın.' : 'Bu sınıfta başka kart yok, hakkın duruyor.';
+    const info = sel
+      ? `<div class="cpanel k-${J(sel.key).cls}"><b>${J(sel.key).icon} ${esc(J(sel.key).name)} ${clsTag(J(sel.key))}</b><small>${esc(J(sel.key).desc)}</small><small>⏳ ${esc(J(sel.key).when)} kullanılır.</small>${sel.swap ? `<button class="gold wide" data-swapcard="${sel.key}">🔄 Değiştir (ücretsiz, 1 kez)</button>` : why ? `<p class="why">${why}</p>` : ''}</div>`
+      : `<p class="muted ptip">${sw ? `🔄 ${esc(J(sw.from).name)} gitti, <b>${esc(J(sw.to).name)}</b> geldi.` : 'Karta dokun, ne yaptığını gör. Bir kartını aynı sınıftan başka biriyle değiştirebilirsin.'}</p>`;
+    return `${header('Kart hazırlığı')}
+      <div class="prepbar"><b>İlk ihaleye <span id="psec">${Math.max(0, Math.ceil((P.deadline - Date.now() - offset) / 1000))}</span> sn</b><small>Kartlarını sadece sen görürsün</small><div class="timer"><i id="tbar"></i></div></div>
+      <h3 class="ph">🎴 Jokerlerin</h3>${row(false)}
+      <h3 class="ph">🎭 Blöflerin</h3>${row(true)}
+      ${info}
+      <div class="prepgo"><div class="rdots">${S.players.filter((p) => !p.left).map((p) => `<span class="${p.ready ? 'rdy' : ''}" aria-label="${esc(p.name)} ${p.ready ? 'hazır' : 'bekleniyor'}">${dot(p)}${p.ready ? '✓' : '…'}</span>`).join('')}</div><button class="primary wide bigbtn" data-act="ready" ${on ? 'disabled' : ''}>${on ? 'Diğerleri bekleniyor…' : 'Hazırım'}</button></div>`;
+  }
+
+  // YALAN düğmesi: "Çekil"in yanında, başparmağın altında durur (çekilenlerde tek başına). Her teklifte aynı görünür;
+  // teklifin blöf olup olmadığı telefona gelmez. İlk dokunuş sorar, ikincisi suçlar.
+  const lieBox = document.createElement('div');
+  lieBox.id = 'liebox';
+  lieBox.hidden = true;
+  let lieHtml = '';
+  function syncLie() {
+    const a = !tv && S?.phase === 'auction' && S.auction;
+    const done = a && a.mine?.accused;
+    const show = a && S.myLies != null && a.state === 'bidding' && !a.lot && (done || (['open', 'mystery'].includes(a.mode) && a.bidder && a.bidder !== S.me && a.bidId != null));
+    if (!show || lieArm?.bid !== a.bidId) lieArm = null;
+    lieBox.hidden = !show;
+    const slot = show && $('#lieslot');
+    if (!slot) return;
+    slot.append(lieBox);
+    slot.parentElement.classList.toggle('armed', !!lieArm); // onay açıkken yanındaki "Çekil" gizlenir, yanlış basılmaz
+    const who = pl(done ? done.of : a.bidder);
+    const html = done ? `<p>🤫 ${esc(who?.name)} için YALAN dedin. Sonuç ihale bitince.</p>`
+      : lieArm ? `<button class="liebtn arm" data-lie="${a.bidId}"><b>Emin misin? Tekrar dokun</b><small>${esc(who?.name)} · $${a.high} blöf mü? Yanılırsan $${S.rules.lie.prize} ödersin</small></button>`
+        : `<button class="liebtn" data-lie="${a.bidId}" ${S.myLies < 1 ? 'disabled' : ''} aria-label="${esc(who?.name)} blöf yapıyor de, ${S.myLies} hakkın var"><b>🫵 YALAN!</b><small>${S.myLies} hak</small></button>`;
+    if (html !== lieHtml) { lieHtml = html; lieBox.innerHTML = html; }
+  }
+  lieBox.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled || !S?.auction) return;
+    const bid = Number(b.dataset.lie);
+    if (lieArm?.bid === bid) {
+      if (Date.now() - lieArm.t < 350) return; // hızlı çift dokunuş onay sayılmaz
+      lieArm = null;
+      send('accuse', { bid }).then((ok) => { if (ok) Sound.card(); });
+      syncLie();
+      return;
+    }
+    const arm = (lieArm = { bid, t: Date.now() });
+    syncLie();
+    setTimeout(() => { if (lieArm === arm) { lieArm = null; syncLie(); } }, 3500);
+  });
+
   // Eldeki kartlar: üst sıra jokerler, alt sıra blöfler. Dokununca açıklaması ve kullanma düğmesi açılır.
   function handBox(a) {
     if (a.state !== 'bidding') return '';
@@ -494,12 +568,12 @@
         : c.targets ? `<div class="ctargets">${c.targets.map((id) => `<button class="ghost" ${use} data-ct="${esc(id)}">${dot(pl(id))} ${esc(pl(id).name)}</button>`).join('')}</div>`
           : c.options ? `<div class="ctargets">${c.options.map((o) => `<button class="ghost" ${use} data-ct="${esc(o.id)}">${esc(o.label)}</button>`).join('')}</div>`
             : `<button class="gold wide" ${use}>${c.key === 'raise' && !a.blind ? `Kullan → ${esc(pl(a.bidder)?.name || '')}` : c.bluff ? 'Blöf yap' : 'Kullan'}</button>`;
-      return `<div class="cpanel"><b>${J.icon} ${esc(J.name)}</b><small>${esc(J.desc)}</small>${go}</div>`;
+      return `<div class="cpanel k-${J.cls}"><b>${J.icon} ${esc(J.name)} ${clsTag(J)}</b><small>${esc(J.desc)}</small>${go}</div>`;
     };
     const row = (bluff) => {
       const list = hand.filter((c) => c.bluff === bluff);
       if (!list.length) return '';
-      return `<div class="chand ${bluff ? 'bluff' : ''}"><em>${bluff ? '🎭 Blöflerin' : '🎴 Jokerlerin'}</em>${list.map((c) => `<button class="${c.block ? 'off' : ''} ${armed === c ? 'arm' : ''}" data-card="${c.key}" aria-disabled="${!!c.block}"><i>${S.cardInfo[c.key].icon}</i><span>${esc(S.cardInfo[c.key].name)}</span></button>`).join('')}</div>${armed && armed.bluff === bluff ? panelOf(armed) : ''}`;
+      return `<div class="chand ${bluff ? 'bluff' : ''}"><em>${bluff ? '🎭 Blöflerin' : '🎴 Jokerlerin'}</em>${list.map((c) => `<button class="k-${S.cardInfo[c.key].cls} ${c.block ? 'off' : ''} ${armed === c ? 'arm' : ''}" data-card="${c.key}" aria-disabled="${!!c.block}"><i>${S.cardInfo[c.key].icon}</i><span>${esc(S.cardInfo[c.key].name)}</span></button>`).join('')}</div>${armed && armed.bluff === bluff ? panelOf(armed) : ''}`;
     };
     if (a.lot || (!hand.length && !notes)) return ''; // kart ihalesinde kart kullanılmaz
     return `<div class="cardbox">${notes}${row(false)}${row(true)}</div>`;
@@ -644,7 +718,7 @@
 
   function steps() {
     const total = S.category.slots.length;
-    const after = !['auction', 'draft', 'reveal', 'crisis'].includes(S.phase);
+    const after = !['prep', 'auction', 'draft', 'reveal', 'crisis'].includes(S.phase);
     return `<div class="steps">${S.category.slots.map((s, i) => `<i class="${after || i < S.stageIndex ? 'done' : i === S.stageIndex ? 'cur' : ''}" title="${esc(s.label)}"></i>`).join('')}<i class="${after ? 'cur' : ''}"></i></div>`;
   }
 
@@ -678,9 +752,9 @@
 
   function render() {
     if (tv) return renderTv();
-    if (!S) { syncReact(); return renderHome(); }
+    if (!S) { syncReact(); syncLie(); return renderHome(); }
     setTheme(S.category.theme);
-    const fn = { lobby: renderLobby, crisis: renderCrisis, auction: renderAuction, draft: renderDraft, reveal: renderReveal, protect: renderProtect, trade: renderTrade, tradeResult: renderTradeResult, joker: renderJoker, jokerResult: renderJokerResult, final: renderFinal }[S.phase];
+    const fn = { lobby: renderLobby, prep: renderPrep, crisis: renderCrisis, auction: renderAuction, draft: renderDraft, reveal: renderReveal, protect: renderProtect, trade: renderTrade, tradeResult: renderTradeResult, joker: renderJoker, jokerResult: renderJokerResult, final: renderFinal }[S.phase];
     // Ceza yazarken başkası katılırsa ekran yenilenir: yazı ve imleç korunur.
     const typing = document.activeElement?.id === 'pen' ? document.activeElement.selectionStart : null;
     app.innerHTML = fn();
@@ -688,6 +762,7 @@
     syncWheel();
     syncPenalty();
     syncReact();
+    syncLie();
   }
 
   // Kategori düğmelerinin simgesi temadan gelir.
@@ -795,7 +870,7 @@
   function poolBox() {
     const all = Object.values(S.cardInfo).filter((c) => !isReverse() || c.reverse);
     const part = (title, list) => `<h4>${title} (${list.length})</h4><ul>${list.map((c) => `<li><i>${c.icon}</i><span><b>${esc(c.name)}</b><small>${esc(c.desc)}</small></span></li>`).join('')}</ul>`;
-    return `<details class="panel rulesbox poolbox" ${poolOpen ? 'open' : ''}><summary><h3>🎴 Kart havuzu (${all.length})</h3><small class="muted">dokun, aç</small></summary>${part('🎴 Jokerler', all.filter((c) => !c.bluff))}${part('🎭 Blöfler', all.filter((c) => c.bluff))}</details>`;
+    return `<details class="panel rulesbox poolbox" ${poolOpen ? 'open' : ''}><summary><h3>🎴 Kart havuzu (${all.length})</h3><small class="muted">dokun, aç</small></summary>${Object.entries(S.cardClasses).map(([id, k]) => part(`<span class="ktag k-${id}">${k.icon} ${esc(k.name)}</span>`, all.filter((c) => c.cls === id))).join('')}</details>`;
   }
   app.addEventListener('toggle', (e) => { if (e.target.classList?.contains('poolbox')) poolOpen = e.target.open; }, true);
 
@@ -846,7 +921,8 @@
         ${!isDraft() ? `<li>🎯 <b>Kaça gider?</b>: teklif veremediğin turda son fiyatı tahmin et, tam bilirsen $${S.rules.guessPrize} kazan.</li>` : ''}
         ${!isDraft() && S.settings.extras.loan ? `<li>🦈 <b>Tefeci</b>: paran $${S.rules.loan.limit} ve altına inince bir kez $${S.rules.loan.amount} borç alabilirsin. Finalde ortalamandan ${S.rules.loan.cost} düşer.</li>` : ''}
         ${!isDraft() && S.settings.extras.crisis ? '<li>🌪️ <b>Kriz kartı</b>: tur başlarken herkesi etkileyen bir olay çıkabilir.</li>' : ''}
-        ${!isDraft() && S.settings.extras.cards ? `<li>🎴 <b>İhale kartları</b>: oyun başında herkese gizlice rastgele ${S.rules.cardCount} joker ve ${S.rules.cardCount} blöf gelir, her oyunda değişir. Bir ihalede en çok 1 joker ve 1 blöf kullanırsın. Blöfler ihale bitince ortaya çıkar. Hepsi aşağıda.</li><li>🛒 <b>Kart ihalesi</b>: arada bir ekstra joker ya da blöf satışa çıkar, kazanan eline alır. Jokerin ne olduğu görünür, blöfü sadece alan görür. Pas hakkı harcanmaz.</li>` : ''}
+        ${!isDraft() && S.settings.extras.cards ? `<li>🎴 <b>İhale kartları</b>: oyun başında herkese gizlice ${S.rules.cardCount} joker (1 ekonomi, 1 saldırı, 1 savunma/bilgi/risk) ve ${S.rules.cardCount} blöf gelir. İlk ihaleden önce 15 saniyede bir kartını aynı sınıftan başkasıyla değiştirebilirsin. Bir ihalede en çok 1 joker ve 1 blöf kullanırsın. Blöfler ihale bitince ortaya çıkar. Hepsi aşağıda.</li><li>🛒 <b>Kart ihalesi</b>: arada bir ekstra joker ya da blöf satışa çıkar, kazanan eline alır. Jokerin ne olduğu görünür, blöfü sadece alan görür. Pas hakkı harcanmaz.</li>` : ''}
+        ${S.rules.lie ? `<li>🫵 <b>YALAN</b>: öndeki teklifin Sahte teklif, Şişirme ya da Kaçış olduğunu düşünüyorsan suçla. Oyun boyunca ${S.rules.lie.count} hak. Haklıysan ondan $${S.rules.lie.prize} alırsın, yanılırsan ona ödersin. Sonuç ihale bitince açıklanır; kapalı zarf, düello ve kart ihalesinde yoktur.</li>` : ''}
         <li>${CAP} <b>Kaptan</b>: korumadan önce bir kaptan seçersin, ortalamada iki kez sayılır. Kaptanlar takasta herkese açılır; takasla ya da hırsızla giderse bonusun da gider.</li>
         <li>En son jokerler: herkese rastgele 2 joker gelir (+10 ${RL()}, ücretsiz iade, sabotaj −8, hırsız${S.category.layout ? ', hat güçlendirme' : ''}).</li>
         <li>Oyun sırasında üstteki "Oyundan çık" ile ayrılabilirsin; diğerleri sensiz devam eder.</li>
@@ -929,6 +1005,7 @@
 
     if (a.fx.length) banner += `<div class="banner poisoned ${fxSum(a) > 0 ? 'good' : ''}">${fxText(a)}</div>`;
     if (a.lies.length) banner += `<div class="banner poisoned lie">${lieText(a)}</div>`;
+    if (a.accuse.length) banner += `<div class="banner poisoned liar">${accuseText(a)}</div>`;
 
     let controls = '';
     if (a.state === 'bidding' && sealed) {
@@ -955,7 +1032,7 @@
           ${can ? `${amountPad()}<button class="primary bigbtn" data-seal="${draft}">Gizli teklif: $${draft}</button>` : '<p class="muted" style="text-align:center">Bütçen bu teklifi geçmeye yetmiyor.</p>'}
           <button class="ghost" data-seal="${lead ? a.high : 0}">${lead ? `$${a.high} yeter, artırma` : 'Çekil'}</button></div>`;
     } else if (a.state === 'bidding') {
-      if (st !== 'in') controls = (a.banned.includes(S.me) ? '<div class="banner gone">⛔ Kırmızı kart gördün, bu ihaleye giremezsin.</div>' : '') + guessBox(a);
+      if (st !== 'in') controls = (a.banned.includes(S.me) ? '<div class="banner gone">⛔ Kırmızı kart gördün, bu ihaleye giremezsin.</div>' : '') + '<div class="passrow"><div id="lieslot"></div></div>' + guessBox(a);
       else if (a.bidder === S.me) controls = `<div class="banner sold">En yüksek teklif sende: $${a.high}</div>`;
       else {
         const canBid = m.budget >= low;
@@ -963,7 +1040,7 @@
         controls = `<div class="controls">
           ${canBid ? `${amountPad()}
           <div class="bidrow"><button class="primary bigbtn" data-bid="${draft}">Teklif ver: $${draft}</button>${a.blind ? '' : `<button class="gold bigbtn quick" data-bid="${low}"><small>Hızlı</small>$${low}</button>`}</div>${a.step > 1 ? `<p class="muted" style="text-align:center;margin:0;font-size:13px">📈 Büyük oyna: teklifler en az $${a.step} artar.</p>` : ''}` : '<p class="muted" style="text-align:center">Bütçen bu teklifi geçmeye yetmiyor.</p>'}
-          <button class="ghost" data-act="pass">${passLabel}</button></div>`;
+          <div class="passrow"><button class="ghost" data-act="pass">${passLabel}</button><div id="lieslot"></div></div></div>`;
       }
     }
     if (a.state === 'bidding') controls = loanBtn() + controls + handBox(a);
@@ -1407,7 +1484,7 @@
     setTheme(S.category.theme);
     const a = S.auction;
     const slot = curSlot();
-    const wait = { protect: ['Kaptan ve koruma', 'Telefonundan kaptanını ve koruyacaklarını seç.'], trade: ['Takas zamanı', 'Telefonundan kimi istediğini seç.'], joker: ['Jokerler', 'Telefonundan jokerlerini kullan.'] }[S.phase];
+    const wait = { prep: ['Kart hazırlığı', 'Telefonundan kartlarına bak, hazır olunca bas.'], protect: ['Kaptan ve koruma', 'Telefonundan kaptanını ve koruyacaklarını seç.'], trade: ['Takas zamanı', 'Telefonundan kimi istediğini seç.'], joker: ['Jokerler', 'Telefonundan jokerlerini kullan.'] }[S.phase];
     let main = '';
     if (S.phase === 'lobby') main = `<div class="tvlobby"><p>Telefondan <b>${esc(location.host)}</b> adresine gir, kodu yaz</p><div class="code">${esc(S.code)}</div><p class="muted">${S.players.length < 2 ? 'Oyuncular bekleniyor…' : 'Oda sahibi başlatınca oyun burada görünecek.'}</p></div>`;
     else if (S.phase === 'auction' && a) {
@@ -1416,12 +1493,12 @@
       main = `<div class="card auc tvcard heat${heat(a)} ${legend(a.item)} ${a.lot ? 'lot' : ''}">${face(a.item, 'photo')}<div class="tvinfo"><div>${a.lot ? lotTag(a) : `<span class="pos">${esc(slot.label)}</span>`}${a.mode === 'duel' ? ' <span class="pos dueltag">⚔️ DÜELLO</span>' : heat(a) > 1 ? ` <span class="pos heattag">${'🔥'.repeat(heat(a) - 1)} SAVAŞ</span>` : ''}${a.mode === 'reverse' ? ' <span class="pos reversetag">⏬ TERS ARTIRMA</span>' : ''}${a.mode === 'sealed' ? ' <span class="pos sealedtag">📩 KAPALI ZARF</span>' : ''}${a.boxed ? ' <span class="pos mysterytag">🎁 GİZLİ KUTU</span>' : ''}${S.crisis && !S.crisis.changes.length ? ` <span class="pos crisistag">${S.crisis.icon} ${esc(S.crisis.title)}</span>` : ''}</div>
         <div class="name">${esc(a.item.name)}</div><div class="info">${a.lot ? esc(a.lot.desc) : a.item.mystery ? 'Ne olduğu satılınca belli olur' : infoLine(a.item)}</div>
         <div class="bidline"><small>${sealed ? 'Teklifler gizli' : a.fall && a.state === 'bidding' ? 'Fiyat düşüyor, ilk basan alır' : leader ? `${dot(leader)} ${esc(leader.name)}` : 'Henüz teklif yok'}</small><div class="num">${sealed ? '📩' : a.fall && a.state === 'bidding' ? `<span class="fallp">$${priceAt(a)}</span>` : '$' + a.high}</div></div>
-        ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : a.state === 'discarded' ? '<div class="banner gone">Kimse istemedi</div>' : ''}${a.fx.length ? `<div class="banner poisoned ${fxSum(a) > 0 ? 'good' : ''}">${fxText(a)}</div>` : ''}${a.lies.length ? `<div class="banner poisoned lie">${lieText(a)}</div>` : ''}${cardLine(a)}</div></div>`;
+        ${a.state === 'bidding' ? '<div class="timer"><i id="tbar"></i></div>' : a.state === 'discarded' ? '<div class="banner gone">Kimse istemedi</div>' : ''}${a.fx.length ? `<div class="banner poisoned ${fxSum(a) > 0 ? 'good' : ''}">${fxText(a)}</div>` : ''}${a.lies.length ? `<div class="banner poisoned lie">${lieText(a)}</div>` : ''}${a.accuse.length ? `<div class="banner poisoned liar">${accuseText(a)}</div>` : ''}${cardLine(a)}</div></div>`;
     } else if (S.phase === 'draft') {
       const d = S.draft;
       main = `<div class="card draftcard"><span class="pos">${esc(slotOf(d.slot).label)}</span><div class="name">${d.done ? 'Seçimler bitti' : `Sıra: ${esc(pl(d.current)?.name || '?')}`}</div>${d.done ? '' : '<div class="timer"><i id="tbar"></i></div>'}</div>
         <div class="list tvpool">${d.pool.map((it) => itemRow(it, { compact: true })).join('')}</div>`;
-    } else if (wait) main = `<div class="tvwait"><h2>${wait[0]}</h2><p>${wait[1]}</p><div class="chips">${ready()}</div></div>`;
+    } else if (wait) main = `<div class="tvwait"><h2>${wait[0]}</h2><p>${wait[1]}</p><div class="chips">${ready()}</div>${S.phase === 'prep' ? '<div class="timer"><i id="tbar"></i></div>' : ''}</div>`;
     else main = { crisis: renderCrisis, reveal: renderReveal, tradeResult: renderTradeResult, jokerResult: renderJokerResult, final: renderFinal }[S.phase]();
     const side = S.players.filter((p) => !p.left).map((p) => {
       const s = a && a.status[p.id];
@@ -1571,7 +1648,15 @@
   }
   function tick() {
     const bar = $('#tbar');
-    if (bar && S && S.phase === 'draft' && S.draft && !S.draft.done) {
+    if (bar && S?.phase === 'prep' && S.prep) {
+      const left = S.prep.deadline - (Date.now() + offset);
+      bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / S.prep.total))})`;
+      const sec = Math.max(0, Math.ceil(left / 1000));
+      const el = $('#psec');
+      if (el && el.textContent !== String(sec)) el.textContent = sec;
+      const key = `p${sec}`;
+      if (sec >= 1 && sec <= 3 && key !== lastTick && !tv && !me()?.ready) { lastTick = key; Sound.tick(sec === 1); }
+    } else if (bar && S && S.phase === 'draft' && S.draft && !S.draft.done) {
       const left = S.draft.deadline - (Date.now() + offset);
       bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / S.draft.total))})`;
       bar.style.background = left < 3000 ? 'var(--danger)' : '';
@@ -1620,6 +1705,8 @@
     if (b.id === 'pensave') { const v = $('#pen').value; send('penalty', { text: v }).then((ok) => { if (ok) { penDraft = null; toast(v.trim() ? 'Ceza yazıldı, kimse göremez 🤫' : 'Ceza silindi'); render(); } }); return; }
     if (b.id === 'loan') { if (confirm(`Tefeciden $${S.rules.loan.amount} al? Finalde ortalamandan ${S.rules.loan.cost} düşer.`)) send('loan'); return; }
     if (b.id === 'mkcard') { openCard(b); return; }
+    if (d.prep) { prepSel = prepSel === d.prep ? null : d.prep; render(); $('.cpanel')?.scrollIntoView({ block: 'nearest' }); return; }
+    if (d.swapcard) { b.disabled = true; send('swapCard', { key: d.swapcard }).then((ok) => { if (ok) { prepSel = S.prep?.swapped?.to || null; Sound.card(); } render(); }); return; }
     if (d.card) { cardArm = cardArm?.n === S.auction.n && cardArm.key === d.card ? null : { n: S.auction.n, key: d.card }; render(); return; }
     if (d.usecard) { b.disabled = true; send('card', { key: d.usecard, target: d.ct || (d.usecard === 'raise' ? S.auction.bidder || undefined : undefined) }).then((ok) => { if (ok) cardArm = null; else b.disabled = false; }); return; }
     if (d.guess) { send('guess', { amount: Number(d.guess) }); return; }

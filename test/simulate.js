@@ -86,6 +86,12 @@ function play(b, st) {
     return act(b, 'leave');
   }
   for (const p of st.players) if (p.budget < 0) fail(`${p.name} bütçesi eksi`);
+  if (st.phase === 'prep') {
+    if (st.players.some((p) => p.id !== st.me && p.cards) || st.myCards.length !== 6) fail('Kart hazırlığında el yanlış');
+    const c = st.myCards.find((x) => x.swap);
+    once(b, 'prep', () => { if (c && b.i !== 1) act(b, 'swapCard', { key: c.key }); act(b, 'ready'); });
+    return;
+  }
   if (st.phase === 'crisis' && b.i === 0) once(b, `c${st.stageIndex}`, () => stats.crises.push(st.crisis.title));
   if (st.phase === 'draft' && st.draft) {
     const d = st.draft;

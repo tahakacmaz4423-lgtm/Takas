@@ -13,7 +13,9 @@ function setup(n = 3, settings = {}, cat = 'futbol') {
   const ps = [p];
   for (let i = 1; i < n; i++) ps.push(G.joinRoom(room.code, 'BCD'[i - 1]).p);
   G.act(room, p, 'settings', { extras: { crisis: false, stars: false }, ...settings });
-  return { room, ps, view: (x) => G.view(room, x && x.id, none), act: (x, t, d) => G.act(room, x, t, d) };
+  // Kart hazırlığı ayrıca test ediliyor (test/yalan.js): burada herkes hemen hazır olur.
+  const act = (x, t, d) => { G.act(room, x, t, d); if (t === 'start' && room.phase === 'prep') for (const y of ps) G.act(room, y, 'ready'); };
+  return { room, ps, view: (x) => G.view(room, x && x.id, none), act };
 }
 const rejects = (fn, re) => assert.throws(fn, (e) => e instanceof G.GameError && re.test(e.message));
 // Zamana bağlı alanı atıp karşılaştırılabilir görünüm.
