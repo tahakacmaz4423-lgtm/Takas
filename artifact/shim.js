@@ -207,7 +207,8 @@
     let res = { to: d.pid, rid: d.rid, ok: true };
     try {
       if (!p) throw new G.GameError('Odada değilsin.');
-      G.act(room, p, String(d.type || ''), d.payload && typeof d.payload === 'object' ? d.payload : {});
+      if (d.type === 'dev') G.setDev(room, p, !d.payload?.off);
+      else G.act(room, p, String(d.type || ''), d.payload && typeof d.payload === 'object' ? d.payload : {});
     } catch (e) {
       res = { ...res, ok: false, error: e instanceof G.GameError ? e.message : 'Bir hata oldu.' };
     }
@@ -285,6 +286,14 @@
         fire('joined', { code, token: mode, pid: myId });
         push();
         return ack(ok);
+      }
+
+      if (ev === 'dev') {
+        if (mode === 'guest') return ack(await request('act', { type: 'dev', payload: { off: !!p.off } }));
+        const room = G.rooms.get(code);
+        const me = room?.players.find((x) => x.id === myId);
+        if (me) G.setDev(room, me, !p.off);
+        return ack({ ok: !!me });
       }
 
       if (ev === 'act') {
