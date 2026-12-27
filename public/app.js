@@ -616,7 +616,7 @@
       html = '<b>🕵️ Yüzün?<small>istediğini seç</small></b><div><button data-mood="iyi">🤩 Çok iyi</button><button data-mood="kotu">😬 Kötü</button></div>';
     } else if (b && !b.block) {
       const who = [...b.targets.map((id) => ({ id })), ...b.barred];
-      html = `<b>💣 Kime?<small>bütçen $${me().budget}</small></b><div class="${who.length > 2 ? 'many' : ''}">${who.map((x) => `<button data-toss="${esc(x.id)}" ${x.why ? 'disabled' : ''}>${dot(pl(x.id))}<span>${esc(pl(x.id).name)}${x.why ? `<small>${x.why === 'Bağlantısı yok' ? 'bağlı değil' : 'o attı'}</small>` : ''}</span></button>`).join('')}</div>`;
+      html = `<b>💣 Kime?<small class="brisk" data-react="${b.react}">bütçen $${me().budget}</small></b><div class="${who.length > 2 ? 'many' : ''}">${who.map((x) => `<button data-toss="${esc(x.id)}" ${x.why ? 'disabled' : ''}>${dot(pl(x.id))}<span>${esc(pl(x.id).name)}${x.why ? `<small>${x.why === 'Bağlantısı yok' ? 'bağlı değil' : 'o attı'}</small>` : ''}</span></button>`).join('')}</div>`;
     }
     stripBox.hidden = !html;
     document.body.classList.toggle('hasstrip', !!html);
@@ -1030,7 +1030,7 @@
         ${!isDraft() ? `<li>🎯 <b>Kaça gider?</b>: teklif veremediğin turda son fiyatı tahmin et, tam bilirsen $${S.rules.guessPrize} kazan.</li>` : ''}
         ${!isDraft() && S.settings.extras.loan ? `<li>🦈 <b>Tefeci</b>: paran $${S.rules.loan.limit} ve altına inince bir kez $${S.rules.loan.amount} borç alabilirsin. Finalde ortalamandan ${S.rules.loan.cost} düşer.</li>` : ''}
         ${!isDraft() && S.settings.extras.crisis ? '<li>🌪️ <b>Kriz kartı</b>: tur başlarken herkesi etkileyen bir olay çıkabilir.</li>' : ''}
-        ${!isDraft() && S.settings.extras.cards ? `<li>🎴 <b>İhale kartları</b>: oyun başında herkese gizlice ${S.rules.cardCount} joker (1 ekonomi, 1 saldırı, 1 savunma/bilgi/risk) ve ${S.rules.cardCount} blöf gelir. İlk ihaleden önce 15 saniyede bir kartını aynı sınıftan başkasıyla değiştirebilirsin. Bir ihalede en çok 1 joker ve 1 blöf kullanırsın. Blöfler ihale bitince ortaya çıkar. Hepsi aşağıda.</li><li>🔍 <b>İmzasız kazık</b>: Sustur, Zehir, Kart çal gibi kartlarda kimin yaptığı yazmaz. Bazen parmak izi kalır, ama İftira ile bırakılmış sahte bir iz de olabilir. Gerçeği maç sonunda <b>Gecenin Gerçekleri</b> açıklar.</li><li>🛡️ <b>Savunma</b>: Kalkan ya da Ayna gizlice kurulur, sana gelen ilk saldırıyı bekler. Kalkan durdurur, Ayna geri yollar. Aynı anda yalnız biri kurulu olur. Bir turda bir kişiye en çok 2 saldırı yapılır; susturulan, gözü bağlanan ya da ceza alan sonraki ihalesinde bu üçünden korunur.</li><li>💣 <b>Bomba</b>: kimde olduğunu herkes görür. Tutan her ihalede bir kez başkasına atabilir, atana hemen geri atamaz. 2-4 ihale sonra patlar, elinde kalanın son aldığı −7 olur. Son anda atmak kurtarmaz: yeni alana 5 saniye geçmediyse atanın elinde patlar.</li><li>🛒 <b>Kart ihalesi</b>: arada bir ekstra joker ya da blöf satışa çıkar, kazanan eline alır. Jokerin ne olduğu görünür, blöfü sadece alan görür. Pas hakkı harcanmaz.</li>` : ''}
+        ${!isDraft() && S.settings.extras.cards ? `<li>🎴 <b>İhale kartları</b>: oyun başında herkese gizlice ${S.rules.cardCount} joker (1 ekonomi, 1 saldırı, 1 savunma/bilgi/risk) ve ${S.rules.cardCount} blöf gelir. İlk ihaleden önce 15 saniyede bir kartını aynı sınıftan başkasıyla değiştirebilirsin. Bir ihalede en çok 1 joker ve 1 blöf kullanırsın. Blöfler ihale bitince ortaya çıkar. Hepsi aşağıda.</li><li>🔍 <b>İmzasız kazık</b>: Sustur, Zehir, Kart çal gibi kartlarda kimin yaptığı yazmaz. Bazen parmak izi kalır, ama İftira ile bırakılmış sahte bir iz de olabilir. Gerçeği maç sonunda <b>Gecenin Gerçekleri</b> açıklar.</li><li>🛡️ <b>Savunma</b>: Kalkan ya da Ayna gizlice kurulur, sana gelen ilk saldırıyı bekler. Kalkan durdurur, Ayna geri yollar. Aynı anda yalnız biri kurulu olur. Bir turda bir kişiye en çok 2 saldırı yapılır; susturulan, gözü bağlanan ya da ceza alan sonraki ihalesinde bu üçünden korunur.</li><li>💣 <b>Bomba</b>: kimde olduğunu herkes görür. Tutan her ihalede bir kez başkasına atabilir, atana hemen geri atamaz. 2-4 ihale sonra patlar, elinde kalanın son aldığı −7 olur. Son anda atmak kurtarmaz: yeni alan onu ${S.settings.bidTime >= 10 ? 5 : S.settings.bidTime / 2} saniye tutmadan patlarsa atanın elinde patlar.</li><li>🛒 <b>Kart ihalesi</b>: arada bir ekstra joker ya da blöf satışa çıkar, kazanan eline alır. Jokerin ne olduğu görünür, blöfü sadece alan görür. Pas hakkı harcanmaz.</li>` : ''}
         ${S.rules.lie ? `<li>🫵 <b>YALAN</b>: öndeki teklifin Sahte teklif, Şişirme ya da Kaçış olduğunu düşünüyorsan suçla. Oyun boyunca ${S.rules.lie.count} hak. Haklıysan ondan $${S.rules.lie.win} alırsın, yanılırsan ona $${S.rules.lie.lose} ödersin. Sonuç ihale bitince açıklanır; kapalı zarf, düello ve kart ihalesinde yoktur.</li>` : ''}
         <li>${CAP} <b>Kaptan</b>: korumadan önce bir kaptan seçersin, ortalamada iki kez sayılır. Kaptanlar takasta herkese açılır; takasla ya da hırsızla giderse bonusun da gider.</li>
         <li>En son jokerler: herkese rastgele 2 joker gelir (+10 ${RL()}, ücretsiz iade, sabotaj −8, hırsız${S.category.layout ? ', hat güçlendirme' : ''}).</li>
@@ -1786,6 +1786,12 @@
   function tick() {
     const bar = $('#tbar');
     const ns = S?.night?.step === 'vote' && $('#nsec');
+    // Bomba şeridi: yeni alana tepki süresi kalmadıysa şimdi atmak kurtarmaz.
+    const bk = !stripBox.hidden && $('#strip .brisk');
+    if (bk && S?.auction?.state === 'bidding') {
+      const risk = S.auction.deadline - Date.now() - offset < Number(bk.dataset.react);
+      if (bk.classList.contains('late') !== risk) { bk.classList.toggle('late', risk); bk.textContent = risk ? 'geç: risk sende' : `bütçen $${me().budget}`; }
+    }
     if (ns) { const t = String(Math.max(0, Math.ceil((S.night.deadline - Date.now() - offset) / 1000))); if (ns.textContent !== t) ns.textContent = t; }
     if (bar && S?.phase === 'prep' && S.prep) {
       const left = S.prep.deadline - (Date.now() + offset);

@@ -14,7 +14,9 @@ const LIMIT = 2;
 const BREATH = ['mute', 'blind', 'redcard'];
 const GUARDS = ['shield', 'mirror'];
 const STEAL_MS = 6000;
-const BOMB = { min: 2, max: 4, points: -7, react: 5000 }; // kaç ihale sonra patlar, kaç puan, yeni alana tanınan süre
+// Kaç ihale sonra patlar, kaç puan. react: bombayı yeni alanın onu elinde tutmuş olması gereken süre (ihalenin ya da fitilin kalanı değil);
+// teklif süresinin yarısını geçmez, yoksa 6 saniyelik hızlı ihalede her atış geç sayılırdı.
+const BOMB = { min: 2, max: 4, points: -7, react: 5000 };
 
 module.exports = (g) => {
   const { CARD, fail, rnd, shuffle } = g;
@@ -182,7 +184,7 @@ module.exports = (g) => {
     const list = rivals(room, p).map((x) => ({ id: x.id, why: passWhy(room, p, x) }));
     const targets = list.filter((x) => !x.why).map((x) => x.id);
     const block = room.phase !== 'auction' || !g.live(a) || a.lot ? 'Oyuncu ihalesi sürerken atılır.' : b.sent[p.id] === a.n ? 'Bu ihalede attın. Sıradakinde yine atabilirsin.' : !targets.length ? 'Şu an atabileceğin kimse yok.' : null;
-    return { targets, barred: list.filter((x) => x.why), block };
+    return { targets, barred: list.filter((x) => x.why), block, react: reactMs(room) };
   }
   function passBomb(room, p, to) {
     const s = passes(room, p);
@@ -197,6 +199,7 @@ module.exports = (g) => {
     Object.assign(b, { holder: to, from: p.id, at: Date.now(), path: [...b.path, to] });
     tell(room, { type: 'throw', from: p.id, to });
   }
+  const reactMs = (room) => Math.min(BOMB.react, room.settings.bidTime * 500);
   const fizz = (room, to = null) => { if (room.bomb) { room.bomb = null; tell(room, { type: 'fizz', to }); } };
   // Her oyuncu ihalesi bitince bir kez: süre dolduysa ya da oyunun son ihalesi bittiyse bomba patlar.
   function tick(room) {
@@ -208,7 +211,7 @@ module.exports = (g) => {
     const last = !spots(room);
     if (--b.left > 0 && !last) return;
     // Yeni alan daha tepki verememişse bomba atanın elinde patlar: son anda atmak kurtarmaz.
-    const fresh = b.from && Date.now() - b.at < BOMB.react / g.SPEED;
+    const fresh = b.from && Date.now() - b.at < reactMs(room) / g.SPEED;
     const p = who(room, fresh ? b.from : b.holder);
     if (!p || p.left) return fizz(room);
     // Bağlantısı kopan cezalandırılmaz: bomba bir ihale daha bekler, oyun bittiyse söner.

@@ -425,6 +425,22 @@ const tests = {
     a.roster = b.roster.slice(1);
     assert.match(g.view(a).myCards[0].block, /ihale kalmadı/);
   },
+  'Bomba hızlı modda: tepki süresi teklif süresinin yarısı; atılabilir ve atan elinden çıkarabilir'() {
+    for (const [settings, react] of [[{}, 5000], [{ fast: true }, 3000], [{ bidTime: 5 }, 2500], [{ bidTime: 30 }, 5000]]) for (const ok of [true, false]) {
+      const g = game({ 0: ['bomb'] }, 3, settings);
+      const [a, b] = g.ps;
+      const it = getCategory('futbol').items.filter((x) => x.slot === 'ST');
+      a.roster.push({ itemId: it[0].id, slot: 'ST', price: 0, boost: 0 }); b.roster.push({ itemId: it[1].id, slot: 'ST', price: 0, boost: 0 });
+      g.card(a, 'bomb', b.id);
+      assert.equal(g.view(b).bomb.mine.react, react);
+      // Hızlı ihalenin açılış süresi, bombayı atıp karşı tarafa tepki süresi bırakmaya yeter.
+      assert(g.room.auction.deadline - Date.now() > react);
+      g.room.bomb.left = 1;
+      clock.advance(react + (ok ? 50 : -50));
+      G.skip(g.room);
+      assert.equal(g.view(null).boom.to, ok ? b.id : a.id);
+    }
+  },
   'Sahte iğne: Zehir ve Doping ile her ekranda birebir aynı; satışa kadar anlaşılmaz'() {
     for (const [x, y] of [['poison', 'fneedle'], ['doping', 'fneedle'], ['poison', 'doping']]) for (const on of [false, true]) withPrint(on, () => {
       const g = field({ 0: [x, y, 'half'] });
