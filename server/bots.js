@@ -133,6 +133,8 @@ function decide(room, p, h) {
       return worth > a.high ? ['bid', { amount: a.high + 1 }] : ['pass'];
     }
     if (a?.state === 'bidding') {
+      const toss = h.bomb(p);
+      if (toss.length && hash(p.id, a.n, 'bomba') < 0.6) return ['passBomb', { to: toss[Math.floor(hash(p.id, a.n, 'kime') * toss.length)] }];
       const c = playCard(room, p, h, false) || playCard(room, p, h, true);
       if (c) return ['card', { key: c[0], target: c[1] }];
       const lie = suspects(room, p, h);

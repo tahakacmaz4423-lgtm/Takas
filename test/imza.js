@@ -13,7 +13,7 @@ const ANON = Object.keys(G.CARDS).filter((k) => G.CARDS[k].anon);
 
 const tests = {
   'imzasız: kazığı kim atarsa atsın kurban, seyirci ve TV aynı ekranı görür'() {
-    assert.deepEqual(ANON.filter((k) => !G.CARDS[k].bluff).sort(), ['blind', 'bomb', 'doping', 'force', 'grabcard', 'mute', 'poison', 'redcard', 'swap', 'towheel']);
+    assert.deepEqual(ANON.filter((k) => !G.CARDS[k].bluff).sort(), ['blind', 'doping', 'force', 'grabcard', 'mute', 'poison', 'redcard', 'swap', 'towheel']);
     for (const key of ANON) for (let k = 0; k < 6; k++) withPrint(false, () => {
       // Ali ya da Can atar; hedef Ece, seyirci Mert.
       const g = game({ 0: [key], 2: [key], 1: ['half'] });

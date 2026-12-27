@@ -68,7 +68,7 @@ const kaziks = (room) => acts(room).filter((e) => HARM.has(e.key));
 // Kazığın kime isabet ettiği; henüz kimseye işlemediyse (alınmayan zehirli kart, patlamayan bomba) null.
 function victim(e) {
   const hit = 'hit' in e ? e.hit : e.target; // Kalkan ya da iptal: null, Ayna: döndüğü kişi
-  const to = ['poison', 'bomb', 'force'].includes(e.key) ? e.out?.pid : ['swap', 'towheel'].includes(e.key) ? e.hurt : e.key === 'redcard' && !e.out ? null : e.key === 'grabcard' && !e.stole ? null : hit;
+  const to = ['poison', 'force'].includes(e.key) ? e.out?.pid : ['swap', 'towheel'].includes(e.key) ? e.hurt : e.key === 'redcard' && !e.out ? null : e.key === 'grabcard' && !e.stole ? null : hit;
   return to && to !== e.by ? to : null;
 }
 
@@ -88,7 +88,7 @@ function events(room, cat, cards) {
     else if (e.key === 'redcard') add('kirmizi', o);
     else if (e.key === 'grabcard') add(e.used ? 'calkullan' : 'cal', { ...o, card: cards[e.stole].name });
     else if (e.key === 'force') add('senal', { ...o, item: it(e.out.item), price: e.out.price, odd: e.out.paid !== e.out.price });
-    else if (e.key === 'bomb') add('bomba', { ...o, item: it(e.out.item) });
+    else if (e.key === 'bomb') { if (e.out?.item) add('bomba', { ...o, item: it(e.out.item) }); }
     else if (e.key === 'swap' && e.now) add('degistir', { ...o, item: it(e.item), now: it(e.now) });
     else if (e.key === 'towheel') add('cark', { ...o, item: it(e.item) });
   }

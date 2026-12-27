@@ -229,7 +229,6 @@ function shownItem(a, viewer) {
 
 const capOf = (a, p, budget = p.budget) => budget; // teklif edebileceği en yüksek tutar
 const rosterSize = (room) => cat(room).slots.reduce((s, x) => s + x.count, 0);
-const bombTargets = (room, p) => active(room).filter((x) => x.id !== p.id && x.roster.length < rosterSize(room)).map((x) => x.id);
 const loot = (room, p, id) => cardsOf(room, id).filter((k) => !cardsOf(room, p.id).includes(k));
 // Öndekinden başka, herkese göre hâlâ yarışan rakip var mı? Yoksa çekilmek ihaleyi bitirir; sahte pas da bitmeyen ihaleyle ele verirdi.
 const lastRival = (a, id) => !Object.keys(a.status).some((x) => x !== id && x !== a.bidder && shownStatus(a, x, null) === 'in');
@@ -349,12 +348,12 @@ function priceToPay(a, p) {
 }
 
 const CARDS = makeCards({
-  fail, rnd, pick, SPY_COST, active, player, owned, cat, crisisNow, bidMs, passState, bombTargets,
+  fail, rnd, pick, SPY_COST, active, player, owned, cat, crisisNow, bidMs, passState, bombBlock: (room) => E.bombBlock(room),
   nextUp, cashOptions, fakeSteps, lastRival, fakeMute, shownHigh, shownStatus, extend, placeBid, swapItem, startWheel,
 });
 // Saldırıların ortak yolu: hedef, nefes hakkı, İftira, Kalkan/Ayna, etki (etki.js).
 const E = makeEffects({
-  CARD, SPEED, shuffle, active, player, cat, need, live, capOf, loot, cardsOf, shownStatus, shownBudget, shownHigh, placeBid, sealedDone, checkResolve, later,
+  CARD, SPEED, fail, rnd, shuffle, isOn, active, player, cat, need, live, capOf, loot, cardsOf, shownStatus, shownBudget, shownHigh, placeBid, sealedDone, checkResolve, later,
 });
 
 function drawItem(room, slotKey) {
@@ -417,7 +416,7 @@ function botView(room) {
   return { cat: c, rules: { loan: LOAN }, on: (k) => extra(room, k) && room.settings.mode !== 'draft', size: c.slots.reduce((s, x) => s + x.count, 0), protectCount: protectCount(room), price: priceNow(room.auction),
     cards: (p, bluff) => cardsOf(room, p.id).filter((k) => !!CARDS[k].bluff === bluff && !cardBlock(room, p, k)),
     targets: (p, k) => (E.isAttack(k) ? E.targets(room, p, k) : CARDS[k].targets(room, p, room.auction)), options: (p, k) => CARDS[k].options(room, p, room.auction).map((o) => o.id),
-    hand: (p) => cardsOf(room, p.id), swappable: (p, k) => !!room.prep && !room.prep.swapped[p.id] && swapOptions(room, p, k).length > 0, prepReady: (p) => !!room.prep?.ready[p.id],
+    bomb: (p) => { const s = E.passes(room, p); return s && !s.block ? s.targets : []; }, hand: (p) => cardsOf(room, p.id), swappable: (p, k) => !!room.prep && !room.prep.swapped[p.id] && swapOptions(room, p, k).length > 0, prepReady: (p) => !!room.prep?.ready[p.id],
     // YALAN için bota giden her şey, insanın da ekranında olanlar.
     accuse: (p) => (lieBlock(room, p) ? null : { bid: room.auction.bids.at(-1).id, high: shownHigh(room.auction, p.id), prev: room.auction.bids.length > 1 ? shownBid(room.auction, room.auction.bids.at(-2), p.id) : 0, cash: shownBudget(room, player(room, room.auction.bidder), p.id), left: liesLeft(p) }),
     dark, lead: (p) => !dark(p) && room.auction.bidder === p.id,
@@ -537,7 +536,9 @@ function resetGame(room) {
     veil: [],
     lots: { count: 0, at: 0 },
     banned: [],
-    bombs: [],
+    bomb: null, // elden ele dolaşan bomba (etki.js)
+    boom: null,
+    burn: {},
     guards: {}, // kurulu savunmalar: { kişi: 'shield' | 'mirror' }
     breath: {}, // nefes hakkı bekleyenler
     log: [], // gizli olay kaydı
@@ -817,6 +818,9 @@ const actions = {
     if (!s.opts.includes(key)) fail('Bu kart seçeneklerde yok.');
     E.finishSteal(room, key);
   },
+
+  // Eldeki bombayı tek dokunuşla başkasına atmak. Süreye dokunmaz.
+  passBomb(room, p, { to }) { E.passBomb(room, p, to); },
 
   // Gecenin haini kim? Oy gizlidir, oylama kapanana kadar değiştirilebilir. Bekleyen insan kalmayınca erken biter.
   vote(room, p, { pid }) {
@@ -1137,6 +1141,7 @@ function endLot(room) {
 
 function nextAuction(room) {
   settleLies(room, true); // satışla bitmeyen ihalenin suçlamaları düşer
+  E.tick(room); // satılmadan biten ihale de bombanın fitilinden yer
   const slot = curSlot(room);
   const all = active(room).filter((p) => need(room, p, slot) > 0);
   if (!all.length) return endStage(room);
@@ -1343,24 +1348,25 @@ function resolveSealed(room) {
 function addToRoster(room, p, itemId, price, via) {
   const item = cat(room).byId[itemId];
   const a = ['auction', 'wheel'].includes(via) ? room.auction : null;
-  // Zehir, doping ve bomba kayıtla birlikte kalır, el değiştirse de onunla gider. İki kişi zehirlediyse yine tek sefer.
-  const mine = a ? (room.bombs || []).filter((b) => b.pid === p.id) : [];
+  // Zehir ve doping kayıtla birlikte kalır, el değiştirse de onunla gider. İki kişi zehirlediyse yine tek sefer.
   if (a) {
     // Kayıttaki ilgili işler sonuca bağlanır; parmak izleri de buradan gelir.
-    const acts = (key) => (room.log || []).filter((e) => e.t === 'act' && e.key === key && !e.out && (key === 'bomb' ? e.target === p.id : e.n === a.n));
+    const acts = (key) => (room.log || []).filter((e) => e.t === 'act' && e.key === key && !e.out && e.n === a.n);
     const prints = (l) => l.map((e) => e.print).filter(Boolean);
-    const ev = Object.fromEntries(['poison', 'doping', 'bomb'].map((k) => [k, acts(k)]));
+    const ev = Object.fromEntries(['poison', 'doping'].map((k) => [k, acts(k)]));
     for (const e of Object.values(ev).flat()) e.out = { pid: p.id, item: itemId, price, via };
+    const burn = E.burn(room, p, itemId);
     a.fx = [
       a.poison && { key: 'poison', by: a.poison, amount: POISON, prints: prints(ev.poison) },
       a.doping && { key: 'doping', by: a.doping, amount: CARD.doping, prints: prints(ev.doping) },
-      mine.length && { key: 'bomb', by: mine.map((b) => b.by), amount: CARD.bomb, prints: prints(ev.bomb) },
+      burn && { key: 'bomb', by: [], amount: burn, prints: [] },
     ].filter(Boolean);
-    if (mine.length) room.bombs = room.bombs.filter((b) => b.pid !== p.id);
   }
   const mod = (a?.fx || []).reduce((n, x) => n + x.amount, 0);
+  const bad = (a?.fx || []).reduce((n, x) => n + Math.min(0, x.amount), 0); // Panzehir'in silebileceği kısım
   if (mod) room.poisoned = { ...room.poisoned, [itemId]: mod };
-  p.roster.push({ itemId, slot: item.slot, price, boost: mod, via });
+  p.roster.push({ itemId, slot: item.slot, price, boost: mod, ...(bad && { bad }), via });
+  if (a) E.tick(room);
 }
 
 // En sonda sahte teklif kaldıysa geri alınır: kayıt bir önceki teklif verene, onun fiyatından gider.
@@ -1399,7 +1405,7 @@ function sell(room) {
   a.hits = Object.keys(a.guesses).filter((id) => a.guesses[id] === a.high && player(room, id) && !player(room, id).left);
   for (const id of a.hits) { player(room, id).budget += GUESS_PRIZE; player(room, id).guessed++; }
   settleLies(room);
-  setTimer(room, (room.settings.fast ? 2300 : 2800) + (a.fx.length || a.flip ? 900 : 0) + showLies(a), () => nextAuction(room));
+  setTimer(room, (room.settings.fast ? 2300 : 2800) + (a.fx.length || a.flip || a.boom ? 900 : 0) + showLies(a), () => nextAuction(room));
 }
 
 // Değiştir: satıştaki gider, sıradaki aynı fiyatla yerine geçer. Eski karta bakanların bilgisi yenisi için geçmez.
@@ -1432,7 +1438,8 @@ function noBid(room) {
   a.state = 'discarded';
   a.result = { type: 'discarded' };
   room.stage.results.push({ item: a.item, type: 'discarded' });
-  setTimer(room, 2200 + showLies(a), () => nextAuction(room));
+  E.tick(room);
+  setTimer(room, 2200 + (a.boom ? 900 : 0) + showLies(a), () => nextAuction(room));
 }
 
 function startWheel(room, ids) {
@@ -1521,6 +1528,7 @@ function endStage(room) {
 const protectCount = (room) => Math.min(room.players.length, room.settings.fast ? 2 : 5);
 
 function startProtect(room) {
+  E.fizz(room); // havuz erken bittiyse elde bomba kalmasın
   room.phase = 'protect';
   room.protect = {};
   room.captain = {};
@@ -1638,8 +1646,7 @@ function leaveMidGame(room, p) {
   }
   const a = room.auction;
   if (a?.steal && [a.steal.by, a.steal.from].includes(p.id)) E.finishSteal(room);
-  for (const k of ['guards', 'breath']) if (room[k]) delete room[k][p.id];
-  if (room.banned) room.banned = room.banned.filter((id) => id !== p.id);
+  E.gone(room, p);
   if (room.phase === 'auction' && a && a.mode === 'sealed') {
     delete a.status[p.id];
     delete a.sealed[p.id];
@@ -1940,7 +1947,7 @@ function cardView(a, x, pid) {
   const c = CARDS[x.key];
   const own = !!pid && x.pid === pid;
   if (x.fake) return live(a) && !own ? { pid: null, key: x.key, target: x.target, print: x.print } : null; // sahte susturma, ihale bitince blöflerde açıklanır
-  if (!c?.anon) return !c?.secret || own ? { pid: x.pid, key: x.key, target: x.target } : null;
+  if (!c?.anon) return !c?.secret || own ? { pid: x.pid, key: x.key, target: x.target, ...(x.end && { end: x.end }) } : null;
   // Kalkan, Ayna ya da iptal: herkes görür. Ayna'dan dönen saldırıda ad (gerçek ya da İftira'nınki) back alanındadır.
   if (x.end) return { pid: own ? pid : null, key: x.key, target: x.target, print: null, end: x.end, ...(x.back && { back: x.back }) };
   if (own) return { pid, key: x.key, target: x.target, print: c.secret ? null : x.print, ...(x.dud && { dud: true }), ...(x.wait && { wait: true }) };
@@ -2066,6 +2073,9 @@ function view(room, pid, connected) {
       deadline: a.deadline,
       result: a.result,
     },
+    // Bomba: kimde olduğu herkese açık; ne zaman patlayacağı hiçbir ekrana gitmez. boom: duyurulan son olay.
+    bomb: room.bomb && ['auction', 'reveal', 'crisis'].includes(room.phase) ? { holder: room.bomb.holder, by: room.bomb.by, from: room.bomb.from, mine: player(room, pid) ? E.passes(room, player(room, pid)) : null } : null,
+    boom: room.boom ? { ...room.boom, item: room.boom.item ? item(room.boom.item) : null } : null,
     crisis: room.crisis && room.crisis.stage === room.stageIndex && ['crisis', 'auction'].includes(room.phase)
       ? { ...room.crisis, icon: CRISES[room.crisis.id].icon, title: CRISES[room.crisis.id].title, text: CRISES[room.crisis.id].text }
       : null,
@@ -2140,7 +2150,8 @@ function upgrade(room) {
   const sw = room.prep?.swapped || {};
   for (const [id, x] of Object.entries(sw)) if (!known(x.from) || !known(x.to)) delete sw[id];
   room.veil = (room.veil || []).filter((v) => known(v.key));
-  room.log = (room.log || []).filter((e) => !e.key || known(e.key));
+  room.log = (room.log || []).filter((e) => (!e.key || known(e.key)) && !(e.key === 'bomb' && !('hit' in e)));
+  delete room.bombs; // eski gizli bomba
   const a = room.auction;
   if (!a) return;
   if (a.steal) E.finishSteal(room);

@@ -8,7 +8,7 @@
 // whisper: yalnız yapan ve hedefi bilir, diğerleri olağan bir hamle görür. Fiyat ve görünüm etkileri game.js içindedir.
 // Yeni kart: etkisi aşağıdaki tabloya, sınıfı ve etkileşim kuralları META tablosuna yazılır.
 const RULES = {
-  raise: 5, hammer: 3000, poison: -10, doping: 5, bomb: -5, force: 3, fake: [3, 8], puff: [3, 8],
+  raise: 5, hammer: 3000, poison: -10, doping: 5, force: 3, fake: [3, 8], puff: [3, 8],
 };
 // Kart sınıfları. Dağıtım ve kart değiştirme sınıfa göre yapılır.
 const CLASSES = {
@@ -41,8 +41,8 @@ const META = {
     mix: { fbid: 'Sahte teklifin üstüne gerçek teklif koyar.' } },
   poison: { cls: 'saldiri', short: 'Satıştaki kart −10 puan', when: 'Her ihalede',
     mix: { poison: 'İki kişi zehirlerse bir kez sayılır.', doping: 'Toplanır.', bomb: 'Toplanır.', swap: 'Yeni gelen karta geçer.' } },
-  bomb: { cls: 'saldiri', short: 'Rakibin ilk kartı −5 puan', when: 'Her ihalede',
-    mix: { bomb: 'Aynı kişide birden çok bomba bir kez sayılır.', poison: 'Toplanır.', doping: 'Toplanır.' } },
+  bomb: { cls: 'saldiri', short: 'Elden ele dolaşır, −7', when: 'Dolaşan bomba yokken',
+    mix: { bomb: 'Aynı anda tek bomba olur.', shield: 'Bomba atanın elinde kalır.', mirror: 'Bomba atanın elinde kalır.', poison: 'Toplanır.' } },
   blind: { cls: 'saldiri', short: 'Rakip fiyatı göremez', when: 'Açık teklifte',
     mix: { yalan: 'Gözü bağlı olan suçlama yapamaz.' } },
   redcard: { cls: 'saldiri', short: 'Rakip ilk ihaleye giremez', when: 'Her ihalede',
@@ -52,9 +52,9 @@ const META = {
   hammer: { cls: 'savunma', short: 'Kalan süre 3 saniye', when: 'Teklif varken',
     mix: { force: 'Yeni teklif sayılır, süre uzar.' } },
   shield: { cls: 'savunma', short: 'İlk saldırıyı engeller', when: 'Her ihalede kurulur',
-    mix: { mute: 'Engeller.', blind: 'Engeller.', redcard: 'Engeller.', force: 'Engeller.', grabcard: 'Engeller.', mirror: 'Aynı anda yalnız biri kurulu olur.', ifra: 'İz görünmez, İftira harcanmaz.' } },
+    mix: { bomb: 'Bomba atanın elinde kalır.', mute: 'Engeller.', blind: 'Engeller.', redcard: 'Engeller.', force: 'Engeller.', grabcard: 'Engeller.', mirror: 'Aynı anda yalnız biri kurulu olur.', ifra: 'İz görünmez, İftira harcanmaz.' } },
   mirror: { cls: 'savunma', short: 'İlk saldırıyı geri çevirir', when: 'Her ihalede kurulur',
-    mix: { mute: 'Geri çevirir.', blind: 'Geri çevirir.', redcard: 'Geri çevirir.', force: 'Geri çevirir.', grabcard: 'Geri çevirir: atanın bir kartı sana geçer.', shield: 'Aynı anda yalnız biri kurulu olur.', ifra: 'Saldırı, adı kullanılan kişiye döner.' } },
+    mix: { bomb: 'Bomba atanın elinde kalır.', mute: 'Geri çevirir.', blind: 'Geri çevirir.', redcard: 'Geri çevirir.', force: 'Geri çevirir.', grabcard: 'Geri çevirir: atanın bir kartı sana geçer.', shield: 'Aynı anda yalnız biri kurulu olur.', ifra: 'Saldırı, adı kullanılan kişiye döner.' } },
   scope: { cls: 'bilgi', short: 'Sıradakini gör', when: 'Sırada kart varken',
     mix: { swap: 'Değiştir kullanılırsa bilgi silinir.', disguise: 'Dürbün gerçeği gösterir.' } },
   coin: { cls: 'ekonomi', short: 'Ya bedava ya iki katı', when: 'Yarıştayken',
@@ -82,7 +82,7 @@ const META = {
 const OPEN = ['open', 'mystery'];
 const ALL = [...OPEN, 'sealed', 'duel', 'reverse'];
 // Rakibi doğrudan hedef alanlar: hedef şartları ve etkileri etki.js içinde, burada sadece tanımları var.
-const ATTACKS = ['mute', 'blind', 'redcard', 'force', 'grabcard'];
+const ATTACKS = ['mute', 'blind', 'redcard', 'force', 'grabcard', 'bomb'];
 const add = (list, id) => [...(list || []), id];
 
 module.exports = (g) => {
@@ -151,14 +151,8 @@ module.exports = (g) => {
       use: (room, p, a) => { a.poison = add(a.poison, p.id); }, // etkisi bir kez: addToRoster
     },
     bomb: {
-      icon: '💣', name: 'Bomba', anon: true, desc: `Seçtiğin rakibe gizlice yapışır. Alacağı ilk kart ${-R.bomb} puan düşer, haberi aldıktan sonra olur.`, rounds: ALL, seated: false, secret: true,
-      targets: (room, p) => g.bombTargets(room, p),
-      block: (room, p) => need(g.bombTargets(room, p), 'Bomba yapıştıracak kimse yok.'),
-      use: (room, p, a, target) => {
-        choose(g.bombTargets(room, p), target, 'Bir rakip seç.');
-        room.bombs = add(room.bombs, { by: p.id, pid: target });
-        return target;
-      },
+      icon: '💣', name: 'Bomba', desc: 'Bombayı bir rakibin eline verirsin, kimde olduğunu herkes görür. Tutan, her ihalede bir kez başkasına atabilir. 2-4 ihale sonra patlar: tutanın son aldığı −7.', rounds: ALL, seated: false,
+      block: (room) => g.bombBlock(room),
     },
     swap: {
       icon: '🔄', name: 'Değiştir', anon: true, desc: 'Satıştaki kart gider, yerine sıradaki gelir. Fiyat ve önde olan aynen kalır.', rounds: ALL, seated: false, block: noNext,

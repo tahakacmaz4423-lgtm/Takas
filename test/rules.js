@@ -441,24 +441,14 @@ const tests = {
     }
     G.setOnChange(() => {});
   },
-  'doping ve bomba: satılınca açılır, puana işler'() {
-    const g = cards({ 0: ['doping'], 2: ['bomb'] });
+  'doping: satılınca açılır, puana işler'() {
+    const g = cards({ 0: ['doping'] });
     const [a, b, c] = g.ps;
-    g.act(c, 'card', { key: 'bomb', target: a.id });
     g.act(a, 'card', { key: 'doping' });
     const id = g.room.auction.item;
-    g.act(a, 'bid', { amount: 4 }); g.act(b, 'pass'); g.act(c, 'pass');
-    const fx = g.view(b).auction.fx;
-    assert.deepEqual(fx.map((x) => [x.key, x.mine]), [['doping', false], ['bomb', false]]);
-    assert(fx.every((x) => !('by' in x)));
-    assert.equal(a.roster[0].boost, 0);
-    assert.equal(g.room.poisoned[id] || 0, 0);
-    assert.deepEqual(g.room.bombs, []);
-    // Bomba, hedef kart almadıkça bekler; başkasına işlemez.
-    const w = cards({ 0: ['bomb'] });
-    w.act(w.ps[0], 'card', { key: 'bomb', target: w.ps[1].id });
-    w.act(w.ps[2], 'bid', { amount: 3 }); w.act(w.ps[0], 'pass'); w.act(w.ps[1], 'pass');
-    assert.deepEqual([w.ps[2].roster[0].boost, w.room.bombs.length, w.view(w.ps[1]).auction.fx], [0, 1, []]);
+    g.act(b, 'bid', { amount: 4 }); g.act(a, 'pass'); g.act(c, 'pass');
+    assert.deepEqual([a, b].map((x) => g.view(x).auction.fx.map((f) => [f.key, f.mine, 'by' in f])), [[['doping', true, false]], [['doping', false, false]]]);
+    assert.deepEqual([b.roster[0].boost, g.room.poisoned[id]], [5, 5]);
   },
   'yazı tura: ya bedava ya iki katı, bütçeyi aşmaz'() {
     const paid = new Set();

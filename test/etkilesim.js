@@ -15,7 +15,7 @@ const ANONS = ATTACKS.filter((k) => G.CARDS[k].anon);
 // Saldırı bu kişiye işledi mi (ihalenin ve odanın gerçek durumuna bakar).
 const landed = (g, key, id) => {
   const a = g.room.auction;
-  return { mute: () => a.status[id] === 'muted', blind: () => !!a.blind?.includes(id), redcard: () => !!g.room.banned.includes(id), force: () => a.bidder === id && a.bids.at(-1).forced === true, grabcard: () => !!a.lost?.[id] }[key]();
+  return { mute: () => a.status[id] === 'muted', blind: () => !!a.blind?.includes(id), redcard: () => !!g.room.banned.includes(id), force: () => a.bidder === id && a.bids.at(-1).forced === true, grabcard: () => !!a.lost?.[id], bomb: () => g.room.bomb?.holder === id && g.room.bomb.from !== null }[key]();
 };
 const nobody = (g, key) => g.ps.every((p) => !landed(g, key, p.id));
 // Ali (0) ya da Can (2) atar, hedef Ece (1), Mert (3) $7 ile önde ve seyirci. Herkesin çalınacak kartı var.
@@ -54,11 +54,13 @@ const tests = {
       else g.card(g.ps[0], key, target);
       assert(nobody(g, key), key);
       assert.deepEqual([g.room.guards, g.room.cards[g.ps[0].id], g.view(g.ps[1]).myGuard], [{}, ['half'], null]);
+      g.room.bomb = null;
       if (G.CARDS[key].anon) assert.deepEqual(g.view(g.ps[3]).auction.cards, [{ pid: null, key, target, print: null, end: 'shield' }]);
       // İkinci saldırı artık işler.
       g.room.cards[g.ps[2].id] = [key];
       g.card(g.ps[2], key, target);
       assert(landed(g, key, target) || g.room.auction.steal, key);
+      if (key === 'bomb') return;
       const f = field({ 0: [key] });
       guard(f, 1, 'shield');
       f.room.frames = { [f.ps[0].id]: f.ps[2].id };
@@ -274,6 +276,155 @@ const tests = {
     assert.deepEqual(G.rooms.get(r.room.code).cards[r.ps[0].id], [first]);
     clock.clear();
   },
+  'Bomba: elden ele gider; bir ihalede bir kez, son gönderene geri atılmaz; fitil hiçbir ekrana gitmez'() {
+    const g = field({ 0: ['bomb'], 2: ['bomb'] });
+    const [a, b, c, d] = g.ps;
+    g.card(a, 'bomb', b.id);
+    for (const x of [...g.ps, null]) {
+      const v = g.view(x);
+      assert.deepEqual([v.bomb.holder, v.bomb.by, v.auction.cards.at(-1)], [b.id, a.id, { pid: a.id, key: 'bomb', target: b.id }]);
+      assert.equal(!!v.bomb.mine, x === b);
+      assert(!/"(left|sent|path|ticked)":/.test(JSON.stringify([v.bomb, v.boom, v.auction])));
+    }
+    rejects(() => g.card(c, 'bomb', d.id), /Zaten dolaşan/);
+    rejects(() => g.act(c, 'passBomb', { to: d.id }), /sende değil/);
+    rejects(() => g.act(b, 'passBomb', { to: a.id }), /sana o attı/);
+    rejects(() => g.act(b, 'passBomb', { to: b.id }), /rakip seç/);
+    const time = g.room.auction.deadline;
+    g.act(b, 'passBomb', { to: c.id });
+    g.act(c, 'passBomb', { to: a.id }); // atan da geri alabilir ama bu ihalede hakkını kullandı
+    assert.equal(g.room.auction.deadline, time);
+    assert.match(g.view(a).bomb.mine.block, /Bu ihalede attın/);
+    rejects(() => g.act(a, 'passBomb', { to: b.id }), /Bu ihalede attın/);
+    // Pas geçen ve susturulan da atabilir; satış ekranında ve kart ihalesinde atılmaz.
+    g.room.bomb.left = 9;
+    G.startLot(g.room, 'coin');
+    assert.match(g.view(a).bomb.mine.block, /Oyuncu ihalesi/);
+    g.next();
+    g.act(a, 'pass');
+    g.act(a, 'passBomb', { to: b.id });
+    assert.equal(g.view(null).boom.type, 'throw');
+  },
+  'Bomba: 2-4 ihale sonra patlar, tutanın son aldığı −7; rakip puanı değişmez'() {
+    const seen = {};
+    for (let k = 0; k < 120; k++) {
+      const g = game({ 0: ['bomb'] });
+      const [a, b, c] = g.ps;
+      b.roster.push({ itemId: getCategory('futbol').items.find((x) => !g.room.shown.includes(x.id)).id, slot: 'ST', price: 0, boost: 0 });
+      g.card(a, 'bomb', b.id);
+      clock.advance(5100);
+      let n = 0;
+      while (g.room.bomb) {
+        n++;
+        const win = (k % 2 ? [c, b, a] : [b, c, a]).concat(g.ps[3]).find((x) => g.room.auction.status[x.id] === 'in');
+        g.act(win, 'bid', { amount: 1 }); g.pass(...g.ps.filter((x) => x !== win && g.room.auction.status[x.id] === 'in'));
+        assert.equal(g.room.auction.state, 'sold');
+        if (g.room.bomb) g.next();
+      }
+      seen[n] = (seen[n] || 0) + 1;
+      const r = b.roster.at(-1);
+      assert.deepEqual([r.boost, r.bad, g.room.poisoned[r.itemId], g.ps.flatMap((p) => p.roster).filter((x) => x.boost).length], [-7, -7, -7, 1]);
+      const v = g.view(null);
+      assert.deepEqual([v.bomb, v.boom.type, v.boom.to, v.boom.item.id, v.auction.fx], [null, 'boom', b.id, r.itemId, []]);
+      clock.clear();
+    }
+    assert.deepEqual(Object.keys(seen), ['2', '3', '4']);
+  },
+  'Bomba + Kalkan/Ayna: atanın elinde kalır, o ihalede yeniden atamaz; savunma harcanır'() {
+    for (const k of ['shield', 'mirror']) {
+      const g = field({ 0: ['bomb'] });
+      const [a, b, c] = g.ps;
+      guard(g, 1, k);
+      g.card(a, 'bomb', b.id);
+      g.room.bomb.left = 9;
+      assert.deepEqual([g.room.bomb.holder, g.room.bomb.from, g.room.guards, g.view(null).boom.type, g.view(null).auction.cards.at(-1).end], [a.id, null, {}, 'guard', k]);
+      rejects(() => g.act(a, 'passBomb', { to: b.id }), /Bu ihalede attın/);
+      g.next();
+      guard(g, 2, k);
+      g.act(a, 'passBomb', { to: c.id });
+      assert.deepEqual([g.room.bomb.holder, g.room.guards], [a.id, {}]);
+      // Elden gelen bombada da aynısı: son gönderen değişmez.
+      g.next();
+      g.act(a, 'passBomb', { to: b.id });
+      guard(g, 2, k);
+      g.act(b, 'passBomb', { to: c.id });
+      assert.deepEqual([g.room.bomb.holder, g.room.bomb.from], [b.id, a.id]);
+    }
+  },
+  'Bomba: boş kadro, ayrılan, iki kişi, son ihale, kopan, son anda atma'() {
+    const c = getCategory('futbol');
+    const sell = (g, win) => { g.act(win, 'bid', { amount: g.room.auction.high + 1 }); for (const x of g.ps) if (!x.left && x !== win && g.room.auction.state === 'bidding' && g.room.auction.status[x.id] === 'in') g.act(x, 'pass'); };
+    const late = () => clock.advance(5100);
+    // Boş kadro: patlar, ilk alacağı kart −7 olur.
+    let g = game({ 0: ['bomb'] });
+    let [a, b, d] = g.ps;
+    g.card(a, 'bomb', b.id); g.room.bomb.left = 1; late();
+    sell(g, d);
+    assert.deepEqual([g.view(null).boom.type, g.view(null).boom.item, g.room.bomb, d.roster[0].boost], ['boom', null, null, 0]);
+    g.next(); sell(g, b);
+    assert.deepEqual([b.roster[0].boost, b.roster[0].bad, g.view(d).auction.fx, g.room.burn], [-7, -7, [{ key: 'bomb', amount: -7, mine: false, prints: [] }], {}]);
+    // O ihaleyi kazanıp eli dolan: yanan, az önce aldığı karttır.
+    g = game({ 0: ['bomb'] }); [a, b] = g.ps;
+    g.card(a, 'bomb', b.id); g.room.bomb.left = 1; late();
+    sell(g, b);
+    assert.equal(b.roster[0].boost, -7);
+    // Tutan ayrılırsa söner; gönderen ayrılırsa oyun sürer.
+    g = game({ 0: ['bomb'] }); [a, b, d] = g.ps;
+    g.card(a, 'bomb', b.id);
+    g.act(a, 'leave');
+    assert.deepEqual([g.room.bomb.holder, g.room.bomb.from], [b.id, null]);
+    g.act(b, 'passBomb', { to: d.id });
+    g.act(d, 'leave');
+    assert.deepEqual([g.room.bomb, g.view(null).boom.type], [null, 'fizz']);
+    // İki kişi: geri atılabilir ama yine ihalede bir kez.
+    g = game({ 0: ['bomb'] }, 2); [a, b] = g.ps;
+    g.card(a, 'bomb', b.id);
+    g.act(b, 'passBomb', { to: a.id });
+    rejects(() => g.act(a, 'passBomb', { to: b.id }), /Bu ihalede attın/);
+    g.next(); g.act(a, 'passBomb', { to: b.id });
+    // Son anda atmak kurtarmaz: patladığında yeni alanın 5 saniyesi olmamışsa atanın elinde sayılır.
+    g = game({ 0: ['bomb'] }); [a, b, d] = g.ps;
+    a.roster.push({ itemId: c.items.at(-1).id, slot: 'ST', price: 0, boost: 0 }); b.roster.push({ itemId: c.items.at(-2).id, slot: 'ST', price: 0, boost: 0 });
+    g.card(a, 'bomb', b.id); late(); g.next();
+    g.room.bomb.left = 1;
+    g.act(b, 'passBomb', { to: a.id === g.room.bomb.from ? d.id : a.id });
+    sell(g, a);
+    assert.deepEqual([g.view(null).boom.to, g.view(null).boom.late, b.roster[0].boost, d.roster.length], [b.id, d.id, -7, 0]);
+    // Kopan: seçilemez; elindeyken süre dolarsa bir ihale bekler; oyun bittiyse söner.
+    g = game({ 0: ['bomb', 'half'] }); [a, b, d] = g.ps;
+    const off = new Set([d]);
+    G.setOnline(() => new Set(g.ps.filter((x) => !off.has(x)).map((x) => x.id)));
+    rejects(() => g.card(a, 'bomb', d.id), /Bağlantısı yok/);
+    g.card(a, 'bomb', b.id); late();
+    rejects(() => g.act(b, 'passBomb', { to: d.id }), /Bağlantısı yok/);
+    off.add(b); g.room.bomb.left = 1;
+    sell(g, a);
+    assert.equal(g.room.bomb.holder, b.id);
+    off.delete(b); g.next(); sell(g, b);
+    assert.equal(b.roster.at(-1).boost, -7);
+    G.setOnline(() => null);
+    // Oyunun son ihalesi: fitil ne olursa olsun patlar. Son ihaleden önce yeni bomba atılamaz.
+    for (const gone of [false, true]) {
+      g = game({ 0: ['bomb'] }, 3); [a, b, d] = g.ps;
+      g.room.stageIndex = c.slots.length - 1;
+      const seat = (p, left) => { p.roster = c.slots.flatMap((s, i) => c.items.filter((x) => x.slot === s.key).slice(0, i === c.slots.length - 1 ? s.count - left : s.count).map((x) => ({ itemId: x.id, slot: s.key, price: 0, boost: 0 }))); };
+      seat(a, 1); seat(b, 1); seat(d, 0);
+      const it = c.items.find((x) => x.slot === c.slots.at(-1).key && ![a, b, d].some((p) => p.roster.some((r) => r.itemId === x.id))).id;
+      Object.assign(g.room.auction, { item: it, slot: c.slots.at(-1).key, status: { [a.id]: 'in', [b.id]: 'in' } });
+      g.card(a, 'bomb', b.id); g.room.bomb.left = 4; late();
+      seat(b, 0); delete g.room.auction.status[b.id];
+      g.room.cards[a.id] = ['bomb'];
+      if (gone) G.setOnline(() => new Set([a.id, d.id]));
+      g.act(a, 'bid', { amount: 1 });
+      assert.equal(g.room.auction.state, 'sold');
+      assert.deepEqual([g.view(null).boom.type, g.room.bomb, b.roster.at(-1).boost], gone ? ['fizz', null, 0] : ['boom', null, -7]);
+      G.setOnline(() => null);
+    }
+    g = game({ 0: ['bomb'] }, 3); [a, b, d] = g.ps;
+    for (const p of [b, d]) p.roster = c.slots.flatMap((s) => c.items.filter((x) => x.slot === s.key).slice(0, s.count).map((x) => ({ itemId: x.id, slot: s.key, price: 0, boost: 0 })));
+    a.roster = b.roster.slice(1);
+    assert.match(g.view(a).myCards[0].block, /ihale kalmadı/);
+  },
   'rastgele saldırı yağmuru: kart sayısı korunur, sınır aşılmaz, oda hiç takılmaz'() {
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
     let ends = {};
@@ -286,7 +437,7 @@ const tests = {
         if (a.state !== 'bidding') { G.skip(g.room); continue; }
         if (Math.random() < 0.3) guard(g, g.ps.indexOf(p), pick(['shield', 'mirror']));
         if (n > 2 && Math.random() < 0.3) g.room.frames = { ...g.room.frames, [p.id]: pick(g.ps.filter((x) => x !== p)).id };
-        const key = pick(ATTACKS.filter((x) => G.CARDS[x].rounds.includes(a.mode)));
+        const key = pick(ATTACKS.filter((x) => G.CARDS[x].rounds.includes(a.mode) && !(x === 'bomb' && g.room.bomb)));
         if (key && !g.room.cards[p.id].includes(key)) g.room.cards[p.id].push(key);
         const total = () => g.ps.reduce((t, x) => t + g.room.cards[x.id].length, 0);
         const before = total();
@@ -296,6 +447,7 @@ const tests = {
           const rec = a.cards.at(-1);
           ends[rec.end || 'tuttu'] = (ends[rec.end || 'tuttu'] || 0) + 1;
           assert.equal(total(), before - 1, key);
+          if (g.room.bomb && Math.random() < 0.5) { const h = g.ps.find((x) => x.id === g.room.bomb.holder); const m = g.view(h).bomb?.mine; if (m && !m.block) g.act(h, 'passBomb', { to: pick(m.targets) }); }
           if (a.steal) g.act(p, 'steal', { key: a.steal.opts[0] });
         } else if (a.status[p.id] === 'in' && a.mode === 'open' && a.bidder !== p.id && p.budget > a.high) g.act(p, 'bid', { amount: a.high + 1 });
         assert(Object.values(g.room.stage?.hits || {}).every((x) => x <= 2 && x >= 0), JSON.stringify(g.room.stage.hits));

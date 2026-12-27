@@ -14,9 +14,10 @@ const LIMIT = 2;
 const BREATH = ['mute', 'blind', 'redcard'];
 const GUARDS = ['shield', 'mirror'];
 const STEAL_MS = 6000;
+const BOMB = { min: 2, max: 4, points: -7, react: 5000 }; // kaç ihale sonra patlar, kaç puan, yeni alana tanınan süre
 
 module.exports = (g) => {
-  const { CARD, shuffle } = g;
+  const { CARD, fail, rnd, shuffle } = g;
   const who = (room, id) => g.player(room, id);
   const hitsOf = (room, id) => room.stage?.hits?.[id] || 0;
   const count = (room, id, n = 1) => { room.stage.hits = { ...room.stage.hits, [id]: hitsOf(room, id) + n }; };
@@ -46,6 +47,7 @@ module.exports = (g) => {
     redcard: (room, a, id) => (room.banned?.includes(id) ? 'Cezası zaten bekliyor' : !canBan(room, id) ? 'Gireceği ihale kalmadı' : null),
     force: (room, a, id, by, viewer) => seat(a, id, viewer) || (a.bidder === id ? 'Zaten önde' : force(room, a, id, viewer, viewer === null) < forceBid(a) ? 'Parası yetmiyor' : null),
     grabcard: (room, a, id, by) => (g.loot(room, who(room, by), id).length ? null : 'Alınacak kartı yok'),
+    bomb: (room, a, id) => (g.isOn(room, who(room, id)) ? null : 'Bağlantısı yok'),
   };
   const isAttack = (key) => !!WHY[key];
   // Nefes hakkı: bu ihalede korunan ya da etkisini yeni yaşamış olan (Kırmızı kart sıradaki ihaleye işler).
@@ -122,6 +124,7 @@ module.exports = (g) => {
       const framed = !!print?.framed;
       Object.assign(ev, { print: null, framed: false, hit: null, end: guard });
       rec.end = guard;
+      if (key === 'bomb') { throwBomb(room, p.id, target, true); return false; } // bomba atanın elinde kalır
       if (guard === 'shield') return false;
       const back = framed ? print.pid : p.id;
       if (why(room, key, back, target, null)) { rec.end = ev.end = 'cancel'; return false; }
@@ -130,6 +133,7 @@ module.exports = (g) => {
       effect(room, key, target, back, rec);
       return framed;
     }
+    if (key === 'bomb') { ev.hit = null; throwBomb(room, p.id, target); return false; } // kime işlediği patlayınca belli olur
     effect(room, key, p.id, target, rec);
     if (rec.dud) { count(room, target, -1); ev.dud = true; ev.hit = null; return false; }
     return !!print?.framed;
@@ -156,6 +160,88 @@ module.exports = (g) => {
     return { eligible, banned, breath };
   }
 
-  return { isAttack, why, targets, barred, strike, finishSteal, seats };
+  // ---------- elden ele bomba ----------
+  // room.bomb: { by: başlatan, holder: tutan, from: son gönderen, left: kaç ihale sonra patlayacağı (hiçbir ekrana gitmez), at, sent: { kişi: attığı ihale }, path }
+  // room.boom: herkese duyurulan son olay { id, type: 'throw' | 'guard' | 'boom' | 'fizz', from, to, item }.
+  const tell = (room, e) => { room.boom = { id: (room.boom?.id || 0) + 1, ...e }; };
+  const spots = (room) => g.active(room).reduce((n, p) => n + g.cat(room).slots.reduce((t, s) => t + Math.max(0, g.need(room, p, s)), 0), 0); // oyunda kalan ihale sayısı (en az)
+  function throwBomb(room, by, to, held) {
+    const n = room.auction.n;
+    room.bomb = { by, holder: held ? by : to, from: held ? null : by, left: BOMB.min + rnd(BOMB.max - BOMB.min + 1), at: Date.now(), sent: { [by]: n }, path: held ? [by] : [by, to] };
+    tell(room, { type: held ? 'guard' : 'throw', from: by, to });
+  }
+  // Tutan kime atabilir. Son gönderene geri atılmaz; iki kişi kaldıysa atılır (yoksa hiç gitmezdi).
+  function passWhy(room, p, x) {
+    if (room.bomb.from === x.id && g.active(room).length > 2) return 'Bombayı sana o attı';
+    return g.isOn(room, x) ? null : 'Bağlantısı yok';
+  }
+  function passes(room, p) {
+    const b = room.bomb;
+    if (!b || b.holder !== p.id) return null;
+    const a = room.auction;
+    const list = rivals(room, p).map((x) => ({ id: x.id, why: passWhy(room, p, x) }));
+    const targets = list.filter((x) => !x.why).map((x) => x.id);
+    const block = room.phase !== 'auction' || !g.live(a) || a.lot ? 'Oyuncu ihalesi sürerken atılır.' : b.sent[p.id] === a.n ? 'Bu ihalede attın. Sıradakinde yine atabilirsin.' : !targets.length ? 'Şu an atabileceğin kimse yok.' : null;
+    return { targets, barred: list.filter((x) => x.why), block };
+  }
+  function passBomb(room, p, to) {
+    const s = passes(room, p);
+    if (!s) fail('Bomba sende değil.');
+    if (s.block) fail(s.block);
+    const no = s.barred.find((x) => x.id === to);
+    if (no) fail(`${who(room, to).name}: ${no.why}.`);
+    if (!s.targets.includes(to)) fail('Bir rakip seç.');
+    const b = room.bomb;
+    b.sent = { ...b.sent, [p.id]: room.auction.n };
+    if (room.guards?.[to]) { room.guards = drop(room.guards, to); return tell(room, { type: 'guard', from: p.id, to }); }
+    Object.assign(b, { holder: to, from: p.id, at: Date.now(), path: [...b.path, to] });
+    tell(room, { type: 'throw', from: p.id, to });
+  }
+  const fizz = (room, to = null) => { if (room.bomb) { room.bomb = null; tell(room, { type: 'fizz', to }); } };
+  // Her oyuncu ihalesi bitince bir kez: süre dolduysa ya da oyunun son ihalesi bittiyse bomba patlar.
+  function tick(room) {
+    const a = room.auction;
+    const b = room.bomb;
+    if (!a || a.lot || a.ticked) return;
+    a.ticked = true;
+    if (!b) return;
+    const last = !spots(room);
+    if (--b.left > 0 && !last) return;
+    // Yeni alan daha tepki verememişse bomba atanın elinde patlar: son anda atmak kurtarmaz.
+    const fresh = b.from && Date.now() - b.at < BOMB.react / g.SPEED;
+    const p = who(room, fresh ? b.from : b.holder);
+    if (!p || p.left) return fizz(room);
+    // Bağlantısı kopan cezalandırılmaz: bomba bir ihale daha bekler, oyun bittiyse söner.
+    if (!g.isOn(room, p)) { if (last) fizz(room, p.id); else b.left = 1; return; }
+    const r = p.roster.at(-1);
+    if (r) hurt(room, r); else room.burn = { ...room.burn, [p.id]: true }; // kadrosu boş: ilk alacağı kart yanar
+    const ev = room.log?.findLast((x) => x.key === 'bomb' && x.t === 'act' && !x.out);
+    if (ev) Object.assign(ev, { hit: p.id, out: { pid: p.id, item: r?.itemId || null }, last: fresh ? b.path.at(-3) || null : b.from, path: b.path });
+    a.boom = { pid: p.id, item: r?.itemId || null };
+    room.bomb = null;
+    tell(room, { type: 'boom', to: p.id, item: r?.itemId || null, late: fresh ? b.holder : null });
+  }
+  function hurt(room, r) {
+    r.boost = (r.boost || 0) + BOMB.points;
+    r.bad = (r.bad || 0) + BOMB.points;
+    room.poisoned = { ...room.poisoned, [r.itemId]: (room.poisoned?.[r.itemId] || 0) + BOMB.points };
+  }
+  // Kadrosu boşken bombaya yakalananın ilk kartı.
+  function burn(room, p, itemId) {
+    if (!room.burn?.[p.id]) return 0;
+    room.burn = drop(room.burn, p.id);
+    const ev = room.log?.find((x) => x.key === 'bomb' && x.out?.pid === p.id && !x.out.item);
+    if (ev) ev.out.item = itemId;
+    return BOMB.points;
+  }
+  function gone(room, p) {
+    if (room.bomb?.holder === p.id) fizz(room, p.id);
+    else if (room.bomb?.from === p.id) room.bomb.from = null;
+    for (const k of ['guards', 'breath', 'burn']) if (room[k]?.[p.id]) room[k] = drop(room[k], p.id);
+    if (room.banned) room.banned = room.banned.filter((id) => id !== p.id);
+  }
+  const bombBlock = (room) => (room.bomb ? 'Zaten dolaşan bir bomba var.' : spots(room) < BOMB.min ? 'Bombanın patlayacağı kadar ihale kalmadı.' : null);
+
+  return { isAttack, why, targets, barred, strike, finishSteal, seats, passes, passBomb, tick, burn, fizz, gone, bombBlock };
 };
-Object.assign(module.exports, { LIMIT, GUARDS });
+Object.assign(module.exports, { LIMIT, GUARDS, BOMB });
